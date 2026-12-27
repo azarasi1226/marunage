@@ -1,0 +1,267 @@
+// 色と、画面で使い回す部品
+import { Palette } from "std-widgets.slint";
+
+export global Theme {
+    // 0=Windowsの配色に合わせる 1=ライト 2=ダーク
+    in-out property <int> chosen;
+    out property <bool> dark: chosen == 2 || (chosen == 0 && Palette.color-scheme == ColorScheme.dark);
+    // 標準の部品の色もそろえる
+    public function apply() {
+        if chosen != 0 { Palette.color-scheme = chosen == 2 ? ColorScheme.dark : ColorScheme.light; }
+    }
+    out property <color> page: dark ? #1b1f1e : #ffffff;
+    out property <color> side: dark ? #141716 : #f3f6f5;
+    out property <color> panel: dark ? #242a28 : #f3f6f5;
+    out property <color> line: dark ? #38403d : #dbe2df;
+    out property <color> ink: dark ? #eef2f0 : #17201d;
+    out property <color> sub: dark ? #a9b5b0 : #5a6863;
+    out property <color> accent: dark ? #7ddcae : #00614f;
+    out property <color> accent-bg: dark ? #12352a : #dff0e9;
+    out property <color> add: dark ? #7ddcae : #0b6b43;
+    out property <color> add-bg: dark ? #12352a : #e5f5ec;
+    out property <color> change: dark ? #f0c36b : #7d5200;
+    out property <color> change-bg: dark ? #392e14 : #fdf2d8;
+    out property <color> edit: dark ? #8ec5ff : #0a4f9e;
+    out property <color> edit-bg: dark ? #16304d : #e3effc;
+    out property <color> remove: dark ? #ff9c88 : #a92b1b;
+    out property <color> remove-bg: dark ? #3d1f1a : #fce9e5;
+}
+
+// 下書きの種類ごとの色と記号。0=確認が必要 1=追加 2=変更 3=削除
+export global Kind {
+    out property <[string]> names: ["確認が必要", "追加", "変更", "削除"];
+    // 記号の線。24×24の枠に描く。文字だと中心がずれるので図形にする。「?」だけは文字
+    out property <[string]> marks: ["", "M 12 7 V 17 M 7 12 H 17", "M 12 17.5 V 7 M 7.5 11.5 L 12 7 L 16.5 11.5", "M 8 8 L 16 16 M 16 8 L 8 16"];
+    out property <[color]> inks: [Theme.change, Theme.add, Theme.edit, Theme.remove];
+    out property <[color]> fills: [Theme.change-bg, Theme.add-bg, Theme.edit-bg, Theme.remove-bg];
+}
+
+// 種類の記号
+export component Mark inherits Rectangle {
+    in property <int> kind;
+    width: 24px;
+    height: 24px;
+    border-radius: 12px;
+    background: Kind.inks[kind];
+    if root.kind == 0: Text { text: "?"; color: Theme.page; font-size: 15px; font-weight: 700; }
+    if root.kind != 0: Path {
+        width: 24px;
+        height: 24px;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: Kind.marks[root.kind];
+        stroke: Theme.page;
+        stroke-width: 2px;
+    }
+}
+
+export component Label inherits Text {
+    color: Theme.ink;
+    vertical-alignment: center;
+    overflow: elide;
+}
+export component Sub inherits Text {
+    color: Theme.sub;
+    font-size: 13px;
+    vertical-alignment: center;
+    overflow: elide;
+}
+export component Yen inherits Label { horizontal-alignment: right; }
+
+export component Line inherits Rectangle { height: 1px; background: Theme.line; }
+// 借方と貸方の間の縦線
+export component Divider inherits Rectangle { width: 1px; background: Theme.line; }
+
+export component Tag inherits Rectangle {
+    in property <string> text;
+    in property <color> ink: Theme.sub;
+    in property <color> fill: Theme.panel;
+    background: fill;
+    border-radius: 4px;
+    height: 24px;
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        Text { text: root.text; color: root.ink; font-size: 13px; vertical-alignment: center; horizontal-alignment: center; }
+    }
+}
+
+// チェック。状態は持たず、押されたことだけを伝える
+export component Check inherits Rectangle {
+    in property <string> text;
+    in property <color> ink: Theme.ink;
+    in property <color> mark: Theme.accent;
+    in property <bool> checked;
+    in property <bool> enabled: true;
+    callback clicked();
+    opacity: enabled ? 1 : 0.4;
+    accessible-role: checkbox;
+    accessible-label: text;
+    accessible-checked: checked;
+    width: box.preferred-width;
+    box := HorizontalLayout {
+        spacing: 8px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 22px;
+                height: 22px;
+                border-radius: 4px;
+                border-width: root.checked ? 0px : 1.5px;
+                border-color: Theme.sub;
+                background: root.checked ? root.mark : transparent;
+                if root.checked: Text { text: "✓"; color: Theme.page; font-size: 16px; font-weight: 700; }
+            }
+        }
+        if root.text != "": Text { text: root.text; color: root.ink; font-weight: 700; vertical-alignment: center; }
+    }
+    TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
+}
+
+// 表の1行
+export component Row inherits Rectangle {
+    in property <bool> selected;
+    in property <bool> head;
+    in property <bool> clickable;
+    // 背景を付けない表。色は選んだ行だけに使う
+    in property <bool> plain;
+    in property <length> gap: 12px;
+    callback clicked();
+    min-height: head ? 34px : 44px;
+    background: selected ? Theme.accent-bg : (head && !plain) || (clickable && touch.has-hover) ? Theme.panel : transparent;
+    touch := TouchArea { enabled: root.clickable; clicked => { root.clicked(); } }
+    HorizontalLayout { padding-left: root.gap; padding-right: root.gap; spacing: root.gap; @children }
+    Line { y: parent.height - 1px; }
+    if root.plain && root.selected: Rectangle { x: 0; width: 4px; background: Theme.accent; }
+}
+
+export component Tabs inherits HorizontalLayout {
+    in property <[string]> names;
+    in-out property <int> current;
+    horizontal-stretch: 1;
+    alignment: start;
+    spacing: 4px;
+    for name[i] in root.names: Rectangle {
+        background: area.has-hover ? Theme.panel : transparent;
+        HorizontalLayout {
+            padding-left: 14px;
+            padding-right: 14px;
+            Text { text: name; font-weight: i == root.current ? 700 : 400; color: i == root.current ? Theme.accent : Theme.ink; vertical-alignment: center; }
+        }
+        Rectangle { y: parent.height - 3px; height: 3px; background: i == root.current ? Theme.accent : transparent; }
+        area := TouchArea { clicked => { root.current = i; } }
+    }
+}
+
+// ラベルつきの入力欄
+export component Field inherits VerticalLayout {
+    in property <string> label;
+    spacing: 4px;
+    Sub { text: root.label; }
+    @children
+}
+
+// 画面の一番上の1行。その画面でよく使うものを並べる。今いる場所は左のメニューで分かるので、タイトルは置かない
+export component Bar inherits Rectangle {
+    in property <length> side: 20px;
+    height: 54px;
+    vertical-stretch: 0;
+    background: Theme.side;
+    Line { y: parent.height - 1px; }
+    HorizontalLayout {
+        padding-left: root.side;
+        padding-right: 20px;
+        spacing: 14px;
+        @children
+    }
+}
+
+// 名前を直している欄の場所。Slintは欄の外を押しても入力が終わらないので、外を押したことを知らせる
+export global Renaming {
+    in-out property <bool> active;
+    in-out property <Point> at;
+    in-out property <length> width;
+    in-out property <length> height;
+    in-out property <int> outside;
+}
+
+// 画面全体に重ねて、直している欄の外だけを受け取る
+export component RenameOutside inherits Rectangle {
+    function leave() {
+        Renaming.outside += 1;
+        Renaming.active = false;
+    }
+    if Renaming.active: Rectangle {
+        TouchArea { x: 0; y: 0; width: parent.width; height: Renaming.at.y; clicked => { root.leave(); } }
+        TouchArea { x: 0; y: Renaming.at.y + Renaming.height; width: parent.width; height: parent.height - self.y; clicked => { root.leave(); } }
+        TouchArea { x: 0; y: Renaming.at.y; width: Renaming.at.x; height: Renaming.height; clicked => { root.leave(); } }
+        TouchArea { x: Renaming.at.x + Renaming.width; y: Renaming.at.y; width: parent.width - self.x; height: Renaming.height; clicked => { root.leave(); } }
+    }
+}
+
+// 名前をその場で直す欄。Enterかほかを押すと決まり、Escでやめる。空なら前の名前のまま
+export component Rename inherits Rectangle {
+    in property <string> name;
+    in property <length> size: 14px;
+    callback done(string);
+    callback closed();
+    property <bool> over;
+    function finish(save: bool) {
+        if !over {
+            over = true;
+            Renaming.active = false;
+            if save && input.text != "" && input.text != root.name { root.done(input.text); }
+            root.closed();
+        }
+    }
+    // 置き場所が決まってから知らせる
+    Timer {
+        interval: 30ms;
+        running: !Renaming.active && !root.over;
+        triggered => {
+            Renaming.at = root.absolute-position;
+            Renaming.width = root.width;
+            Renaming.height = root.height;
+            Renaming.active = true;
+        }
+    }
+    property <int> outside: Renaming.outside;
+    changed outside => { root.finish(true); }
+    height: 28px;
+    border-radius: 5px;
+    border-width: 1px;
+    border-color: Theme.accent;
+    background: Theme.page;
+    clip: true;
+    input := TextInput {
+        x: 7px;
+        width: parent.width - 14px;
+        color: Theme.ink;
+        font-size: root.size;
+        font-weight: 700;
+        single-line: true;
+        vertical-alignment: center;
+        accessible-label: "名前";
+        accepted => { root.finish(true); }
+        key-pressed(e) => {
+            if e.text == Key.Escape {
+                root.finish(false);
+                return accept;
+            }
+            if e.text == Key.Tab {
+                root.finish(true);
+                return accept;
+            }
+            return reject;
+        }
+        // 別のアプリに切り替えただけでは終わらせない
+        init => {
+            self.text = root.name;
+            self.focus();
+            self.select-all();
+        }
+    }
+}
+
+// 高さを変えずに、縦の真ん中に置く
+export component Center inherits VerticalLayout { alignment: center; @children }

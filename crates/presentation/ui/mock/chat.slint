@@ -1,0 +1,306 @@
+// AIに頼む欄
+import { ScrollView } from "std-widgets.slint";
+import { Theme, Label, Sub, Line, Rename } from "parts.slint";
+import { Data, Message } from "data.slint";
+
+// 線で描いた小さなボタン
+component IconButton inherits Rectangle {
+    in property <string> icon;
+    in property <string> label;
+    in property <color> ink: Theme.sub;
+    in property <color> fill: transparent;
+    in property <bool> enabled: true;
+    callback clicked();
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    background: fill != transparent ? fill : area.has-hover ? Theme.line : transparent;
+    opacity: enabled ? 1 : 0.35;
+    accessible-role: button;
+    accessible-label: label;
+    Path {
+        width: 24px;
+        height: 24px;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: root.icon;
+        stroke: root.ink;
+        stroke-width: 1.8px;
+    }
+    area := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// AIの返事や作業の1行。左の点を線でつなぐ
+component Step inherits Rectangle {
+    in property <Message> message;
+    in property <bool> last;
+    in property <bool> busy;
+    callback open-review();
+    // つなぐ線
+    if !last: Rectangle { x: 6px; y: 14px; width: 1px; height: root.height; background: Theme.line; }
+    Rectangle {
+        x: 3px;
+        y: root.message.kind == 3 ? 20px : 8px;
+        width: 7px;
+        height: 7px;
+        border-radius: 3.5px;
+        background: root.message.kind == 2 ? Theme.add : Theme.sub;
+    }
+    VerticalLayout {
+        padding-left: 22px;
+        padding-bottom: 14px;
+        spacing: 2px;
+        if root.message.kind == 1: Text { text: root.message.text; color: Theme.ink; wrap: word-wrap; }
+        if root.message.kind == 2: Text { text: root.message.text; color: Theme.ink; font-weight: 700; }
+        if root.message.kind == 2: Text { text: root.message.detail; color: Theme.sub; font-size: 13px; wrap: word-wrap; }
+        if root.message.kind == 3: Rectangle {
+            height: 48px;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: link.has-hover ? Theme.accent : Theme.line;
+            background: link.has-hover ? Theme.accent-bg : Theme.page;
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                spacing: 8px;
+                Label { text: Data.chat-order; font-weight: 700; horizontal-stretch: 1; min-width: 0px; }
+                if Data.chat-waiting > 0: Sub { text: Data.chat-waiting + "件"; }
+                Text { text: Data.chat-waiting > 0 ? "確認する" : "確認済み"; color: Data.chat-waiting > 0 ? Theme.accent : Theme.sub; font-weight: 700; vertical-alignment: center; }
+            }
+            link := TouchArea { mouse-cursor: self.enabled ? pointer : default; enabled: Data.chat-waiting > 0; clicked => { root.open-review(); } }
+        }
+    }
+}
+
+component Composer inherits Rectangle {
+    property <string> ai: Data.claude ? "Claude" : "Codex";
+    callback connect();
+    function submit() {
+        if !Data.working && input.text != "" {
+            Data.send(input.text);
+            input.text = "";
+        }
+    }
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.accent : Theme.line;
+    background: Theme.page;
+    TouchArea { mouse-cursor: text; clicked => { input.focus(); } }
+    VerticalLayout {
+        padding: 10px;
+        spacing: 8px;
+        // 行が増えると、6行まで伸びる
+        view := Flickable {
+            height: clamp(input.preferred-height, 44px, 132px);
+            content-height: max(self.height, input.preferred-height);
+            interactive: false;
+            input := TextInput {
+                width: view.width;
+                height: view.content-height;
+                color: Theme.ink;
+                wrap: word-wrap;
+                single-line: false;
+                accessible-label: "AIに頼むこと";
+                cursor-position-changed(p) => {
+                    if p.y + view.content-y < 0px { view.content-y = -p.y; }
+                    if p.y + 22px + view.content-y > view.height { view.content-y = view.height - p.y - 22px; }
+                }
+                key-pressed(e) => {
+                    // Enterで送り、Shift+Enterで改行
+                    if e.text == Key.Return && !e.modifiers.shift {
+                        root.submit();
+                        return accept;
+                    }
+                    return reject;
+                }
+            }
+            if input.text == "" && input.preedit-text == "": Text { x: 0; y: 0; text: "頼みたいこと"; color: Theme.sub; }
+        }
+        HorizontalLayout {
+            spacing: 4px;
+            IconButton { icon: "M 17.5 11 L 11.5 17 C 10 18.5 7.6 18.5 6.2 17 C 4.8 15.6 4.8 13.3 6.2 11.9 L 12.4 5.7 C 13.4 4.7 15 4.7 15.9 5.7 C 16.9 6.7 16.9 8.2 15.9 9.2 L 10 15.1 C 9.5 15.6 8.7 15.6 8.2 15.1 C 7.7 14.6 7.7 13.9 8.2 13.4 L 13.5 8.1"; label: "ファイルを付ける"; }
+            Rectangle {
+                width: 84px;
+                border-radius: 6px;
+                background: pick.has-hover ? Theme.line : transparent;
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 6px;
+                    Text { text: root.ai; color: Theme.sub; font-size: 13px; vertical-alignment: center; }
+                    VerticalLayout {
+                        alignment: center;
+                        Path { width: 10px; height: 10px; viewbox-width: 10; viewbox-height: 10; commands: "M 2 3.5 L 5 6.5 L 8 3.5"; stroke: Theme.sub; stroke-width: 1.5px; }
+                    }
+                }
+                pick := TouchArea { mouse-cursor: pointer; clicked => { menu.show(); } }
+                menu := PopupWindow {
+                    y: -78px;
+                    width: 190px;
+                    height: 74px;
+                    Rectangle {
+                        background: Theme.page;
+                        border-radius: 8px;
+                        border-width: 1px;
+                        border-color: Theme.line;
+                        VerticalLayout {
+                            padding: 4px;
+                            for name[i] in ["Claude", "Codex"]: Rectangle {
+                                property <bool> ready: i == 0 ? Data.claude : Data.codex;
+                                border-radius: 5px;
+                                background: choice.has-hover ? Theme.accent-bg : transparent;
+                                HorizontalLayout {
+                                    padding-left: 10px;
+                                    padding-right: 10px;
+                                    Label { text: name; font-weight: name == root.ai ? 700 : 400; color: ready ? Theme.ink : Theme.sub; horizontal-stretch: 1; }
+                                    if !ready: Sub { text: "見つかりません"; }
+                                }
+                                // 使えないAIを押したら、設定の「AI」を開く
+                                choice := TouchArea { clicked => { if ready { root.ai = name; } else { root.connect(); } } }
+                            }
+                        }
+                    }
+                }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            if !Data.working: IconButton {
+                icon: "M 12 17.5 V 7 M 7.5 11.5 L 12 7 L 16.5 11.5";
+                label: "送る";
+                ink: Theme.page;
+                fill: Theme.accent;
+                enabled: input.text != "";
+                clicked => { root.submit(); }
+            }
+            if Data.working: IconButton {
+                icon: "M 8.5 8.5 H 15.5 V 15.5 H 8.5 Z";
+                label: "止める";
+                ink: Theme.page;
+                fill: Theme.accent;
+                clicked => { Data.stop(); }
+            }
+        }
+    }
+}
+
+export component ChatPanel inherits Rectangle {
+    property <bool> renaming;
+    callback open-review();
+    callback connect();
+    background: Theme.side;
+    VerticalLayout {
+        HorizontalLayout {
+            height: 48px;
+            padding: 10px;
+            spacing: 2px;
+            if !root.renaming: Rectangle {
+                horizontal-stretch: 1;
+                border-radius: 5px;
+                background: title.has-hover ? Theme.line : transparent;
+                Label { x: 6px; width: parent.width - 12px; text: Data.listing ? "履歴" : Data.chat-title; font-weight: 700; }
+                // 押すと名前を直せる
+                title := TouchArea {
+                    enabled: !Data.listing && Data.chat >= 0;
+                    mouse-cursor: self.enabled ? text : default;
+                    clicked => { root.renaming = true; }
+                }
+            }
+            if root.renaming: Rename {
+                horizontal-stretch: 1;
+                name: Data.chat-title;
+                done(t) => { Data.rename-chat(t); }
+                closed => { root.renaming = false; }
+            }
+            IconButton {
+                icon: "M 12 5 A 7 7 0 1 1 11.99 5 M 12 8.5 V 12.3 L 14.6 13.8";
+                label: "前のチャット";
+                ink: Data.listing ? Theme.accent : Theme.sub;
+                fill: Data.listing ? Theme.accent-bg : transparent;
+                clicked => { Data.listing = !Data.listing; }
+            }
+            IconButton { icon: "M 12 6 V 18 M 6 12 H 18"; label: "新しいチャット"; clicked => { Data.new-chat(); } }
+        }
+        Line { }
+        if Data.listing: ScrollView {
+            vertical-stretch: 1;
+            VerticalLayout {
+                alignment: start;
+                padding: 8px;
+                for c[i] in Data.chats: Rectangle {
+                    height: 54px;
+                    border-radius: 8px;
+                    background: i == Data.chat ? Theme.accent-bg : open.has-hover ? Theme.line.with-alpha(0.6) : transparent;
+                    open := TouchArea { mouse-cursor: pointer; clicked => { Data.open-chat(i); } }
+                    VerticalLayout {
+                        alignment: center;
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        spacing: 2px;
+                        Label { text: c.title; min-width: 0px; }
+                        HorizontalLayout {
+                            alignment: start;
+                            spacing: 10px;
+                            Sub { text: c.day; }
+                            if c.waiting > 0: Sub { text: "承認待ち " + c.waiting + "件"; color: Theme.accent; }
+                        }
+                    }
+                }
+            }
+        }
+        if !Data.listing && Data.messages.length == 0: VerticalLayout {
+            vertical-stretch: 1;
+            alignment: center;
+            padding: 20px;
+            spacing: 8px;
+            Label { text: "何を入れますか?"; font-size: 18px; font-weight: 700; horizontal-alignment: center; }
+        }
+        if !Data.listing && Data.messages.length > 0: scroll := ScrollView {
+            vertical-stretch: 1;
+            // 新しい返事が出たら、下まで送る
+            changed content-height => { self.content-y = min(0px, self.visible-height - self.content-height); }
+            VerticalLayout {
+                alignment: start;
+                padding: 16px;
+                for m[i] in Data.messages: VerticalLayout {
+                    if m.kind == 0: VerticalLayout {
+                        padding-top: i == 0 ? 0px : 6px;
+                        padding-bottom: 16px;
+                        Rectangle {
+                            border-radius: 8px;
+                            border-width: 1px;
+                            border-color: Theme.line;
+                            background: Theme.page;
+                            VerticalLayout {
+                                padding: 10px;
+                                Text { text: m.text; color: Theme.ink; wrap: word-wrap; }
+                            }
+                        }
+                    }
+                    if m.kind != 0: Step {
+                        message: m;
+                        last: i == Data.messages.length - 1 ? !Data.working : Data.messages[i + 1].kind == 0;
+                        open-review => { Data.open-chat-order(); root.open-review(); }
+                    }
+                }
+                if Data.working: HorizontalLayout {
+                    padding-left: 3px;
+                    spacing: 12px;
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 7px;
+                            height: 7px;
+                            border-radius: 3.5px;
+                            background: Theme.accent;
+                            opacity: 0.6 + 0.4 * sin(360deg * mod(animation-tick(), 1.2s) / 1.2s);
+                        }
+                    }
+                    Text { text: "考えています"; color: Theme.sub; }
+                }
+            }
+        }
+        VerticalLayout {
+            padding: 12px;
+            // 履歴を見ている間は、どのチャットに送るか分からないので隠す
+            Composer { visible: !Data.listing; connect => { root.connect(); } }
+        }
+    }
+}

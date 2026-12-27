@@ -1,0 +1,1245 @@
+//! 画面のモック。データは架空で、帳簿は開かない。
+//! 引数で最初の画面を選べる: mock.exe 画面 タブ チャット(0/1) 入力欄(0/1) 選んだ行 明るい配色(0/1) 依頼 AI(0/1/2)
+//! AIは 0=なし 1=あり 2=なしで下書きが残っている
+#![cfg_attr(windows, windows_subsystem = "windows")]
+use slint::{ComponentHandle, Model, ModelRc, Timer, VecModel};
+use std::{cell::RefCell, rc::Rc, time::Duration};
+
+#[path = "mock/accounts.rs"]
+mod accounts;
+
+slint::slint! {
+    #[edition = "1.19"]
+    export { MockWindow, Data } from "../ui/mock/app.slint";
+}
+
+const REVIEW: usize = 0;
+const ADD: usize = 1;
+const CHANGE: usize = 2;
+const DELETE: usize = 3;
+const UNKNOWN: &str = "科目が不明";
+
+#[derive(Clone, Copy, PartialEq)]
+enum Need {
+    None,
+    Account,
+    Duplicate,
+    Month,
+}
+
+/// 借方と貸方。どちらも科目がいくつでもよく、合計は同じ
+#[derive(Clone, PartialEq)]
+struct Split {
+    debits: Vec<(String, i64)>,
+    credits: Vec<(String, i64)>,
+}
+
+impl Split {
+    /// `外注工賃 50000 + 支払手数料 440 / 普通預金` を読む。金額を書かない科目は `total` になる
+    fn new(text: &str, total: i64) -> Self {
+        let side = |s: &str| {
+            let leg = |l: &str| match l.split_once(' ') {
+                Some((name, amount)) => (name.into(), amount.parse().expect("金額")),
+                None => (l.into(), total),
+            };
+            s.split(" + ").map(leg).collect()
+        };
+        let (debits, credits) = text.split_once(" / ").expect("借方と貸方");
+        Self { debits: side(debits), credits: side(credits) }
+    }
+    fn total(&self) -> i64 {
+        self.debits.iter().map(|l| l.1).sum()
+    }
+    fn legs(&mut self) -> impl Iterator<Item = &mut (String, i64)> {
+        self.debits.iter_mut().chain(&mut self.credits)
+    }
+    fn unknown(&self) -> bool {
+        self.debits.iter().chain(&self.credits).any(|l| l.0 == UNKNOWN)
+    }
+    /// 1行で書く
+    fn line(&self) -> String {
+        let side = |legs: &[(String, i64)]| legs.iter().map(|l| l.0.as_str()).collect::<Vec<_>>().join(" + ");
+        format!("{} / {}", side(&self.debits), side(&self.credits))
+    }
+    /// カードで、科目が1対1のときより増える行の数
+    fn extra_lines(&self) -> i32 {
+        (self.debits.len() + self.credits.len()) as i32 - 2
+    }
+}
+
+/// `before` は変更前の科目。同じなら出さない
+fn card_side(legs: &[(String, i64)], before: Option<&[(String, i64)]>) -> CardSide {
+    let names = |legs: &[(String, i64)]| legs.iter().map(|l| l.0.as_str()).collect::<Vec<_>>().join("\n");
+    let amounts = || legs.iter().map(|l| yen(l.1)).collect::<Vec<_>>().join("\n");
+    CardSide {
+        names: names(legs).into(),
+        amounts: if legs.len() > 1 { amounts().into() } else { "".into() },
+        before: before.map(names).filter(|b| *b != names(legs)).unwrap_or_default().into(),
+        unknown: legs.len() == 1 && legs[0].0 == UNKNOWN,
+    }
+}
+
+/// 下書き1件。1枚のカードになる
+#[derive(Clone)]
+struct Draft {
+    id: i32,
+    kind: usize,
+    need: Need,
+    alert: &'static str,
+    name: String,
+    date: String,
+    split: Split,
+    before: String,
+    reason: &'static str,
+    checked: bool,
+}
+
+impl Draft {
+    /// 並べる場所。確認が必要なものは、種類によらず先頭に出す
+    fn group(&self) -> usize {
+        if self.need == Need::None { self.kind } else { REVIEW }
+    }
+    fn same_row(&self, other: &Self) -> bool {
+        (self.group(), &self.name, self.need as i32) == (other.group(), &other.name, other.need as i32)
+    }
+    fn card(&self) -> Card {
+        let before = (!self.before.is_empty()).then(|| Split::new(&self.before, 0));
+        Card {
+            id: self.id,
+            kind: self.group() as i32,
+            need: self.need as i32,
+            alert: self.alert.into(),
+            name: self.name.as_str().into(),
+            date: self.date.trim_start_matches('0').replace("-0", "/").replace('-', "/").into(),
+            amount: yen(self.split.total()).into(),
+            debit: card_side(&self.split.debits, before.as_ref().map(|b| &b.debits[..])),
+            credit: card_side(&self.split.credits, before.as_ref().map(|b| &b.credits[..])),
+            checked: self.checked,
+        }
+    }
+    fn is(&self, name: &str, month: usize) -> bool {
+        self.name == name && self.date.starts_with(&format!("{:02}-", month + 1))
+    }
+    fn uses(&self, account: &str) -> bool {
+        self.split.debits.iter().chain(&self.split.credits).any(|l| l.0 == account)
+    }
+    fn rename(&mut self, old: &str, new: &str) {
+        self.split.legs().filter(|l| l.0 == old).for_each(|l| l.0 = new.into());
+        self.before = rename_in(&self.before, old, new);
+    }
+    fn settle(&mut self) {
+        self.need = Need::None;
+        self.checked = true;
+    }
+    fn choose(&mut self, account: &str) {
+        self.split.legs().filter(|l| l.0 == UNKNOWN).for_each(|l| l.0 = account.into());
+        self.settle();
+    }
+}
+
+/// `水道光熱費 / 普通預金` の中の科目の名前を直す
+fn rename_in(line: &str, old: &str, new: &str) -> String {
+    line.split(' ').map(|word| if word == old { new } else { word }).collect::<Vec<_>>().join(" ")
+}
+
+struct Order {
+    id: i32,
+    title: String,
+    made: &'static str,
+    drafts: Vec<Draft>,
+}
+
+struct State {
+    orders: Vec<Order>,
+    current: usize,
+    next_id: i32,
+    /// 帳簿に入れた下書き
+    done: Vec<Draft>,
+}
+
+impl State {
+    fn drafts(&mut self) -> &mut Vec<Draft> {
+        &mut self.orders[self.current].drafts
+    }
+    fn find(&mut self, id: i32) -> &mut Draft {
+        self.drafts().iter_mut().find(|d| d.id == id).expect("画面に出ているカード")
+    }
+    /// 同じ小見出しの下に並んでいるカードの番号
+    fn row(&mut self, id: i32) -> Vec<i32> {
+        let me = self.find(id).clone();
+        self.drafts().iter().filter(|d| d.same_row(&me)).map(|d| d.id).collect()
+    }
+    fn add(&mut self, title: &'static str, made: &'static str, rows: Vec<Vec<Draft>>) {
+        let id = self.next_id;
+        let mut drafts: Vec<_> = rows.into_iter().flatten().collect();
+        for d in &mut drafts {
+            d.id = self.next_id;
+            self.next_id += 1;
+        }
+        self.orders.push(Order { id, title: title.into(), made, drafts });
+    }
+    /// 空になった依頼を片付ける
+    fn tidy(&mut self) {
+        self.orders.retain(|o| !o.drafts.is_empty());
+        self.current = self.current.min(self.orders.len().saturating_sub(1));
+    }
+}
+
+/// `count` 件を1年に散らす。`swing` は金額の変わり幅
+fn spread(name: &str, accounts: &str, reason: &'static str, count: i32, day: i32, base: i64, swing: i64) -> Vec<Draft> {
+    let row = |i: i32| Draft {
+        id: 0,
+        kind: ADD,
+        need: Need::None,
+        alert: "",
+        name: name.into(),
+        date: format!("{:02}-{:02}", 1 + i * 12 / count, if count > 12 { day + (i % 2) * 14 } else { day }),
+        split: Split::new(accounts, base + (i64::from(i) * 7 % 5) * swing),
+        before: String::new(),
+        reason,
+        checked: true,
+    };
+    (0..count).map(row).collect()
+}
+
+fn asking(need: Need, alert: &'static str, mut drafts: Vec<Draft>) -> Vec<Draft> {
+    for d in &mut drafts {
+        (d.need, d.alert, d.checked) = (need, alert, false);
+    }
+    drafts
+}
+
+fn gas() -> Vec<Vec<Draft>> {
+    let amounts = [6480, 6920, 6150, 5380, 4610, 3890, 3420, 3180, 3350, 4070, 5240, 6130];
+    let mut drafts = spread("ガス代", "水道光熱費 / 普通預金", "チャットで頼まれた分", 12, 18, 0, 0);
+    drafts.iter_mut().zip(amounts).for_each(|(d, a)| d.split.legs().for_each(|l| l.1 = a));
+    vec![drafts]
+}
+
+fn card() -> Vec<Vec<Draft>> {
+    let mut power = spread("電気代", "水道光熱費 / 未払金", "去年も同じ科目", 12, 13, 5200, 310);
+    let mut gap = power.remove(10);
+    gap.split.legs().for_each(|l| l.1 = 0);
+    gap.reason = "ほかの月は毎月ある";
+    let mut twice = spread("モバイルSUICA", "旅費交通費 / 未払金", "6/10 SUICA 5,000円が帳簿にある", 1, 10, 5000, 0);
+    twice[0].date = "06-10".into();
+    let mut parking = spread("駐車場", "地代家賃 / 未払金", "去年は地代家賃になっている", 6, 8, 3000, 0);
+    for d in &mut parking {
+        (d.kind, d.before) = (CHANGE, "旅費交通費 / 未払金".into());
+    }
+    let mut extra = spread("SUICA", "旅費交通費 / 未払金", "6/10 SUICA 5,000円が2件ある", 1, 10, 5000, 0);
+    (extra[0].kind, extra[0].checked, extra[0].date) = (DELETE, false, "06-10".into());
+    vec![
+        asking(
+            Need::Account,
+            "科目が不明",
+            spread("オンラインストア", "科目が不明 / 未払金", "買った物が書かれていない", 8, 16, 1850, 640),
+        ),
+        asking(Need::Duplicate, "二重かも", twice),
+        asking(Need::Month, "抜けている", vec![gap]),
+        power,
+        spread("携帯電話", "通信費 / 未払金", "去年も同じ科目", 12, 20, 4980, 0),
+        spread("モバイルSUICA", "旅費交通費 / 未払金", "去年も同じ科目", 24, 3, 3000, 500),
+        spread("サーバー代", "通信費 / 未払金", "去年も同じ科目", 12, 5, 1320, 0),
+        spread("高速道路", "旅費交通費 / 未払金", "ETCの利用分", 9, 22, 1280, 410),
+        spread("書籍", "消耗品費 / 未払金", "書店での買い物", 7, 11, 1980, 330),
+        parking,
+        extra,
+    ]
+}
+
+fn bank() -> Vec<Vec<Draft>> {
+    vec![
+        asking(
+            Need::Account,
+            "科目が不明",
+            spread("フリコミ ヤマダ", "普通預金 / 科目が不明", "売上か個人のお金か不明", 2, 9, 30000, 0),
+        ),
+        spread(
+            "つきみデザイン",
+            "外注工賃 50000 + 支払手数料 440 / 普通預金",
+            "振込の額から、手数料を分けた",
+            3,
+            30,
+            50_440,
+            0,
+        ),
+        spread("売上", "普通預金 / 売上", "あおば商事からの振込", 12, 25, 400_000, 0),
+        spread("家賃", "地代家賃 / 普通預金", "去年も同じ科目", 12, 27, 80_000, 0),
+        spread("水道代", "水道光熱費 / 普通預金", "去年も同じ科目", 6, 15, 4400, 260),
+        spread("カード引き落とし", "未払金 / 普通預金", "カード明細の合計と一致", 12, 10, 24_000, 1900),
+        spread("生活費", "事業主貸 / 普通預金", "個人の口座への振替", 12, 28, 200_000, 0),
+    ]
+}
+
+/// 画面ファイルを直すと画面は作り直され、Rustから最後に入れた値だけが戻る。
+/// 開いていた画面などに戻れるよう、いまの値を入れ直しておく(`mise run live` のときだけ)
+fn keep_screen(window: &MockWindow) -> Option<Timer> {
+    option_env!("SLINT_LIVE_PREVIEW")?;
+    let weak = window.as_weak();
+    let timer = Timer::default();
+    window.invoke_is_new();
+    let mut size: Option<slint::PhysicalSize> = None;
+    let mut maximized = false;
+    let mut wait = 0;
+    timer.start(slint::TimerMode::Repeated, Duration::from_millis(100), move || {
+        let window = weak.unwrap();
+        // 作り直されると窓の大きさも変わるので戻す。戻り切るまでは覚え直さない
+        if window.invoke_is_new() {
+            if let Some(size) = size {
+                window.window().set_size(size);
+            }
+            window.window().set_maximized(maximized);
+            wait = 5;
+        }
+        if wait > 0 {
+            wait -= 1;
+        } else {
+            maximized = window.window().is_maximized();
+            if !maximized && !window.window().is_minimized() {
+                size = Some(window.window().size());
+            }
+        }
+        window.set_page(window.get_page());
+        window.set_tab(window.get_tab());
+        window.set_chat(window.get_chat());
+        window.set_adding(window.get_adding());
+        window.set_selected(window.get_selected());
+        window.set_theme(window.get_theme());
+        let data = window.global::<Data>();
+        data.set_claude(data.get_claude());
+        data.set_codex(data.get_codex());
+    });
+    Some(timer)
+}
+
+fn main() -> Result<(), slint::PlatformError> {
+    let window = MockWindow::new()?;
+    let args: Vec<i32> = std::env::args().skip(1).filter_map(|a| a.parse().ok()).collect();
+    let arg = |i: usize, default| args.get(i).copied().unwrap_or(default);
+    window.set_page(arg(0, 0));
+    window.set_tab(arg(1, 0));
+    window.set_chat(arg(2, 1) == 1);
+    window.set_adding(arg(3, 0) == 1);
+    window.set_selected(arg(4, -1));
+    window.set_theme(arg(5, 0));
+
+    accounts::fill(&window.global::<Data>());
+    let mut state = State { orders: vec![], current: 0, next_id: 0, done: vec![] };
+    let cards = card();
+    // 変更と削除は、明細ではなく帳簿から見つけた分
+    let from_file = cards.iter().flatten().filter(|d| d.kind == ADD && d.need != Need::Month).count();
+    state.add("カード明細", "Claude  1/10 10:15", cards);
+    state.add("ガス代 1〜12月", "Claude  1/10 10:32", gas());
+    state.current = arg(6, 0) as usize;
+    let bank_count = bank().iter().flatten().count();
+
+    let data = window.global::<Data>();
+    let file =
+        |name: &str, count: usize, state| File {
+            name: name.into(), info: format!("{count}件  1〜12月").into(), state
+        };
+    data.set_files(ModelRc::new(VecModel::from(vec![
+        file("bank_2027.csv", bank_count, 0),
+        file("card_2027.csv", from_file, 1),
+        file("card_2027 (1).csv", from_file, 2),
+    ])));
+    data.set_can_sort(true);
+    chat(&window, state.orders[1].id, state.orders[0].id);
+    if arg(7, 1) != 1 {
+        data.set_claude(false);
+    }
+    if arg(7, 1) == 0 {
+        // AIを一度も使っていない人。下書きは、手で帳簿に入れたことにする
+        state.done.extend(state.orders.drain(..).flat_map(|o| o.drafts).filter(|d| d.need != Need::Month));
+        let files = data.get_files().iter().take(1).collect::<Vec<_>>();
+        data.set_files(ModelRc::new(VecModel::from(files)));
+        let chats = data.get_chats();
+        chats.as_any().downcast_ref::<VecModel<Chat>>().expect("チャットの一覧").clear();
+        data.invoke_new_chat();
+        if arg(0, 0) == 0 {
+            window.set_page(1);
+        }
+    }
+    render(&window, &state, "");
+
+    // 画面の操作で中身を変え、描き直す
+    let state = Rc::new(RefCell::new(state));
+    let act = {
+        let (window, state) = (window.as_weak(), state.clone());
+        move |change: &dyn Fn(&mut State) -> String| {
+            let mut state = state.borrow_mut();
+            let notice = change(&mut state);
+            state.tidy();
+            render(&window.unwrap(), &state, &notice);
+        }
+    };
+    let f = act.clone();
+    data.on_show(move |i| {
+        f(&|s| {
+            s.current = i as usize;
+            String::new()
+        });
+    });
+    let f = act.clone();
+    data.on_toggle(move |id| {
+        f(&|s| {
+            s.find(id).checked ^= true;
+            String::new()
+        });
+    });
+    let f = act.clone();
+    data.on_check_all(move |group, on| {
+        f(&|s| {
+            // まとめて選ぶときは、削除を含めない
+            let hit = |g| if group == 0 { g == ADD || g == CHANGE } else { g == group as usize };
+            s.drafts().iter_mut().filter(|d| hit(d.group())).for_each(|d| d.checked = on);
+            String::new()
+        });
+    });
+    let f = act.clone();
+    data.on_check_bundle(move |id, on| {
+        f(&|s| {
+            let row = s.row(id);
+            s.drafts().iter_mut().filter(|d| row.contains(&d.id)).for_each(|d| d.checked = on);
+            String::new()
+        });
+    });
+    let f = act.clone();
+    data.on_reject(move |id| {
+        f(&|s| {
+            s.drafts().retain(|d| d.id != id);
+            "1件を外しました".into()
+        });
+    });
+    let f = act.clone();
+    data.on_reject_bundle(move |id| {
+        f(&|s| {
+            let row = s.row(id);
+            s.drafts().retain(|d| !row.contains(&d.id));
+            format!("{}件を却下しました", row.len())
+        });
+    });
+    let choose = |s: &mut State, ids: &[i32], name: &str| {
+        match name {
+            "科目を選ぶ" => return String::new(),
+            "事業と関係ない" => s.drafts().retain(|d| !ids.contains(&d.id)),
+            _ => s.drafts().iter_mut().filter(|d| ids.contains(&d.id)).for_each(|d| d.choose(name)),
+        }
+        format!("{}件を「{name}」にしました", ids.len())
+    };
+    let f = act.clone();
+    data.on_choose_account(move |id, name| f(&|s| choose(s, &[id], &name)));
+    let f = act.clone();
+    data.on_choose_bundle(move |id, name| {
+        f(&|s| {
+            let row = s.row(id);
+            choose(s, &row, &name)
+        });
+    });
+    let f = act.clone();
+    data.on_settle(move |id| {
+        f(&|s| {
+            s.find(id).settle();
+            "確認済みにしました".into()
+        });
+    });
+    let f = act.clone();
+    data.on_fill(move |id, text| {
+        f(&|s| {
+            let Some(amount) = parse(&text) else {
+                return "金額は1円以上の数字で入れてください".into();
+            };
+            let d = s.find(id);
+            d.split.legs().for_each(|l| l.1 = amount);
+            d.settle();
+            "追加に移しました".into()
+        });
+    });
+    let f = act.clone();
+    data.on_approve(move || {
+        f(&|s| {
+            let picked = |d: &Draft| d.need == Need::None && d.checked;
+            let (done, rest): (Vec<_>, Vec<_>) = s.drafts().drain(..).partition(picked);
+            *s.drafts() = rest;
+            let count = done.len();
+            s.done.extend(done);
+            format!("{count}件を帳簿に入れました")
+        });
+    });
+
+    let (weak, st) = (window.as_weak(), state.clone());
+    data.on_edit(move |id| {
+        let window = weak.unwrap();
+        let data = window.global::<Data>();
+        let mut state = st.borrow_mut();
+        let siblings = state.row(id).len() - 1;
+        let d = state.find(id);
+        data.set_form(DraftForm { date: d.card().date, summary: d.name.as_str().into() });
+        show_split(&data, &d.split);
+        data.set_siblings(siblings as i32);
+        data.set_form_error("".into());
+        data.set_editing(id);
+    });
+    let (weak, f) = (window.as_weak(), act.clone());
+    data.on_save(move |together| {
+        let window = weak.unwrap();
+        let data = window.global::<Data>();
+        let form = data.get_form();
+        let Some((month, day)) = month_day(&form.date) else {
+            data.set_form_error("日付は 7/31 の形で".into());
+            return;
+        };
+        let split = match read_split(&data) {
+            Ok(split) => split,
+            Err(e) => {
+                data.set_form_error(e.into());
+                return;
+            }
+        };
+        let id = data.get_editing();
+        data.set_editing(-1);
+        f(&|s| {
+            let ids = if together { s.row(id) } else { vec![id] };
+            for d in s.drafts().iter_mut().filter(|d| ids.contains(&d.id)) {
+                // ほかの件は、金額はそのままで科目だけそろえる
+                d.split = if d.id == id { split.clone() } else { Split::new(&split.line(), d.split.total()) };
+                if d.need == Need::Account && !d.split.unknown() {
+                    d.settle();
+                }
+            }
+            let d = s.find(id);
+            (d.date, d.name) = (format!("{month:02}-{day:02}"), form.summary.to_string());
+            format!("{}件を直しました", ids.len())
+        });
+    });
+
+    splits(&window);
+    let (named, used) = (act.clone(), state.clone());
+    accounts::wire(
+        &window,
+        // 承認待ちの科目は名前で持っているので、一緒に直す
+        move |old, new| {
+            named(&|s| {
+                s.orders.iter_mut().flat_map(|o| &mut o.drafts).for_each(|d| d.rename(old, new));
+                String::new()
+            });
+        },
+        move |name| used.borrow().orders.iter().flat_map(|o| &o.drafts).any(|d| d.uses(name)),
+    );
+    journal(&window, arg(4, -1));
+
+    let f = act.clone();
+    let weak = window.as_weak();
+    data.on_open_chat_order(move || {
+        let window = weak.unwrap();
+        let data = window.global::<Data>();
+        let chat = data.get_chats().row_data(data.get_chat() as usize).unwrap();
+        f(&|s| {
+            s.current = s.orders.iter().position(|o| chat.order == o.id).unwrap_or(s.current);
+            String::new()
+        });
+    });
+    let f = act.clone();
+    data.on_rename(move |i, title| {
+        f(&|s| {
+            s.orders[i as usize].title = title.trim().into();
+            String::new()
+        });
+    });
+    let (fix, jump) = (act.clone(), act.clone());
+    let (weak, f) = (window.as_weak(), act);
+    data.on_sort_files(move || {
+        weak.unwrap().global::<Data>().set_sorting(true);
+        let (weak, f) = (weak.clone(), f.clone());
+        Timer::single_shot(Duration::from_millis(1500), move || {
+            let window = weak.unwrap();
+            let data = window.global::<Data>();
+            data.set_sorting(false);
+            data.set_can_sort(false);
+            let mut first = data.get_files().row_data(0).unwrap();
+            first.state = 1;
+            data.get_files().set_row_data(0, first);
+            f(&|s| {
+                s.add("銀行明細", "Claude  1/10 11:04", bank());
+                s.current = s.orders.len() - 1;
+                String::new()
+            });
+            window.set_page(0);
+        });
+    });
+    let (weak, f) = (window.as_weak(), fix);
+    data.on_fix_month(move |row, month, text| {
+        let amount = parse(&text);
+        if !text.is_empty() && amount.is_none() {
+            return false;
+        }
+        let rule = weak.unwrap().global::<Data>().get_rules().row_data(row as usize).unwrap();
+        let month = month as usize;
+        // 「抜けている」のカードがあれば、それを片付ける
+        f(&|s| {
+            for o in &mut s.orders {
+                o.drafts.retain(|d| d.need != Need::Month || !d.is(&rule.name, month));
+            }
+            let Some(amount) = amount else { return String::new() };
+            // 本人が入れた金額なので、承認を待たずに帳簿へ入れる
+            let mut draft = spread(&rule.name, &rule.accounts, "", 1, 28, amount, 0);
+            draft[0].date = format!("{:02}-28", month + 1);
+            s.done.append(&mut draft);
+            String::new()
+        });
+        let window = weak.unwrap();
+        let data = window.global::<Data>();
+        match amount {
+            Some(amount) => enter(&data, &rule, month + 1, amount),
+            None => {
+                rule.months.set_row_data(month, 4);
+                count_missing(&data);
+            }
+        }
+        true
+    });
+    let (weak, f) = (window.as_weak(), jump);
+    data.on_open_draft(move |row, month| {
+        let window = weak.unwrap();
+        let data = window.global::<Data>();
+        let rule = data.get_rules().row_data(row as usize).unwrap();
+        f(&|s| {
+            let hit = |d: &Draft| d.need != Need::Month && d.is(&rule.name, month as usize);
+            if let Some(i) = s.orders.iter().position(|o| o.drafts.iter().any(hit)) {
+                s.current = i;
+                data.set_focus(s.drafts().iter().find(|d| hit(d)).unwrap().id);
+            }
+            String::new()
+        });
+        window.set_page(0);
+    });
+    // 損益計算書の見本。1=商品を仕入れて売り、家族に給料も払っている 2=赤字
+    let figure = |name: &str, amount: i64, before: i64| Figure {
+        name: name.into(),
+        amount: yen(amount).into(),
+        value: amount as f32,
+        before: before as f32,
+    };
+    match arg(8, 0) {
+        1 => {
+            data.set_goods(figure("売上原価", 320_000, 0));
+            data.set_goods_parts(ModelRc::new(VecModel::from(vec![
+                figure("年初の在庫", 100_000, -80_000),
+                figure("仕入", 300_000, 20_000),
+                figure("年末の在庫", -80_000, 0),
+            ])));
+            data.set_family(figure("専従者給与", 600_000, 0));
+            data.set_gain(figure("利益", 800_000, 0));
+        }
+        2 => {
+            data.set_sales(figure("売上", 500_000, 0));
+            data.set_gain(figure("利益", -180_000, 0));
+        }
+        _ => {}
+    }
+
+    let _keep = keep_screen(&window);
+    window.run()
+}
+
+/// 決まった返事を、少しずつ出す
+fn chat(window: &MockWindow, gas: i32, card: i32) {
+    let data = window.global::<Data>();
+    // それぞれのチャットの中身。並びは data.chats と同じ
+    let me = |text: &str| Message { kind: 0, text: text.into(), detail: "".into() };
+    let answer = |text: &str| Message { kind: 1, text: text.into(), detail: "".into() };
+    let step = |text: &str, detail: &str| Message { kind: 2, text: text.into(), detail: detail.into() };
+    let link = Message { kind: 3, ..Default::default() };
+    let logs = [
+        vec![
+            me("1〜12月のガス代を入れて"),
+            step("明細を検索", "「ガス」 2027年  12件"),
+            step("過去の仕訳を確認", "去年は水道光熱費 / 普通預金"),
+            step("下書きを作成", "12件  58,820円"),
+            answer("1〜12月のガス代を、12件の下書きにしました。科目は去年と同じ水道光熱費です。"),
+            link.clone(),
+        ],
+        vec![
+            me("カード明細を仕分けて"),
+            step("明細を読む", "card_2027.csv  84件"),
+            step("過去の仕訳を確認", "同じ店の科目を調べる"),
+            step("下書きを作成", "92件"),
+            answer("カード明細を下書きにしました。科目が分からないものなど、10件は確認してください。"),
+            link,
+        ],
+        vec![
+            me("今年の経費はいくら?"),
+            step("帳簿を集計", "2027年の経費"),
+            answer("680,000円です。一番多いのは地代家賃の480,000円です。"),
+        ],
+    ];
+    let chat =
+        |title: &str, day: &str, order: i32| Chat { title: title.into(), day: day.into(), order, ..Default::default() };
+    let chats = Rc::new(VecModel::from(vec![
+        chat("1〜12月のガス代", "1/10", gas),
+        chat("カード明細の仕分け", "1/10", card),
+        chat("今年の経費", "1/8", -1),
+    ]));
+    let logs = Rc::new(RefCell::new(logs.map(|l| Rc::new(VecModel::from(l))).to_vec()));
+    data.set_chats(chats.clone().into());
+    let (weak, l) = (window.as_weak(), logs.clone());
+    data.on_open_chat(move |i| {
+        let window = weak.unwrap();
+        let data = window.global::<Data>();
+        data.invoke_stop();
+        data.set_chat(i);
+        data.set_messages(l.borrow()[i as usize].clone().into());
+        data.set_chat_title(data.get_chats().row_data(i as usize).unwrap().title);
+        data.set_listing(false);
+        show_waiting(&data);
+    });
+    let timer = Rc::new(Timer::default());
+
+    let (weak, t) = (window.as_weak(), timer.clone());
+    data.on_send(move |text| {
+        let window = weak.unwrap();
+        let data = window.global::<Data>();
+        // 最初に送ったときに、履歴に載せる
+        if data.get_chat() < 0 {
+            chats.insert(0, chat(&text, "1/10", -1));
+            logs.borrow_mut().insert(0, Rc::new(VecModel::default()));
+            data.invoke_open_chat(0);
+        }
+        data.set_listing(false);
+        let rows = logs.borrow()[data.get_chat() as usize].clone();
+        rows.push(Message { kind: 0, text, detail: "".into() });
+        data.set_working(true);
+        let answer: Vec<char> = "これはモックなので、決まった返事だけを出しています。本物では、ここにAIが調べた結果が出て、下書きができると確認するボタンが付きます。".chars().collect();
+        let (weak, rows, tick) = (weak.clone(), rows.clone(), RefCell::new(0usize));
+        t.start(slint::TimerMode::Repeated, Duration::from_millis(40), move || {
+            *tick.borrow_mut() += 1;
+            let step = |text: &str, detail: &str| rows.push(Message { kind: 2, text: text.into(), detail: detail.into() });
+            match *tick.borrow() {
+                20 => step("明細を検索", "見本の動き"),
+                45 => step("過去の仕訳を確認", "見本の動き"),
+                70 => rows.push(Message { kind: 1, text: "".into(), detail: "".into() }),
+                n if n > 70 => {
+                    let shown = ((n - 70) * 2).min(answer.len());
+                    let text: String = answer[..shown].iter().collect();
+                    rows.set_row_data(rows.row_count() - 1, Message { kind: 1, text: text.into(), detail: "".into() });
+                    if shown == answer.len() {
+                        weak.unwrap().global::<Data>().invoke_stop();
+                    }
+                }
+                _ => {}
+            }
+        });
+    });
+    let (weak, t) = (window.as_weak(), timer);
+    data.on_stop(move || {
+        t.stop();
+        weak.unwrap().global::<Data>().set_working(false);
+    });
+    let weak = window.as_weak();
+    data.on_new_chat(move || {
+        let window = weak.unwrap();
+        let data = window.global::<Data>();
+        data.invoke_stop();
+        data.set_chat(-1);
+        data.set_chat_title("新しいチャット".into());
+        data.set_messages(ModelRc::default());
+        data.set_listing(false);
+        show_waiting(&data);
+    });
+    let weak = window.as_weak();
+    data.on_rename_chat(move |title| {
+        let window = weak.unwrap();
+        let data = window.global::<Data>();
+        let (chats, i) = (data.get_chats(), data.get_chat() as usize);
+        chats.set_row_data(i, Chat { title: title.clone(), ..chats.row_data(i).unwrap() });
+        data.set_chat_title(title);
+    });
+    data.invoke_open_chat(0);
+}
+
+fn render(window: &MockWindow, state: &State, notice: &str) {
+    let data = window.global::<Data>();
+    let asking = |o: &Order| o.drafts.iter().filter(|d| d.need != Need::None).count() as i32;
+    let request = |o: &Order| Request {
+        title: o.title.as_str().into(),
+        made: o.made.into(),
+        count: o.drafts.len() as i32,
+        asking: asking(o),
+    };
+    // 数が同じなら作り直さない
+    if data.get_requests().row_count() == state.orders.len() {
+        update(&data.get_requests(), state.orders.iter().map(request));
+    } else {
+        data.set_requests(ModelRc::new(VecModel::from_iter(state.orders.iter().map(request))));
+    }
+    data.set_request(state.current as i32);
+    data.set_waiting(state.orders.iter().map(|o| o.drafts.len() as i32).sum());
+    let drafts = state.orders.get(state.current).map_or(&[][..], |o| &o.drafts);
+    let groups = [REVIEW, ADD, CHANGE, DELETE].map(|g| group(drafts.iter().filter(|d| d.group() == g)));
+    data.set_all_checked(
+        groups[ADD].count + groups[CHANGE].count > 0 && groups[ADD].all_checked && groups[CHANGE].all_checked,
+    );
+    data.set_picked(drafts.iter().filter(|d| d.need == Need::None && d.checked).count() as i32);
+    data.set_notice(notice.into());
+
+    let chats = data.get_chats();
+    for (i, mut c) in chats.iter().enumerate() {
+        let order = state.orders.iter().find(|o| c.order == o.id);
+        c.waiting = order.map_or(0, |o| o.drafts.len() as i32);
+        c.order_title = order.map_or(c.order_title, |o| o.title.as_str().into());
+        put(&chats, i, c);
+    }
+    show_waiting(&data);
+
+    // 抜けチェックの「承認待ち」「抜け」「済」を、下書きの今の状態に合わせる
+    for rule in data.get_rules().iter() {
+        for m in 0..rule.months.row_count() {
+            let waiting =
+                state.orders.iter().flat_map(|o| &o.drafts).any(|d| d.need != Need::Month && d.is(&rule.name, m));
+            let done = state.done.iter().any(|d| d.is(&rule.name, m));
+            let now = match rule.months.row_data(m).unwrap() {
+                2 | 3 if waiting => 2,
+                2 | 3 if done => 1,
+                2 => 3,
+                other => other,
+            };
+            put(&rule.months, m, now);
+        }
+    }
+    count_missing(&data);
+
+    // 並びが同じなら、変わったカードだけを描き直す
+    let old = data.get_groups();
+    let ids =
+        |g: &Group| -> Vec<Vec<i32>> { g.bundles.iter().map(|b| b.cards.iter().map(|c| c.id).collect()).collect() };
+    if old.row_count() != groups.len() {
+        data.set_groups(ModelRc::new(VecModel::from(groups.to_vec())));
+        return;
+    }
+    for (i, new) in groups.into_iter().enumerate() {
+        let was = old.row_data(i).unwrap();
+        if ids(&was) != ids(&new) {
+            old.set_row_data(i, new);
+            continue;
+        }
+        for (n, b) in new.bundles.iter().enumerate() {
+            let cards = was.bundles.row_data(n).unwrap().cards;
+            update(&cards, b.cards.iter());
+            put(&was.bundles, n, Bundle { cards, ..b });
+        }
+        put(&old, i, Group { bundles: was.bundles, ..new });
+    }
+}
+
+fn show_waiting(data: &Data) {
+    let chat = data.get_chats().row_data(data.get_chat() as usize).unwrap_or_default();
+    data.set_chat_waiting(chat.waiting);
+    data.set_chat_order(chat.order_title);
+}
+
+fn count_missing(data: &Data) {
+    let count: usize = data.get_rules().iter().map(|r| r.months.iter().filter(|m| *m == 3).count()).sum();
+    data.set_missing(count as i32);
+}
+
+fn update<T: Clone + PartialEq + 'static>(model: &ModelRc<T>, rows: impl Iterator<Item = T>) {
+    rows.enumerate().for_each(|(i, row)| put(model, i, row));
+}
+
+fn put<T: Clone + PartialEq + 'static>(model: &ModelRc<T>, i: usize, row: T) {
+    if model.row_data(i).as_ref() != Some(&row) {
+        model.set_row_data(i, row);
+    }
+}
+
+/// 同じ名前のカードを、日付の順に並べてまとめる
+fn group<'a>(drafts: impl Iterator<Item = &'a Draft>) -> Group {
+    let mut rows: Vec<Vec<&Draft>> = vec![];
+    for d in drafts {
+        match rows.iter_mut().find(|r| r[0].same_row(d)) {
+            Some(r) => r.push(d),
+            None => rows.push(vec![d]),
+        }
+    }
+    let bundle = |r: &mut Vec<&Draft>| {
+        r.sort_by(|a, b| a.date.cmp(&b.date));
+        let total = r.iter().map(|d| d.split.total()).sum();
+        Bundle {
+            first: r[0].id,
+            name: r[0].name.as_str().into(),
+            count: r.len() as i32,
+            total: if total == 0 { "".into() } else { format!("合計 {}円", yen(total)).into() },
+            reason: r[0].reason.into(),
+            need: r[0].need as i32,
+            lines: r.iter().map(|d| d.split.extra_lines()).max().unwrap_or(0),
+            all_checked: r.iter().all(|d| d.checked),
+            cards: ModelRc::new(VecModel::from_iter(r.iter().map(|d| d.card()))),
+        }
+    };
+    let bundles: Vec<_> = rows.iter_mut().map(bundle).collect();
+    Group {
+        count: bundles.iter().map(|b| b.count).sum(),
+        all_checked: bundles.iter().all(|b| b.all_checked),
+        bundles: ModelRc::new(VecModel::from(bundles)),
+    }
+}
+
+/// 総勘定元帳。5月までの残高は、決算書の金額から一覧にある仕訳の分を戻して決める
+fn ledger(data: &Data, entries: Rc<VecModel<Entry>>) {
+    let accounts = data.get_accounts();
+    let find = |name: &str| accounts.iter().position(|a| a.kind >= 0 && a.name == name);
+    // 借方の合計から貸方の合計を引いた額
+    let total =
+        |legs: &ModelRc<Leg>, id| legs.iter().filter(|l| l.account == id).filter_map(|l| parse(&l.amount)).sum::<i64>();
+    let debit_side = |kind| kind == 1 || kind == 2; // 費用と資産は、借方で増える
+    let figures = data.get_costs().iter().map(|f| (f.name, f.amount)).collect::<Vec<_>>();
+    let holdings = [data.get_assets(), data.get_debts(), data.get_capital()]
+        .iter()
+        .flat_map(|p| p.rows.iter().collect::<Vec<_>>())
+        .map(|f| (f.name, f.amount))
+        .collect::<Vec<_>>();
+    let sales = data.get_sales();
+    let mut before = std::collections::HashMap::new();
+    for (name, amount) in figures.into_iter().chain(holdings).chain([(sales.name, sales.amount)]) {
+        let (Some(at), Some(amount)) = (find(&name), parse(&amount)) else { continue };
+        let id = at as i32;
+        let moved: i64 = entries.iter().map(|e| total(&e.debits, id) - total(&e.credits, id)).sum();
+        let sign = if debit_side(accounts.row_data(at).expect("科目").kind) { 1 } else { -1 };
+        before.insert(id, amount - sign * moved);
+    }
+
+    let list = accounts.clone();
+    data.on_find_account(move |name| list.iter().position(|a| a.kind >= 0 && a.name == name).map_or(-1, |i| i as i32));
+    data.on_postings(move |id| {
+        let Some(account) = accounts.row_data(id as usize) else { return ModelRc::default() };
+        let sign = if debit_side(account.kind) { 1 } else { -1 };
+        let mut balance = before.get(&id).copied().unwrap_or(0);
+        let show = |n: i64| if n == 0 { String::new() } else { yen(n) };
+        let mut rows = vec![];
+        if balance != 0 {
+            rows.push(Posting {
+                summary: "5月までの残高".into(), balance: yen(balance).into(), ..Default::default()
+            });
+        }
+        let list: Vec<Entry> = entries.iter().collect();
+        for e in list.iter().rev() {
+            let (debit, credit) = (total(&e.debits, id), total(&e.credits, id));
+            if debit == 0 && credit == 0 {
+                continue;
+            }
+            balance += sign * (debit - credit);
+            let others = if debit > 0 { &e.credits } else { &e.debits };
+            let first = others.row_data(0).and_then(|l| accounts.row_data(l.account as usize)).unwrap_or_default().name;
+            let more = if others.row_count() > 1 { "ほか" } else { "" };
+            rows.push(Posting {
+                no: e.no,
+                date: e.date.clone(),
+                summary: e.summary.clone(),
+                other: format!("{first}{more}").into(),
+                debit: show(debit).into(),
+                credit: show(credit).into(),
+                balance: yen(balance).into(),
+            });
+        }
+        ModelRc::new(VecModel::from(rows))
+    });
+}
+
+/// 仕訳の画面の、保存と削除
+fn journal(window: &MockWindow, selected: i32) {
+    let data = window.global::<Data>();
+    let version = |title: String, made: &str, detail: String| Version {
+        title: title.into(),
+        made: made.into(),
+        detail: detail.into(),
+    };
+    let fill = |e: &mut Entry, data: &Data, split: &Split| {
+        (e.debits, e.credits) = (legs(data, &split.debits), legs(data, &split.credits));
+        e.accounts = split.line().into();
+        e.amount = yen(split.total()).into();
+    };
+    let sample = |&(no, date, summary, partner, accounts, amount, by): &(i32, &str, &str, &str, &str, i64, &str)| {
+        let made = if by == "本人" { "本人が入力" } else { "下書きを本人が承認" };
+        let first = version("1版 作成".into(), &format!("{date} 21:04  {made}"), String::new());
+        let mut e = Entry {
+            no,
+            date: date.into(),
+            summary: summary.into(),
+            partner: partner.into(),
+            by: by.into(),
+            history: ModelRc::new(VecModel::from(vec![first])),
+            ..Default::default()
+        };
+        fill(&mut e, &data, &Split::new(accounts, amount));
+        e
+    };
+    let entries = Rc::new(VecModel::from_iter(
+        [
+            (51, "6/30", "生活費", "", "事業主貸 / 普通預金", 200_000, "本人"),
+            (
+                50,
+                "6/30",
+                "デザイン 6月分",
+                "つきみデザイン",
+                "外注工賃 50000 + 支払手数料 440 / 普通預金",
+                50_440,
+                "AI",
+            ),
+            (49, "6/27", "家賃 6月分", "みどり不動産", "地代家賃 / 普通預金", 80_000, "AI"),
+            (48, "6/25", "売上 5月分", "あおば商事", "普通預金 359160 + 事業主貸 40840 / 売上", 400_000, "本人"),
+            (47, "6/20", "携帯電話 6月分", "", "通信費 / 未払金", 4980, "AI"),
+            (52, "6/15", "カード引き落とし", "", "未払金 / 普通預金", 25_000, "AI"),
+            (46, "6/13", "電気代 6月分", "", "水道光熱費 / 普通預金", 5200, "AI"),
+            (45, "6/10", "SUICA", "", "旅費交通費 / 未払金", 5000, "AI"),
+            (44, "6/10", "SUICA", "", "旅費交通費 / 未払金", 5000, "本人"),
+            (43, "6/9", "プリンターのインク", "", "消耗品費 / 未払金", 3480, "AI"),
+            (42, "6/8", "駐車場", "", "旅費交通費 / 未払金", 3000, "本人"),
+        ]
+        .iter()
+        .map(sample),
+    ));
+    data.set_entries(entries.clone().into());
+    ledger(&data, entries.clone());
+
+    let weak = window.as_weak();
+    let list = entries.clone();
+    data.on_find_entry(move |no| list.iter().position(|e| e.no == no).map_or(-1, |i| i as i32));
+    data.on_open_entry(move |e| {
+        let window = weak.unwrap();
+        let data = window.global::<Data>();
+        // 一覧の中身を書き換えないように、写しを直してもらう
+        let copy = |legs: &ModelRc<Leg>| ModelRc::new(VecModel::from_iter(legs.iter()));
+        if e.no == 0 {
+            show_split(&data, &Split::new("地代家賃 / 普通預金", 0));
+        } else {
+            data.set_debits(copy(&e.debits));
+            data.set_credits(copy(&e.credits));
+            data.set_gap("".into());
+        }
+        data.set_entry(e);
+        data.set_entry_error("".into());
+        data.set_entry_notice("".into());
+        data.set_dirty(false);
+    });
+    data.invoke_open_entry(entries.row_data(selected as usize).unwrap_or_default());
+    let weak = window.as_weak();
+    data.on_copy_entry(move || {
+        let window = weak.unwrap();
+        let data = window.global::<Data>();
+        data.set_entry(Entry { no: 0, history: ModelRc::default(), ..data.get_entry() });
+        data.set_entry_error("".into());
+        data.set_dirty(true);
+    });
+
+    // 日付の新しい順に入れる
+    let insert = |entries: &VecModel<Entry>, e: Entry| {
+        let at = entries.iter().position(|o| month_day(&o.date) <= month_day(&e.date));
+        entries.insert(at.unwrap_or(entries.row_count()), e);
+    };
+    let (weak, list) = (window.as_weak(), entries.clone());
+    data.on_save_entry(move |index| {
+        let window = weak.unwrap();
+        let data = window.global::<Data>();
+        let mut e = data.get_entry();
+        let split = read_split(&data).and_then(|split| {
+            if month_day(&e.date).is_none() {
+                Err("日付は 7/31 の形で")
+            } else if e.summary.trim().is_empty() {
+                Err("摘要を入れてください")
+            } else if split.unknown() {
+                Err("科目を選んでください")
+            } else {
+                Ok(split)
+            }
+        });
+        data.set_entry_error(split.as_ref().err().copied().unwrap_or_default().into());
+        let Ok(split) = split else { return false };
+        fill(&mut e, &data, &split);
+        let detail = |e: &Entry| format!("{}  {}円", e.accounts, e.amount);
+        let mut stay = false;
+        let mut history: Vec<_> = e.history.iter().collect();
+        let notice = if index < 0 {
+            e.no = list.iter().map(|o| o.no).max().unwrap_or(0) + 1;
+            e.by = "本人".into();
+            history = vec![version("1版 作成".into(), "1/10 11:20  本人が入力", String::new())];
+            "登録"
+        } else {
+            let old = list.row_data(index as usize).expect("開いている行");
+            stay = month_day(&old.date) == month_day(&e.date);
+            if history.len() == 1 {
+                history[0].detail = detail(&old).into();
+            }
+            history.push(version(format!("{}版 変更", history.len() + 1), "1/10 11:20  本人が変更", detail(&e)));
+            "変更"
+        };
+        e.history = ModelRc::new(VecModel::from(history));
+        data.set_entry_notice(format!("「{}」を{notice}しました", e.summary).into());
+        data.set_can_undo(false);
+        // 日付が同じなら、並びは変えない
+        if stay {
+            list.set_row_data(index as usize, e);
+        } else {
+            if index >= 0 {
+                list.remove(index as usize);
+            }
+            insert(&list, e);
+        }
+        true
+    });
+
+    let deleted = Rc::new(RefCell::new(None));
+    let (weak, list, bin) = (window.as_weak(), entries.clone(), deleted.clone());
+    data.on_delete_entry(move |index| {
+        let window = weak.unwrap();
+        let data = window.global::<Data>();
+        let e = list.remove(index as usize);
+        data.set_entry_notice(format!("「{}」を削除しました", e.summary).into());
+        data.set_can_undo(true);
+        *bin.borrow_mut() = Some(e);
+    });
+    let weak = window.as_weak();
+    data.on_undo_delete(move || {
+        let window = weak.unwrap();
+        let data = window.global::<Data>();
+        if let Some(e) = deleted.borrow_mut().take() {
+            data.set_entry_notice(format!("「{}」を戻しました", e.summary).into());
+            insert(&entries, e);
+        }
+        data.set_can_undo(false);
+    });
+}
+
+/// 抜けチェックで入れた分を、仕訳の一覧に足す
+fn enter(data: &Data, rule: &Rule, month: usize, amount: i64) {
+    let split = Split::new(&rule.accounts, amount);
+    let list = data.get_entries();
+    let first = Version { title: "1版 作成".into(), made: "1/10 11:20  本人が入力".into(), detail: "".into() };
+    let e = Entry {
+        no: list.iter().map(|o| o.no).max().unwrap_or(0) + 1,
+        date: format!("{month}/28").into(),
+        summary: format!("{} {month}月分", rule.name).into(),
+        debits: legs(data, &split.debits),
+        credits: legs(data, &split.credits),
+        accounts: rule.accounts.clone(),
+        amount: yen(amount).into(),
+        by: "本人".into(),
+        history: ModelRc::new(VecModel::from(vec![first])),
+        ..Default::default()
+    };
+    let at = list.iter().position(|o| month_day(&o.date) <= month_day(&e.date)).unwrap_or(list.row_count());
+    list.as_any().downcast_ref::<VecModel<Entry>>().expect("仕訳の一覧").insert(at, e);
+}
+
+fn legs(data: &Data, legs: &[(String, i64)]) -> ModelRc<Leg> {
+    let account =
+        |name: &str| data.get_accounts().iter().position(|a| a.kind >= 0 && a.name == name).map_or(-1, |i| i as i32);
+    let amount = |n| if n == 0 { "".into() } else { yen(n).into() };
+    ModelRc::new(VecModel::from_iter(legs.iter().map(|l| Leg { account: account(&l.0), amount: amount(l.1) })))
+}
+
+fn show_split(data: &Data, split: &Split) {
+    data.set_debits(legs(data, &split.debits));
+    data.set_credits(legs(data, &split.credits));
+    data.set_gap("".into());
+}
+
+fn read_split(data: &Data) -> Result<Split, &'static str> {
+    let side = |legs: ModelRc<Leg>| -> Option<Vec<_>> {
+        let name = |i: i32| match data.get_accounts().row_data(i as usize) {
+            Some(account) => account.name.to_string(),
+            None => UNKNOWN.to_owned(),
+        };
+        legs.iter().map(|l| Some((name(l.account), parse(&l.amount)?))).collect()
+    };
+    let (Some(debits), Some(credits)) = (side(data.get_debits()), side(data.get_credits())) else {
+        return Err("金額は1円以上の数字で");
+    };
+    if debits.iter().any(|d| credits.iter().any(|c| c.0 == d.0)) {
+        return Err("借方と貸方に同じ科目があります");
+    }
+    let split = Split { debits, credits };
+    if split.total() != split.credits.iter().map(|l| l.1).sum::<i64>() {
+        return Err("借方と貸方の合計をそろえてください");
+    }
+    Ok(split)
+}
+
+/// 科目と金額の入力。借方と貸方が1つずつの間は、片方に入れた金額をもう片方にも入れる
+fn splits(window: &MockWindow) {
+    fn sides(data: &Data) -> [ModelRc<Leg>; 2] {
+        [data.get_debits(), data.get_credits()]
+    }
+    /// 借方の合計 - 貸方の合計
+    fn gap(data: &Data) -> i64 {
+        let [debit, credit] = sides(data).map(|s| s.iter().filter_map(|l| parse(&l.amount)).sum::<i64>());
+        debit - credit
+    }
+    fn refresh(data: &Data) {
+        let text = match gap(data) {
+            0 => String::new(),
+            n => format!("{}が{}円多い", if n > 0 { "借方" } else { "貸方" }, yen(n.abs())),
+        };
+        data.set_gap(text.into());
+        data.set_dirty(true);
+    }
+    fn set(data: &Data, side: i32, legs: Vec<Leg>) {
+        let legs = ModelRc::new(VecModel::from(legs));
+        if side == 0 {
+            data.set_debits(legs)
+        } else {
+            data.set_credits(legs)
+        }
+        refresh(data);
+    }
+    let data = window.global::<Data>();
+    let weak = window.as_weak();
+    data.on_type_amount(move |side, i, text| {
+        let window = weak.unwrap();
+        let data = window.global::<Data>();
+        let sides = sides(&data);
+        let put = |side: usize, i: usize| {
+            let leg = Leg { amount: text.clone(), ..sides[side].row_data(i).unwrap() };
+            sides[side].set_row_data(i, leg);
+        };
+        put(side as usize, i as usize);
+        if sides.iter().all(|s| s.row_count() == 1) {
+            put(1 - side as usize, 0);
+        }
+        refresh(&data);
+    });
+    let weak = window.as_weak();
+    data.on_add_leg(move |side| {
+        let window = weak.unwrap();
+        let data = window.global::<Data>();
+        let lack = if side == 0 { -gap(&data) } else { gap(&data) };
+        let mut list: Vec<_> = sides(&data)[side as usize].iter().collect();
+        // 足りない分があれば、入れておく
+        list.push(Leg { account: -1, amount: if lack > 0 { yen(lack).into() } else { "".into() } });
+        set(&data, side, list);
+    });
+    let weak = window.as_weak();
+    data.on_remove_leg(move |side, i| {
+        let window = weak.unwrap();
+        let data = window.global::<Data>();
+        let mut list: Vec<_> = sides(&data)[side as usize].iter().collect();
+        list.remove(i as usize);
+        set(&data, side, list);
+    });
+}
+
+/// `7/31` を読む
+fn month_day(text: &str) -> Option<(u8, u8)> {
+    let (month, day) = text.trim().split_once('/')?;
+    let date = (month.parse().ok()?, day.parse().ok()?);
+    ((1..=12).contains(&date.0) && (1..=31).contains(&date.1)).then_some(date)
+}
+
+/// `5000` や `5,000円` を読む
+fn parse(text: &str) -> Option<i64> {
+    text.replace([',', '円'], "").trim().parse().ok().filter(|n| *n > 0)
+}
+
+fn yen(n: i64) -> String {
+    application::format_yen(n).trim_end_matches('円').to_owned()
+}

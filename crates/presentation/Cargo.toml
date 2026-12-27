@@ -1,0 +1,13 @@
+[package]
+name = "presentation"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+# 内側で使ってよいのは application だけ。domain と infrastructure は足さない
+application.workspace = true
+slint.workspace = true
+
+[build-dependencies]
+slint-build.workspace = true

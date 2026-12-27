@@ -1,0 +1,102 @@
+import { Button, ComboBox, LineEdit, ListView, Palette } from "std-widgets.slint";
+
+export struct EntryRow { no: int, rev: int, date: string, summary: string, partner: string, accounts: string, amount: string }
+export struct Form { date: string, summary: string, partner: string, debit: int, credit: int, amount: string }
+
+component Field inherits VerticalLayout {
+    in property <string> label;
+    spacing: 4px;
+    Text { text: root.label; font-size: 13px; opacity: 0.7; }
+    @children
+}
+
+export component AppWindow inherits Window {
+    title: "まるなげ確定申告(試作)";
+    preferred-width: 1100px;
+    preferred-height: 720px;
+    default-font-size: 15px;
+    default-font-family: "Yu Gothic UI";
+    background: Palette.background;
+
+    property <bool> dark: Palette.color-scheme == ColorScheme.dark;
+    in property <[string]> accounts;
+    in property <[EntryRow]> entries;
+    in property <[string]> history;
+    in property <string> message;
+    in property <bool> failed;
+    in property <int> editing;
+    in-out property <Form> form;
+
+    callback save();
+    callback edit(int);
+    callback cancel();
+    callback remove(EntryRow);
+    callback show-history(int);
+
+    VerticalLayout {
+        Rectangle {
+            background: #00463c;
+            height: 52px;
+            Text { x: 20px; text: "まるなげ確定申告"; color: white; font-size: 20px; font-weight: 700; }
+        }
+        VerticalLayout {
+            padding: 20px;
+            spacing: 14px;
+            HorizontalLayout {
+                spacing: 10px;
+                Field { label: "日付"; width: 160px; LineEdit { placeholder-text: "6/13"; text <=> root.form.date; } }
+                Field { label: "摘要"; horizontal-stretch: 2; LineEdit { placeholder-text: "電気代 6月分"; text <=> root.form.summary; } }
+                Field { label: "取引先"; horizontal-stretch: 1; LineEdit { text <=> root.form.partner; } }
+            }
+            HorizontalLayout {
+                spacing: 10px;
+                Field { label: "借方"; ComboBox { model: root.accounts; current-index <=> root.form.debit; } }
+                Field { label: "貸方"; ComboBox { model: root.accounts; current-index <=> root.form.credit; } }
+                Field { label: "金額"; width: 160px; LineEdit { horizontal-alignment: right; text <=> root.form.amount; accepted => { root.save(); } } }
+                VerticalLayout {
+                    alignment: end;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Button { text: root.editing > 0 ? "No." + root.editing + " を変更" : "登録"; primary: true; clicked => { root.save(); } }
+                        if root.editing > 0: Button { text: "やめる"; clicked => { root.cancel(); } }
+                    }
+                }
+            }
+            Text { text: root.message; color: root.failed ? (root.dark ? #ff9c88 : #a92b1b) : (root.dark ? #7ddcae : #0b6b43); min-height: 20px; }
+            ListView {
+                vertical-stretch: 1;
+                for e in root.entries: Rectangle {
+                    height: 44px;
+                    Rectangle { y: parent.height - 1px; height: 1px; background: Palette.border; }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        padding-right: 14px;
+                        Text { text: "No." + e.no; width: 56px; opacity: 0.7; vertical-alignment: center; }
+                        Text { text: e.date; width: 96px; vertical-alignment: center; }
+                        Text { text: e.partner == "" ? e.summary : e.summary + "(" + e.partner + ")"; horizontal-stretch: 1; min-width: 0px; overflow: elide; vertical-alignment: center; }
+                        Text { text: e.accounts; width: 210px; overflow: elide; vertical-alignment: center; }
+                        Text { text: e.amount; width: 110px; horizontal-alignment: right; vertical-alignment: center; }
+                        VerticalLayout {
+                            alignment: center;
+                            HorizontalLayout {
+                                spacing: 6px;
+                                Button { text: "直す"; clicked => { root.edit(e.no); } }
+                                Button { text: "履歴"; clicked => { root.show-history(e.no); } }
+                                Button { text: "削除"; clicked => { root.remove(e); } }
+                            }
+                        }
+                    }
+                }
+            }
+            if root.history.length > 0: Rectangle {
+                background: Palette.alternate-background;
+                border-radius: 8px;
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 4px;
+                    for h in root.history: Text { text: h; overflow: elide; }
+                }
+            }
+        }
+    }
+}

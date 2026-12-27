@@ -1,0 +1,212 @@
+// モックのデータ。すべて架空
+// 「直す」の窓の中身。科目と金額は debits と credits に入る
+export struct DraftForm { date: string, summary: string }
+// カードに出す借方か貸方。科目は1行に1つ。amounts は科目が分かれているときだけ、before は変わったときだけ入る
+export struct CardSide { names: string, amounts: string, before: string, unknown: bool }
+// 1枚のカード。必ず下書き1件
+export struct Card {
+    id: int,
+    kind: int, // 0=確認が必要 1=追加 2=変更 3=削除
+    need: int, // 0=なし 1=科目が不明 2=二重かも 3=抜けている月
+    alert: string,
+    name: string, date: string, amount: string,
+    debit: CardSide, credit: CardSide,
+    checked: bool,
+}
+// 同じ名前のカードの並び。lines=科目が3つ以上のときに増える行の数
+export struct Bundle { first: int, name: string, count: int, total: string, reason: string, need: int, lines: int, all-checked: bool, cards: [Card] }
+// 種類ごとの並び。0=確認が必要 1=追加 2=変更 3=削除
+export struct Group { bundles: [Bundle], count: int, all-checked: bool }
+// 1回の依頼
+export struct Request { title: string, made: string, count: int, asking: int } // asking=確認が必要な残りの件数
+export struct File { name: string, info: string, state: int } // 0=まだ 1=仕分け済み 2=同じファイル
+// 仕訳の版。title=「1版 作成」など
+export struct Version { title: string, made: string, detail: string }
+// 科目。kind は kinds の番号。place=決算書の場所 shown=選ぶときに出すか fixed=計算に使うので変えられない own=自分で足した
+export struct Account { name: string, reading: string, kind: int, place: string, shown: bool, fixed: bool, own: bool }
+// 1つの分類の科目。ids は accounts の番号
+export struct AccountGroup { kind: int, ids: [int], addable: bool }
+// 借方か貸方の1行。account は accounts の番号。まだ選んでいなければ -1
+export struct Leg { account: int, amount: string }
+// 仕訳
+export struct Entry { no: int, date: string, summary: string, partner: string, debits: [Leg], credits: [Leg], accounts: string, amount: string, by: string, history: [Version] }
+export struct Rule { name: string, accounts: string, amount: string, months: [int] } // 1=済み 2=承認待ち 3=抜け 4=来ない月
+// no=元の仕訳の番号
+export struct Posting { no: int, date: string, summary: string, other: string, debit: string, credit: string, balance: string }
+// 損益計算書の1行。value と before は棒に使う金額。before=内訳の棒が始まる位置。上の棒の左端が 0
+export struct Figure { name: string, amount: string, value: float, before: float }
+// 貸借対照表の1行。年初も今も0円の科目は入れない。formal=e-Taxでの名前。違うときだけ入れる
+export struct Holding { name: string, formal: string, opening: string, amount: string }
+// 貸借対照表の1つの部
+export struct Part { name: string, opening: string, amount: string, rows: [Holding] }
+// 前のチャット。order=作った依頼の番号(なければ -1) waiting=その承認待ちの件数
+export struct Chat { title: string, day: string, order: int, order-title: string, waiting: int }
+export struct Message {
+    kind: int, // 0=自分 1=AIの返事 2=AIがしたこと 3=下書きへの入り口
+    text: string,
+    detail: string,
+}
+
+export global Data {
+    in-out property <[Request]> requests;
+    in-out property <int> request;
+    in-out property <[Group]> groups;
+    in-out property <int> waiting;
+    in-out property <int> picked;
+    in-out property <bool> all-checked;
+    in-out property <string> notice;
+    callback show(int);
+    callback rename(int, string);
+    callback toggle(int);
+    callback check-all(int, bool); // 0=追加と変更のすべて
+    callback reject(int);
+    callback approve();
+    // 小見出しの操作。その並びの最初のカードの番号で指す
+    callback check-bundle(int, bool);
+    callback reject-bundle(int);
+    callback choose-bundle(int, string);
+    // 「確認が必要」を片付ける
+    callback choose-account(int, string);
+    callback settle(int);
+    callback fill(int, string);
+
+    // 直しているカード。なければ -1
+    in-out property <int> editing: -1;
+    in-out property <DraftForm> form;
+    in-out property <int> siblings; // 同じ名前のほかのカードの数
+    in-out property <string> form-error;
+    callback edit(int);
+    callback save(bool); // true なら、同じ名前のカードの科目もそろえる
+
+    in-out property <[File]> files;
+    in-out property <bool> sorting;
+    in-out property <bool> can-sort;
+    callback sort-files();
+
+    // 科目。消しても番号がずれないように、kind を -1 にして残す
+    in-out property <[Account]> accounts;
+    out property <[string]> kinds: ["収益", "費用", "資産", "負債", "資本"];
+    in-out property <[AccountGroup]> charts; // 設定に出す全部
+    in-out property <[AccountGroup]> hits; // 選ぶ欄に出す分
+    in-out property <int> hit: -1; // Enterで決まる科目
+    callback search-account(string, bool); // true なら、選ぶときに出さない科目も探す
+    callback move-hit(int);
+    // 設定で開いている科目。account-kind が -1 なら開いていない。account-open が -1 なら新しい科目
+    in-out property <int> account-kind: -1;
+    in-out property <int> account-open: -1;
+    in-out property <int> account-at; // その分類の中で何番目か
+    in-out property <string> account-name;
+    in-out property <[string]> places;
+    in-out property <int> account-place;
+    in-out property <bool> account-placed; // 場所を自分で選んだか
+    in-out property <bool> account-shown;
+    in-out property <bool> account-fixed;
+    in-out property <bool> account-own;
+    in-out property <bool> account-dirty;
+    in-out property <string> account-error;
+    callback open-account(int, int);
+    callback close-account();
+    callback account-named();
+    callback save-account();
+    callback delete-account();
+    // 入力中の科目と金額。仕訳の画面と、下書きを直す窓で使う。side は 0=借方 1=貸方
+    in-out property <[Leg]> debits;
+    in-out property <[Leg]> credits;
+    in-out property <string> gap; // 借方と貸方の合計が違うときの差
+    in-out property <bool> dirty; // 開いてから書き換えたか
+    callback type-amount(int, int, string);
+    callback add-leg(int);
+    callback remove-leg(int, int);
+
+    // 入力中の仕訳
+    in-out property <Entry> entry;
+    in-out property <string> entry-error;
+    in-out property <string> entry-notice;
+    in-out property <bool> can-undo;
+    callback open-entry(Entry);
+    callback copy-entry();
+    // 番号は一覧の行。-1 は新しい仕訳
+    callback save-entry(int) -> bool;
+    callback delete-entry(int);
+    callback undo-delete();
+
+    in-out property <[Entry]> entries;
+
+    in-out property <[Rule]> rules: [
+        { name: "家賃", accounts: "地代家賃 / 普通預金", amount: "80,000", months: [1,1,1,1,1,1,1,1,1,1,1,1] },
+        { name: "電気代", accounts: "水道光熱費 / 未払金", amount: "5,820", months: [2,2,2,2,2,2,2,2,2,2,3,2] },
+        { name: "ガス代", accounts: "水道光熱費 / 普通預金", amount: "4,902", months: [2,2,2,2,2,2,2,2,2,2,2,2] },
+        { name: "水道代", accounts: "水道光熱費 / 普通預金", amount: "4,660", months: [4,1,4,1,4,1,4,1,4,3,4,1] },
+        { name: "携帯電話", accounts: "通信費 / 未払金", amount: "4,980", months: [2,2,2,2,2,2,2,2,2,2,2,2] },
+        { name: "国民年金", accounts: "事業主貸 / 普通預金", amount: "17,000", months: [1,1,1,1,1,1,1,3,1,1,1,1] },
+        { name: "税理士", accounts: "支払手数料 / 普通預金", amount: "11,000", months: [4,4,4,1,1,1,1,1,1,1,1,3] },
+        { name: "自動車税", accounts: "租税公課 / 普通預金", amount: "34,500", months: [4,4,4,4,1,4,4,4,4,4,4,4] },
+    ];
+    in-out property <int> missing: 4;
+    // 承認待ちのカードへ飛ぶ
+    callback open-draft(int, int);
+    in-out property <int> focus: -1; // 飛んできたカード。少しの間だけ色を付ける
+    in-out property <length> focus-y;
+    // 金額が空なら「この月はなし」。読めない金額なら false
+    callback fix-month(int, int, string) -> bool;
+
+    in-out property <int> ledger; // 総勘定元帳で最初に開く科目
+    pure callback postings(int) -> [Posting]; // その科目の元帳
+    pure callback find-account(string) -> int; // 名前から科目の番号を探す。なければ -1
+    callback find-entry(int) -> int; // 仕訳の番号から一覧の行を探す。なければ -1
+
+    in property <Figure> sales: { name: "売上", amount: "2,400,000", value: 2400000 };
+    in property <Figure> cost: { name: "経費", amount: "680,000", value: 680000 };
+    in property <[Figure]> costs: [ // 多い順
+        { name: "地代家賃", amount: "480,000", value: 480000 },
+        { name: "水道光熱費", amount: "62,000", value: 62000, before: 480000 },
+        { name: "消耗品費", amount: "54,000", value: 54000, before: 542000 },
+        { name: "通信費", amount: "48,000", value: 48000, before: 596000 },
+        { name: "旅費交通費", amount: "36,000", value: 36000, before: 644000 },
+    ];
+    // 売上原価と専従者給与。使っていなければ value は 0 で、画面に出さない
+    in property <Figure> goods;
+    in property <[Figure]> goods-parts;
+    in property <Figure> family;
+    in property <Figure> gain: { name: "利益", amount: "1,720,000", value: 1720000 };
+    in property <Part> assets: {
+        name: "資産の部", opening: "700,000", amount: "2,408,000",
+        rows: [
+            { name: "普通預金", opening: "500,000", amount: "1,008,000" },
+            { name: "車両運搬具", opening: "200,000", amount: "200,000" },
+            { name: "事業主貸", amount: "1,200,000" },
+        ],
+    };
+    in property <Part> debts: {
+        name: "負債の部", opening: "30,000", amount: "18,000",
+        rows: [{ name: "未払金", opening: "30,000", amount: "18,000" }],
+    };
+    in property <Part> capital: {
+        name: "資本の部", opening: "670,000", amount: "2,390,000",
+        rows: [
+            { name: "元入金", opening: "670,000", amount: "670,000" },
+            { name: "今年の利益", formal: "青色申告特別控除前の所得金額", amount: "1,720,000" },
+        ],
+    };
+
+    // このPCで使えるAI。どれもなければ、AIの要る画面は出さない
+    in-out property <bool> claude: true;
+    in-out property <bool> codex;
+    out property <bool> connected: claude || codex;
+
+    in-out property <[Message]> messages;
+    in-out property <string> chat-title;
+    in-out property <[Chat]> chats; // 新しい順
+    in-out property <int> chat: -1; // 開いているチャット。まだ送っていない新しいチャットは -1
+    in-out property <bool> listing; // 履歴を出しているか
+    // 開いているチャットが作った依頼
+    in-out property <int> chat-waiting;
+    in-out property <string> chat-order;
+    callback open-chat-order();
+    callback rename-chat(string);
+    callback open-chat(int);
+    in-out property <bool> working;
+    callback send(string);
+    callback stop();
+    callback new-chat();
+}

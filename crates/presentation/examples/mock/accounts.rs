@@ -1,0 +1,295 @@
+//! 科目の一覧、検索、設定での追加と変更
+use super::{Account, AccountGroup, Data, MockWindow, rename_in};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
+
+/// 決算書に印刷されていない科目を書く行
+const BLANK: &str = "空いている行";
+const EXPENSE: i32 = 1;
+const ASSET: i32 = 2;
+const LIABILITY: i32 = 3;
+const EQUITY: i32 = 4;
+
+/// 分類ごとの、名前・読み・決算書の場所(名前と同じなら空)。
+/// `-` で始まる科目は最初は選ぶときに出さない。`=` は計算に使うので変えられない
+const ACCOUNTS: [&[(&str, &str, &str)]; 5] = [
+    &[
+        ("売上", "うりあげ", "売上(収入)金額"),
+        ("-家事消費等", "かじしょうひとう", "売上(収入)金額"),
+        ("雑収入", "ざつしゅうにゅう", "売上(収入)金額"),
+        ("-貸倒引当金戻入額", "かしだおれひきあてきんもどしいれがく", "貸倒引当金の繰戻額"),
+    ],
+    &[
+        ("仕入", "しいれ", "仕入金額"),
+        ("租税公課", "そぜいこうか", ""),
+        ("荷造運賃", "にづくりうんちん", ""),
+        ("水道光熱費", "すいどうこうねつひ", ""),
+        ("旅費交通費", "りょひこうつうひ", ""),
+        ("通信費", "つうしんひ", ""),
+        ("広告宣伝費", "こうこくせんでんひ", ""),
+        ("接待交際費", "せったいこうさいひ", ""),
+        ("損害保険料", "そんがいほけんりょう", ""),
+        ("修繕費", "しゅうぜんひ", ""),
+        ("消耗品費", "しょうもうひんひ", ""),
+        ("減価償却費", "げんかしょうきゃくひ", ""),
+        ("福利厚生費", "ふくりこうせいひ", ""),
+        ("-給料賃金", "きゅうりょうちんぎん", ""),
+        ("外注工賃", "がいちゅうこうちん", ""),
+        ("利子割引料", "りしわりびきりょう", ""),
+        ("地代家賃", "ちだいやちん", ""),
+        ("-貸倒金", "かしだおれきん", ""),
+        ("雑費", "ざっぴ", ""),
+        ("諸会費", "しょかいひ", BLANK),
+        ("-期首商品棚卸高", "きしゅしょうひんたなおろしだか", ""),
+        ("-期末商品棚卸高", "きまつしょうひんたなおろしだか", ""),
+        ("-専従者給与", "せんじゅうしゃきゅうよ", ""),
+        ("-貸倒引当金繰入額", "かしだおれひきあてきんくりいれがく", "貸倒引当金の繰入額"),
+    ],
+    &[
+        ("現金", "げんきん", ""),
+        ("-当座預金", "とうざよきん", ""),
+        ("-定期預金", "ていきよきん", ""),
+        ("普通預金", "ふつうよきん", "その他の預金"),
+        ("-受取手形", "うけとりてがた", ""),
+        ("売掛金", "うりかけきん", ""),
+        ("-有価証券", "ゆうかしょうけん", ""),
+        ("前払金", "まえばらいきん", ""),
+        ("-貸付金", "かしつけきん", ""),
+        ("-商品", "しょうひん", "棚卸資産"),
+        ("-建物", "たてもの", ""),
+        ("-建物附属設備", "たてものふぞくせつび", ""),
+        ("-機械装置", "きかいそうち", ""),
+        ("車両運搬具", "しゃりょううんぱんぐ", ""),
+        ("工具器具備品", "こうぐきぐびひん", "工具 器具 備品"),
+        ("-土地", "とち", ""),
+        ("-開業費", "かいぎょうひ", BLANK),
+        ("-仮払消費税等", "かりばらいしょうひぜいとう", BLANK),
+        ("-未収消費税等", "みしゅうしょうひぜいとう", BLANK),
+        ("=事業主貸", "じぎょうぬしかし", ""),
+    ],
+    &[
+        ("-支払手形", "しはらいてがた", ""),
+        ("買掛金", "かいかけきん", ""),
+        ("借入金", "かりいれきん", ""),
+        ("未払金", "みばらいきん", ""),
+        ("前受金", "まえうけきん", ""),
+        ("預り金", "あずかりきん", ""),
+        ("-貸倒引当金", "かしだおれひきあてきん", ""),
+        ("-仮受消費税等", "かりうけしょうひぜいとう", BLANK),
+        ("-未払消費税等", "みばらいしょうひぜいとう", BLANK),
+    ],
+    &[("=事業主借", "じぎょうぬしかり", ""), ("=元入金", "もといれきん", "")],
+];
+
+pub fn fill(data: &Data) {
+    let mut list = Vec::new();
+    for (kind, rows) in ACCOUNTS.iter().enumerate() {
+        for &(text, reading, place) in *rows {
+            let name = text.trim_start_matches(['-', '=']);
+            list.push(Account {
+                name: name.into(),
+                reading: reading.into(),
+                kind: kind as i32,
+                place: if place.is_empty() { name } else { place }.into(),
+                shown: !text.starts_with('-'),
+                fixed: text.starts_with('='),
+                own: false,
+            });
+        }
+    }
+    list.push(Account {
+        name: "支払手数料".into(),
+        reading: "しはらいてすうりょう".into(),
+        kind: EXPENSE,
+        place: BLANK.into(),
+        shown: true,
+        fixed: false,
+        own: true,
+    });
+    data.set_ledger(list.iter().position(|a| a.name == "普通預金").unwrap_or(0) as i32);
+    data.set_accounts(ModelRc::new(VecModel::from(list)));
+    chart(data);
+}
+
+fn groups(data: &Data, hit: impl Fn(&Account) -> bool) -> Vec<AccountGroup> {
+    let ids = |kind| {
+        let accounts = data.get_accounts();
+        let hits = accounts.iter().enumerate().filter(|(_, a)| a.kind == kind && hit(a)).map(|(i, _)| i as i32);
+        VecModel::from_iter(hits)
+    };
+    // 資本は事業主借と元入金だけなので、足せない
+    (0..=EQUITY).map(|kind| AccountGroup { kind, ids: ModelRc::new(ids(kind)), addable: kind != EQUITY }).collect()
+}
+
+/// 設定の一覧を作り直す
+fn chart(data: &Data) {
+    data.set_charts(ModelRc::new(VecModel::from(groups(data, |_| true))));
+}
+
+/// 決算書の場所の候補。標準の科目の場所と、空いている行
+fn places(kind: i32) -> Vec<SharedString> {
+    let mut list: Vec<SharedString> = vec![];
+    for &(text, _, place) in ACCOUNTS[kind as usize] {
+        let place = if place.is_empty() { text.trim_start_matches(['-', '=']) } else { place };
+        if !text.starts_with('=') && place != BLANK && !list.iter().any(|p| p == place) {
+            list.push(place.into());
+        }
+    }
+    list.push(BLANK.into());
+    list
+}
+
+/// 名前から決算書の場所の見当を付ける。本物ではAIが候補を出す
+fn guess(kind: i32, name: &str) -> &'static str {
+    let has = |words: &[&str]| words.iter().any(|w| name.contains(w));
+    match kind {
+        0 => "売上(収入)金額",
+        ASSET if has(&["銀行", "預金", "信金", "口座"]) => "その他の預金",
+        LIABILITY if has(&["カード", "未払"]) => "未払金",
+        LIABILITY if has(&["ローン", "借入"]) => "借入金",
+        _ => BLANK,
+    }
+}
+
+fn set_place(data: &Data, place: &str) {
+    let at = data.get_places().iter().position(|p| p == place);
+    data.set_account_place(at.map_or(-1, |i| i as i32));
+}
+
+pub fn wire(window: &MockWindow, renamed: impl Fn(&str, &str) + 'static, drafted: impl Fn(&str) -> bool + 'static) {
+    let data = window.global::<Data>();
+    let weak = window.as_weak();
+    data.on_search_account(move |text, all| {
+        let window = weak.unwrap();
+        let data = window.global::<Data>();
+        let text = text.trim();
+        let mut hits = groups(&data, |a| (all || a.shown) && (a.name.contains(text) || a.reading.contains(text)));
+        hits.retain(|g| g.ids.row_count() > 0);
+        let first = hits.first().and_then(|g| g.ids.row_data(0)).filter(|_| !text.is_empty());
+        data.set_hit(first.unwrap_or(-1));
+        data.set_hits(ModelRc::new(VecModel::from(hits)));
+    });
+    let weak = window.as_weak();
+    data.on_move_hit(move |step| {
+        let window = weak.unwrap();
+        let data = window.global::<Data>();
+        let ids: Vec<i32> = data.get_hits().iter().flat_map(|g| g.ids.iter().collect::<Vec<_>>()).collect();
+        let at = ids.iter().position(|id| *id == data.get_hit()).map_or(0, |i| i as i32 + step);
+        if let Some(id) = ids.get(at.clamp(0, ids.len().max(1) as i32 - 1) as usize) {
+            data.set_hit(*id);
+        }
+    });
+
+    let weak = window.as_weak();
+    data.on_open_account(move |kind, id| {
+        let window = weak.unwrap();
+        let data = window.global::<Data>();
+        let same = (data.get_account_kind(), data.get_account_open()) == (kind, id);
+        if data.get_account_kind() >= 0 && data.get_account_dirty() {
+            if !same {
+                data.set_account_error("先に保存するか、やめてください".into());
+            }
+            return;
+        }
+        if same {
+            data.set_account_kind(-1);
+            return;
+        }
+        let account = data.get_accounts().row_data(id as usize);
+        let new = Account { kind, place: guess(kind, "").into(), shown: true, ..Default::default() };
+        let account = account.unwrap_or(new);
+        let ids = data.get_charts().row_data(kind as usize).unwrap_or_default().ids;
+        data.set_account_at(ids.iter().position(|i| i == id).map_or(-1, |i| i as i32));
+        data.set_places(ModelRc::new(VecModel::from(places(kind))));
+        set_place(&data, &account.place);
+        data.set_account_placed(id >= 0);
+        data.set_account_name(account.name);
+        data.set_account_shown(account.shown);
+        data.set_account_fixed(account.fixed);
+        data.set_account_own(account.own);
+        data.set_account_dirty(false);
+        data.set_account_error("".into());
+        data.set_account_open(id);
+        data.set_account_kind(kind);
+    });
+    let weak = window.as_weak();
+    data.on_close_account(move || {
+        let window = weak.unwrap();
+        let data = window.global::<Data>();
+        data.set_account_dirty(false);
+        data.set_account_kind(-1);
+    });
+    let weak = window.as_weak();
+    data.on_account_named(move || {
+        let window = weak.unwrap();
+        let data = window.global::<Data>();
+        data.set_account_dirty(true);
+        data.set_account_error("".into());
+        if !data.get_account_placed() {
+            set_place(&data, guess(data.get_account_kind(), &data.get_account_name()));
+        }
+    });
+    let weak = window.as_weak();
+    data.on_save_account(move || {
+        let window = weak.unwrap();
+        let data = window.global::<Data>();
+        let (id, kind, accounts) = (data.get_account_open(), data.get_account_kind(), data.get_accounts());
+        let name = data.get_account_name().trim().to_owned();
+        let taken = accounts.iter().enumerate().any(|(i, a)| a.kind >= 0 && i as i32 != id && a.name == name);
+        let error = match name.as_str() {
+            "" => "名前を入れてください",
+            _ if name.contains([' ', '　', '/', '+']) => "名前に空白と / + は使えません",
+            _ if taken => "同じ名前の科目があります",
+            _ => "",
+        };
+        data.set_account_error(error.into());
+        if !error.is_empty() {
+            return;
+        }
+        let old = accounts.row_data(id as usize);
+        let before = old.as_ref().map(|a| a.name.to_string());
+        let account = Account {
+            name: name.as_str().into(),
+            // 名前を変えたら、前の読みでは探せないようにする
+            reading: old.as_ref().filter(|a| a.name == name).map(|a| a.reading.clone()).unwrap_or_default(),
+            kind,
+            place: data.get_places().row_data(data.get_account_place() as usize).unwrap_or_default(),
+            shown: data.get_account_shown(),
+            fixed: false,
+            own: old.as_ref().is_none_or(|a| a.own),
+        };
+        match before {
+            Some(before) => {
+                accounts.set_row_data(id as usize, account);
+                if before != name {
+                    let rules = data.get_rules();
+                    for (i, mut rule) in rules.iter().enumerate().collect::<Vec<_>>() {
+                        rule.accounts = rename_in(&rule.accounts, &before, &name).into();
+                        rules.set_row_data(i, rule);
+                    }
+                    renamed(&before, &name);
+                }
+            }
+            None => accounts.as_any().downcast_ref::<VecModel<Account>>().expect("科目の一覧").push(account),
+        }
+        data.set_account_dirty(false);
+        data.set_account_kind(-1);
+        chart(&data);
+    });
+    let weak = window.as_weak();
+    data.on_delete_account(move || {
+        let window = weak.unwrap();
+        let data = window.global::<Data>();
+        let (id, accounts) = (data.get_account_open(), data.get_accounts());
+        let Some(account) = accounts.row_data(id as usize) else { return };
+        let entered =
+            data.get_entries().iter().any(|e| e.debits.iter().chain(e.credits.iter()).any(|l| l.account == id));
+        if entered || drafted(&account.name) {
+            data.set_account_error("使っている仕訳があるので消せません。「選ぶときに出す」を外してください".into());
+            return;
+        }
+        accounts.set_row_data(id as usize, Account { kind: -1, ..account });
+        data.set_account_dirty(false);
+        data.set_account_kind(-1);
+        chart(&data);
+    });
+}

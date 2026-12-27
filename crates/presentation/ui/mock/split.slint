@@ -1,0 +1,49 @@
+// 借方と貸方の入力。どちらにも科目を足せる
+import { LineEdit } from "std-widgets.slint";
+import { Theme, Sub, Divider } from "parts.slint";
+import { Data, Leg } from "data.slint";
+import { AccountSelect } from "accounts.slint";
+
+component Side inherits VerticalLayout {
+    in property <int> side; // 0=借方 1=貸方
+    in property <[Leg]> legs;
+    callback accepted();
+    alignment: start;
+    spacing: 6px;
+    horizontal-stretch: 1;
+    preferred-width: 0px;
+    Sub { text: root.side == 0 ? "借方" : "貸方"; }
+    for leg[i] in root.legs: HorizontalLayout {
+        spacing: 6px;
+        AccountSelect { horizontal-stretch: 1; preferred-width: 0px; account: leg.account; chosen(id) => { leg.account = id; Data.dirty = true; } }
+        LineEdit { width: 92px; horizontal-alignment: right; text <=> leg.amount; edited(t) => { Data.type-amount(root.side, i, t); } accepted => { root.accepted(); } }
+        if root.legs.length > 1: Rectangle {
+            width: 20px;
+            border-radius: 4px;
+            background: area.has-hover ? Theme.panel : transparent;
+            Path { width: 10px; height: 10px; viewbox-width: 10; viewbox-height: 10; commands: "M 1 1 L 9 9 M 9 1 L 1 9"; stroke: Theme.sub; stroke-width: 1.5px; }
+            area := TouchArea { accessible-role: button; accessible-label: "この科目を外す"; clicked => { Data.remove-leg(root.side, i); } }
+        }
+    }
+    HorizontalLayout {
+        alignment: start;
+        Rectangle {
+            height: 24px;
+            t := Text { text: "+ 科目を足す"; color: Theme.accent; font-size: 13px; }
+            width: t.preferred-width;
+            TouchArea { mouse-cursor: pointer; clicked => { Data.add-leg(root.side); } }
+        }
+    }
+}
+
+export component SplitEditor inherits VerticalLayout {
+    callback accepted();
+    spacing: 4px;
+    HorizontalLayout {
+        spacing: 16px;
+        Side { side: 0; legs: Data.debits; accepted => { root.accepted(); } }
+        Divider { }
+        Side { side: 1; legs: Data.credits; accepted => { root.accepted(); } }
+    }
+    if Data.gap != "": Text { text: Data.gap; color: Theme.change; }
+}

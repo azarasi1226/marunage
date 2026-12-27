@@ -1,0 +1,32 @@
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0c1a17);--ink:light-dark(#14211e,#e8f0ed);--sub:light-dark(#51625d,#a3b5af);--line:light-dark(#d5dedb,#2b403a);--soft:light-dark(#eef4f1,#142722);--link:light-dark(#00614f,#8fdcc6);--mark:light-dark(#b93820,#ff9c88)}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.8 "Noto Sans JP","Yu Gothic UI","Hiragino Sans",sans-serif;overflow-wrap:anywhere}
+header{background:#00463c;color:#fff;padding:20px max(5vw,16px) 40px}
+nav{display:flex;flex-wrap:wrap;gap:4px 24px;margin-bottom:36px}
+nav a{color:#e6f5c8;text-decoration:none;padding:6px 0}
+nav a:hover{text-decoration:underline}
+nav a[aria-current]{color:#fff;font-weight:700;border-bottom:2px solid #e6f5c8}
+h1{font-size:clamp(28px,5vw,44px);line-height:1.25;margin:0 0 12px}
+header p{margin:0;max-width:44em;color:#e6f5c8}
+main{max-width:1080px;margin:auto;padding:16px max(5vw,16px) 72px}
+h2{font-size:25px;line-height:1.4;margin:56px 0 12px}
+h3{font-size:18px;margin:32px 0 8px}
+p,li{max-width:44em}
+a{color:var(--link)}
+a:focus-visible{outline:3px solid var(--mark);outline-offset:3px}
+.scroll{overflow-x:auto;margin:16px 0}
+table{border-collapse:collapse;width:100%;min-width:560px;font-size:15px;line-height:1.65}
+th,td{text-align:left;vertical-align:top;padding:10px 14px 10px 0;border-bottom:1px solid var(--line)}
+th{color:var(--sub);font-weight:600;border-bottom-color:var(--sub)}
+td:first-child{font-weight:600;min-width:9em}
+code{font-family:"Cascadia Code",Consolas,monospace;font-size:.9em;background:var(--soft);padding:1px 5px;border-radius:4px}
+pre{overflow-x:auto;background:var(--soft);padding:16px;border-radius:8px;line-height:1.6}
+pre code{padding:0;background:none}
+.flow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;list-style:none;padding:0;margin:20px 0}
+.flow li{background:var(--soft);border-radius:8px;padding:16px}
+.flow b{display:block;font-size:18px}
+.flow .fixed{background:#00463c;color:#fff}
+.note{background:var(--soft);border-radius:8px;padding:14px 18px;max-width:none}
+.open{color:var(--mark);font-weight:700}
+@media(max-width:700px){.flow{grid-template-columns:minmax(0,1fr)}}

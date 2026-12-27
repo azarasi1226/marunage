@@ -1,0 +1,60 @@
+// 明細とレシートの取り込み
+import { Button, ScrollView, Spinner } from "std-widgets.slint";
+import { Theme, Label, Sub, Row, Tag } from "parts.slint";
+import { Data } from "data.slint";
+
+export component ImportPage inherits VerticalLayout {
+    VerticalLayout {
+        padding: 20px;
+        spacing: 14px;
+        Rectangle {
+            height: 130px;
+            border-width: 2px;
+            border-color: Theme.line;
+            border-radius: 8px;
+            VerticalLayout {
+                alignment: center;
+                spacing: 8px;
+                Label { text: "銀行やカードの明細、レシートの画像をここに入れる"; horizontal-alignment: center; }
+                Sub { text: "1年分でも、何ファイルでもまとめて入れられます"; horizontal-alignment: center; }
+                HorizontalLayout { alignment: center; Button { text: "ファイルを選ぶ"; } }
+            }
+        }
+        ScrollView {
+            vertical-stretch: 1;
+            VerticalLayout {
+                alignment: start;
+                Row {
+                    head: true;
+                    Sub { text: "ファイル"; horizontal-stretch: 1; min-width: 0px; }
+                    Sub { text: "中身"; width: 150px; }
+                    Sub { text: "状態"; width: 170px; }
+                }
+                for f in Data.files: Row {
+                    height: 48px;
+                    Label { text: f.name; horizontal-stretch: 1; min-width: 0px; }
+                    Label { text: f.info; width: 150px; }
+                    VerticalLayout {
+                        width: 170px;
+                        alignment: center;
+                        HorizontalLayout {
+                            alignment: start;
+                            Tag {
+                                text: f.state == 0 ? "これから" : f.state == 1 ? "仕分け済み" : "同じファイルなので除外";
+                                ink: f.state == 0 ? Theme.change : f.state == 1 ? Theme.add : Theme.sub;
+                                fill: f.state == 0 ? Theme.change-bg : f.state == 1 ? Theme.add-bg : Theme.panel;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: 12px;
+            Rectangle { horizontal-stretch: 1; }
+            if Data.sorting: Spinner { width: 24px; indeterminate: true; }
+            if Data.sorting: Label { text: "仕分けています"; }
+            Button { text: "AIに仕分けてもらう"; primary: true; enabled: Data.can-sort && !Data.sorting; clicked => { Data.sort-files(); } }
+        }
+    }
+}

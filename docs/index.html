@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>まるなげ確定申告 設計</title><link rel="stylesheet" href="style.css"></head><body>
+<header><nav><a href="index.html" aria-current="page">全体</a><a href="features.html">機能</a><a href="review.html">承認画面</a><a href="data-format.html">データ形式</a><a href="er.html">ER図</a><a href="tech.html">技術選定</a><a href="architecture.html">コードの構成</a></nav>
+<h1>まるなげ確定申告</h1></header>
+<main>
+<h2>流れ</h2>
+<ol class="flow">
+<li><b>集める</b>明細、レシート、毎月の決まった支払い</li>
+<li><b>下書き</b>AIが追加・変更・削除の案を作る</li>
+<li><b>確認</b>人が承認する</li>
+<li class="fixed"><b>帳簿</b>承認した分だけ載る</li>
+</ol>
+
+<h2>開発の順番</h2>
+<div class="scroll"><table><thead><tr><th>段階</th><th>作るもの</th><th>できたと言える条件</th></tr></thead><tbody>
+<tr><td>1. 帳簿の中核</td><td>開始残高の入力、登録、履歴、検索、集計、繰り越し</td><td>過去1年分の仕訳で試し、残高がaoiroと1円単位で合う(開発中の確認だけに使う)</td></tr>
+<tr><td>2. 自動下書き</td><td>下書き、MCP、承認画面、チャット欄、毎月の仕訳</td><td>「12月分を入れて」で下書きが並び、承認すると帳簿に載る</td></tr>
+<tr><td>3. 取り込み</td><td>銀行・カードのCSV、レシート</td><td>同じ明細を2回入れても二重にならない</td></tr>
+<tr><td>4. 申告の準備</td><td>損益計算書、貸借対照表、PDF</td><td>前の年の決算書を、aoiroと同じ数字で再現できる</td></tr>
+</tbody></table></div>
+
+<h2>未決定</h2>
+<div class="scroll"><table><thead><tr><th>項目</th><th>今の案</th><th>決め手</th></tr></thead><tbody>
+<tr><td>2027年分の帳簿</td><td>1月1日からaoiro 2.0以降で付け、このソフトは並行して試す</td><td>75万円控除には、<strong>年の初日から</strong>要件を満たす帳簿が必要</td></tr>
+<tr><td>家事按分の単位</td><td>aoiroと同じく科目ごと</td><td>同じ科目の中で割合が違う支出があるか</td></tr>
+<tr><td>消費税</td><td>最初は税込の金額だけを扱う</td><td>課税事業者か、インボイス登録をしているか</td></tr>
+<tr><td>データの置き場所</td><td>Windowsのアプリ用フォルダに1ファイル</td><td>複数のPCで使うか</td></tr>
+</tbody></table></div>
+
+<h2>aoiro</h2>
+<ul>
+<li>機能を参考にする。プログラム、画面デザイン、画像、文章は使わない。</li>
+<li>過去のデータは取り込まない。開始残高を入れて使い始める。</li>
+</ul>
+</main></body></html>

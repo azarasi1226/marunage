@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>コードの構成</title><link rel="stylesheet" href="style.css">
+<style>
+.dep{margin:20px 0}.dep svg{display:block;width:100%;max-width:720px;height:auto;margin:auto}
+.o4{fill:light-dark(#e3e6ea,#2c3238)}.o2{fill:light-dark(#a9dcc3,#1f5a45)}.o1{fill:#00463c}
+.c-pre{fill:light-dark(#bcd9f7,#1f4468)}.c-mcp{fill:light-dark(#dccbf5,#46326b)}.c-inf{fill:light-dark(#fbd9a8,#66451a)}
+.dep circle,.dep path{stroke:var(--bg);stroke-width:4}
+.dep text{font-size:17px;fill:var(--ink);text-anchor:middle}.dep .n{font-size:20px;font-weight:700}.dep .w text{fill:#fff}
+</style></head><body>
+<header><nav><a href="index.html">全体</a><a href="features.html">機能</a><a href="review.html">承認画面</a><a href="data-format.html">データ形式</a><a href="er.html">ER図</a><a href="tech.html">技術選定</a><a href="architecture.html" aria-current="page">コードの構成</a></nav>
+<h1>コードの構成</h1></header>
+<main>
+<h2>フォルダ</h2>
+<pre><code>marunage/
+├─ Cargo.toml            全部品のまとめ。外部部品のバージョンもここ
+├─ Cargo.lock            外部部品の正確なバージョン(自動)
+├─ mise.toml             開発ツールのバージョンと、よく使うコマンド
+├─ rustfmt.toml          整形の設定
+├─ crates/
+│  ├─ domain/
+│  ├─ application/
+│  ├─ infrastructure/
+│  │  ├─ migrations/     データベースを作るSQL
+│  │  ├─ src/sqlite.rs
+│  │  └─ tests/          機能のテスト
+│  ├─ presentation/
+│  │  └─ ui/             画面(.slint)
+│  ├─ mcp/               これから作る
+│  └─ bootstrap/
+│     └─ src/bin/        marunage.exe の入り口
+├─ docs/                 ドキュメント
+├─ tools/                開発用スクリプト(Python)
+└─ target/               ビルド結果(自動、Git対象外)</code></pre>
+
+<h2>役割</h2>
+<div class="scroll"><table><thead><tr><th>場所</th><th>役割</th><th>依存先</th></tr></thead><tbody>
+<tr><td><code>crates/domain</code></td><td>帳簿の決まり。決まりを破る仕訳は、そもそも作れない</td><td>なし。外部の部品も使わない</td></tr>
+<tr><td><code>crates/application</code></td><td>機能の入り口(<code>Ledger</code>)と、保存先に求めること(<code>LedgerRepository</code>)</td><td>domain</td></tr>
+<tr><td><code>crates/infrastructure</code></td><td>保存先の実装。今はSQLite。CSVの読み取りやPDFの出力もここに足す</td><td>application、domain、rusqlite</td></tr>
+<tr><td><code>crates/presentation</code></td><td>画面。今はSlint</td><td>application、Slint</td></tr>
+<tr><td><code>crates/mcp</code></td><td>AIからの入り口。これから作る</td><td>application、rmcp</td></tr>
+<tr><td><code>crates/bootstrap</code></td><td>exeの入り口。保存先を選び、画面に渡す</td><td>application、infrastructure、presentation</td></tr>
+</tbody></table></div>
+
+<h2>依存関係</h2>
+<div class="dep"><svg viewBox="0 0 800 800" role="img" aria-label="四重の輪。中心からdomain、application、その外にpresentationとmcpとinfrastructure、一番外にbootstrap"><circle class="o4" cx="400" cy="400" r="392"/><path class="c-pre" d="M245.8 489.0L121.1 561.0A322 322 0 0 1 400.0 78.0L400.0 222.0A178 178 0 0 0 245.8 489.0Z"/><path class="c-mcp" d="M400.0 222.0L400.0 78.0A322 322 0 0 1 678.9 561.0L554.2 489.0A178 178 0 0 0 400.0 222.0Z"/><path class="c-inf" d="M554.2 489.0L678.9 561.0A322 322 0 0 1 121.1 561.0L245.8 489.0A178 178 0 0 0 554.2 489.0Z"/><circle class="o2" cx="400" cy="400" r="178"/><circle class="o1" cx="400" cy="400" r="88"/><g class=""><text class="n" x="400" y="42">bootstrap</text><text x="400" y="66">入り口。部品をつなぐ</text></g><g class=""><text class="n" x="195" y="275">presentation</text><text x="195" y="299">画面(Slint)</text></g><g class=""><text class="n" x="605" y="275">mcp</text><text x="605" y="299">AIの入り口</text><text x="605" y="319">(これから)</text></g><g class=""><text class="n" x="400" y="645">infrastructure</text><text x="400" y="669">保存(SQLite)</text></g><g class=""><text class="n" x="400" y="262">application</text><text x="400" y="286">機能</text></g><g class="w"><text class="n" x="400" y="396">domain</text><text x="400" y="420">帳簿の決まり</text></g></svg></div>
+
+<h2>規則</h2>
+<ul>
+<li>画面とMCPは機能を呼ぶだけ。計算、入力の読み取り、検査、SQLを書かない。</li>
+<li>フォルダ名に技術名を使わない。</li>
+<li>フォルダ名と部品名(<code>Cargo.toml</code>の<code>name</code>)を同じにする。</li>
+<li>部品は<code>crates/</code>の直下に並べ、入れ子にしない。</li>
+<li>外部部品のバージョンは、一番上の<code>Cargo.toml</code>だけに書く。</li>
+<li>MCPには検索と下書きだけを渡し、登録と承認は渡さない。</li>
+</ul>
+</main></body></html>

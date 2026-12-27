@@ -1,0 +1,50 @@
+// 設定の「AI」。つなぐ場所はここだけ
+import { Button } from "std-widgets.slint";
+import { Theme, Label, Sub, Row, Center } from "parts.slint";
+import { Data } from "data.slint";
+
+component AiRow inherits Row {
+    in property <string> name;
+    in property <string> maker;
+    in property <bool> ready;
+    height: 60px;
+    Center {
+        horizontal-stretch: 1;
+        Label { text: root.name; }
+        Sub { text: root.maker; }
+    }
+    if root.ready: Label { text: "つながっています"; color: Theme.add; }
+    if !root.ready: Center { Button { text: "入れ方を見る"; } }
+}
+
+export component AiSettings inherits VerticalLayout {
+    property <bool> searching;
+    spacing: 14px;
+    // 見本の動き。まだのものを1つ見つけたことにする
+    Timer {
+        interval: 1s;
+        running: root.searching;
+        triggered => {
+            root.searching = false;
+            if Data.claude { Data.codex = true; } else { Data.claude = true; }
+        }
+    }
+    if !Data.connected: VerticalLayout {
+        padding-left: 12px;
+        spacing: 8px;
+        Sub { text: "AIをつなぐとできること"; }
+        for text in ["1年分の明細を、まとめて仕訳の下書きにする", "レシートの写真から、日付と金額と科目を入れる", "「1〜12月のガス代を入れて」とチャットで頼む"]: HorizontalLayout {
+            spacing: 8px;
+            Text { text: "✓"; color: Theme.accent; font-weight: 700; }
+            Text { text: text; color: Theme.ink; horizontal-stretch: 1; }
+        }
+    }
+    VerticalLayout {
+        AiRow { name: "Claude Code"; maker: "Anthropic"; ready: Data.claude; }
+        AiRow { name: "Codex"; maker: "OpenAI"; ready: Data.codex; }
+    }
+    if !Data.claude || !Data.codex: HorizontalLayout {
+        alignment: end;
+        Button { text: root.searching ? "探しています" : "入れたので、もう一度探す"; primary: !Data.connected; enabled: !root.searching; clicked => { root.searching = true; } }
+    }
+}

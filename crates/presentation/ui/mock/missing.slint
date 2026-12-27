@@ -1,0 +1,95 @@
+// 抜けている月を見つける
+import { Button, LineEdit, ScrollView } from "std-widgets.slint";
+import { Theme, Label, Sub, Yen, Row, Bar, Center } from "parts.slint";
+import { Data } from "data.slint";
+
+export component MissingPage inherits VerticalLayout {
+    // 選んでいるます
+    property <int> picked: -1;
+    property <int> month;
+    Bar {
+        Label {
+            text: Data.missing > 0 ? Data.missing + "か所抜けています" : "抜けはありません";
+            color: Data.missing > 0 ? Theme.remove : Theme.add;
+            font-weight: 700;
+            horizontal-stretch: 1;
+        }
+        Sub { text: "帳簿から、決まって来る支払いを拾っています"; }
+    }
+    ScrollView {
+        vertical-stretch: 1;
+        VerticalLayout {
+            alignment: start;
+            padding: 20px;
+            Row {
+                head: true;
+                Sub { text: "名前"; horizontal-stretch: 1; min-width: 130px; }
+                Sub { text: "いつもの金額"; width: 90px; horizontal-alignment: right; }
+                HorizontalLayout {
+                    spacing: 2px;
+                    for m in 12: Sub { text: m + 1; width: 29px; horizontal-alignment: center; }
+                }
+            }
+            for r[i] in Data.rules: Row {
+                height: 58px;
+                Center {
+                    horizontal-stretch: 1;
+                    min-width: 130px;
+                    Label { text: r.name; }
+                    Sub { text: r.accounts; }
+                }
+                Yen { text: r.amount; width: 90px; }
+                HorizontalLayout {
+                    spacing: 2px;
+                    for s[m] in r.months: Center {
+                        Rectangle {
+                            property <bool> chosen: root.picked == i && root.month == m;
+                            width: 29px;
+                            height: 36px;
+                            border-radius: 4px;
+                            border-width: chosen ? 2px : 0px;
+                            border-color: Theme.remove;
+                            background: s == 1 ? Theme.add-bg : s == 2 ? Theme.change-bg : s == 3 ? Theme.remove-bg : transparent;
+                            Text {
+                                text: s == 1 ? "済" : s == 2 ? "承認\n待ち" : s == 3 ? "抜け" : "";
+                                font-size: s == 2 ? 11px : 12px;
+                                horizontal-alignment: center;
+                                font-weight: s == 3 ? 700 : 400;
+                                color: s == 1 ? Theme.add : s == 2 ? Theme.change : s == 3 ? Theme.remove : Theme.sub;
+                            }
+                            TouchArea {
+                                enabled: s == 2 || s == 3;
+                                mouse-cursor: self.enabled ? pointer : default;
+                                clicked => {
+                                    if s == 2 { Data.open-draft(i, m); } else { root.picked = i; root.month = m; }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if root.picked >= 0: Rectangle {
+        height: 64px;
+        background: Theme.side;
+        HorizontalLayout {
+            padding-left: 20px;
+            padding-right: 20px;
+            spacing: 10px;
+            Label { text: Data.rules[root.picked].name + " " + (root.month + 1) + "月"; font-weight: 700; horizontal-stretch: 1; min-width: 0px; }
+            Center { amount := LineEdit { width: 160px; placeholder-text: "金額"; horizontal-alignment: right; accepted => { add.clicked(); } } }
+            Center {
+                add := Button {
+                    text: "帳簿に入れる";
+                    primary: true;
+                    enabled: amount.text != "";
+                    clicked => { if Data.fix-month(root.picked, root.month, amount.text) { root.picked = -1; } }
+                }
+            }
+            Center { Button { text: "この月はなし"; clicked => { Data.fix-month(root.picked, root.month, ""); root.picked = -1; } } }
+            Center { Button { text: "やめる"; clicked => { root.picked = -1; } } }
+        }
+        Rectangle { y: 0; height: 1px; background: Theme.line; }
+    }
+}

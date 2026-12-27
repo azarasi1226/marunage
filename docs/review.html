@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>承認画面の見本</title><link rel="stylesheet" href="style.css">
+<style>
+:root{--add:light-dark(#0b6b43,#7ddcae);--addbg:light-dark(#e5f5ec,#12352a);--chg:light-dark(#7d5200,#f0c36b);--chgbg:light-dark(#fdf2d8,#392e14);--del:light-dark(#a92b1b,#ff9c88);--delbg:light-dark(#fce9e5,#3d1f1a)}
+.app{border:1px solid var(--line);border-radius:12px;margin:24px 0;overflow:clip}
+.top,.bar{padding:16px 20px;background:var(--soft)}
+.top b{font-size:19px;display:block}
+.app h3{margin:0;padding:12px 20px;font-size:17px}
+.add h3{color:var(--add);background:var(--addbg)}.chg h3{color:var(--chg);background:var(--chgbg)}.del h3{color:var(--del);background:var(--delbg)}
+.item{display:grid;grid-template-columns:28px minmax(0,1fr);gap:12px;padding:16px 20px;border-bottom:1px solid var(--line)}
+.item input[type=checkbox]{width:22px;height:22px;margin:3px 0;accent-color:#00614f}
+.item p{margin:0;max-width:none}.item label{font-weight:700;display:block}
+.why{color:var(--sub);font-size:14px}
+.old,.new{display:block;padding:4px 10px;border-radius:4px;margin:4px 0;font-variant-numeric:tabular-nums}
+.old{background:var(--delbg);color:var(--del)}.new{background:var(--addbg);color:var(--add)}
+.amt{font:inherit;width:9em;padding:6px 10px;border:2px solid var(--chg);border-radius:6px;background:var(--bg);color:var(--ink)}
+.bar{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;position:sticky;bottom:0;border-top:1px solid var(--line)}
+.bar span{flex:1 1 240px}
+button{font:inherit;font-weight:700;min-height:44px;padding:8px 22px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+#ok{background:#00614f;color:#fff;border-color:#00614f}button:disabled{opacity:.45;cursor:default}
+:is(input,button):focus-visible{outline:3px solid var(--mark);outline-offset:2px}
+.done{opacity:.6}
+</style></head><body>
+<header><nav><a href="index.html">全体</a><a href="features.html">機能</a><a href="review.html" aria-current="page">承認画面</a><a href="data-format.html">データ形式</a><a href="er.html">ER図</a><a href="tech.html">技術選定</a><a href="architecture.html">コードの構成</a></nav>
+<h1>承認画面の見本</h1></header>
+<main>
+<p>操作できる見本。内容は架空。</p>
+<div class="app" id="app">
+<div class="top"><b>6月分の入力</b>Claudeが作成。追加 3件、変更 1件、削除 1件</div>
+<section class="add"><h3>追加 3件</h3>
+<div class="item"><input type="checkbox" id="a1" checked><div><label for="a1">6月27日 家賃 7月分</label><p>地代家賃 / 事業主借 <strong>80,000円</strong></p><p class="why">毎月の仕訳から作成</p></div></div>
+<div class="item"><input type="checkbox" id="a2" checked><div><label for="a2">6月20日 通信料</label><p>通信費 / 事業主借 <strong>2,480円</strong></p><p class="why">カード明細の12行目。先月も同じ科目</p></div></div>
+<div class="item"><input type="checkbox" id="a3" disabled><div><label for="a3">6月13日 電気・ガス</label><p>水道光熱費 / 事業主借 <input class="amt" id="amt" inputmode="numeric" placeholder="金額を入力" aria-label="電気・ガスの金額(円)"> 円</p><p class="why">明細が見つからないので、金額が空です。入れると承認できます</p></div></div>
+</section>
+<section class="chg"><h3>変更 1件</h3>
+<div class="item"><input type="checkbox" id="c1" checked><div><label for="c1">No.42 6月8日 駐車場</label><p><span class="old">変更前:旅費交通費 / 普通預金 3,000円</span><span class="new">変更後:地代家賃 / 普通預金 3,000円</span></p><p class="why">ほかの月は地代家賃になっている</p></div></div>
+</section>
+<section class="del"><h3>削除 1件</h3>
+<div class="item"><input type="checkbox" id="d1"><div><label for="d1">No.45 6月10日 SUICA</label><p><span class="old">旅費交通費 / 未払金 5,000円</span></p><p class="why">No.44と日付も金額も同じ。二重かもしれない</p></div></div>
+</section>
+<div class="bar"><span id="msg" role="status"></span><button id="reset">最初に戻す</button><button id="ok"></button></div>
+</div>
+
+<h2>仕様</h2>
+<ul>
+<li>1件ずつ選んで承認・却下できる。</li>
+<li>承認前に内容を直せる。</li>
+<li>削除は、初期状態では選択しない。</li>
+<li>金額が空のもの、貸借が合わないものは選択できない。</li>
+<li>案の作成後に元の仕訳が変わっていたら、承認できない。</li>
+<li>選択した分は、まとめて成功するか、すべて取り消す。</li>
+<li>承認後も履歴から復元できる。</li>
+</ul>
+</main>
+<script>{
+const app=document.getElementById('app'),ok=document.getElementById('ok'),msg=document.getElementById('msg'),amt=document.getElementById('amt'),a3=document.getElementById('a3');
+const boxes=[...app.querySelectorAll('input[type=checkbox]')];
+const picked=()=>boxes.filter(b=>b.checked&&!b.dataset.done);
+const show=()=>{const p=picked(),n=k=>p.filter(b=>b.id[0]===k).length;ok.textContent=p.length+'件を承認';ok.disabled=!p.length;msg.textContent=`選択中:追加 ${n('a')}、変更 ${n('c')}、削除 ${n('d')}`};
+const value=()=>{const s=amt.value.normalize('NFKC').replace(/,/g,'').trim();return /^[1-9]\d{0,8}$/.test(s)};
+amt.addEventListener('input',()=>{const v=value();a3.disabled=!v;a3.checked=v;show()});
+boxes.forEach(b=>b.addEventListener('change',show));
+ok.addEventListener('click',()=>{const p=picked();p.forEach(b=>{b.dataset.done=1;b.disabled=true;b.closest('.item').classList.add('done');if(b===a3)amt.disabled=true});show();msg.textContent=`${p.length}件を帳簿に反映しました(見本)`});
+document.getElementById('reset').addEventListener('click',()=>{boxes.forEach(b=>{delete b.dataset.done;b.disabled=b===a3;b.checked=b.defaultChecked;b.closest('.item').classList.remove('done')});amt.value='';amt.disabled=false;show()});
+show();
+}</script></body></html>

@@ -1,0 +1,37 @@
+[tools]
+rust = { version = "1.100.0", profile = "minimal", components = "clippy,rustfmt", targets = "x86_64-pc-windows-msvc" }
+"cargo:cargo-xwin" = "0.24.1"
+cmake = "4.5.1"
+ninja = "1.13.2"
+
+[tasks.test]
+description = "帳簿の中核とデータベースのテスト"
+run = ["cargo test", "python3 tools/test_schema.py"]
+
+[tasks.lint]
+description = "整形と警告の確認"
+run = ["cargo fmt --check", "cargo clippy --all-targets -- -D warnings"]
+
+[tasks.build]
+description = "Windows用のexeを作る"
+run = "cargo xwin build --release --target x86_64-pc-windows-msvc -p bootstrap"
+
+[tasks.docs]
+description = "ER図を作り直す"
+run = "python3 tools/gen_er.py"
+
+[tasks.app]
+description = "Windowsで画面を起動する(試作用の帳簿を使う)"
+depends = ["build"]
+run = "target/x86_64-pc-windows-msvc/release/marunage.exe"
+
+[tasks.mock]
+description = "画面のモックを起動する(データは架空)"
+run = [
+  "cargo xwin build --release --target x86_64-pc-windows-msvc -p presentation --example mock",
+  "target/x86_64-pc-windows-msvc/release/examples/mock.exe",
+]
+
+[tasks.live]
+description = "モックを開いたまま、画面ファイルの変更をその場で映す"
+run = "python3 tools/live.py"

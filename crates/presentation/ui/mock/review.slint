@@ -1,0 +1,339 @@
+// 承認待ち
+import { Button, LineEdit, ScrollView } from "std-widgets.slint";
+import { Theme, Label, Sub, Line, Check, Field, Bar, Center, Kind, Mark, Rename } from "parts.slint";
+import { SplitEditor } from "split.slint";
+import { AccountSelect } from "accounts.slint";
+import { Data, Card, CardSide, Bundle, Group, Request } from "data.slint";
+
+// 変更前か変更後の科目
+component Change inherits Rectangle {
+    in property <string> text;
+    in property <color> ink;
+    in property <color> fill;
+    border-radius: 4px;
+    background: fill;
+    VerticalLayout {
+        padding: 4px;
+        padding-left: 8px;
+        padding-right: 8px;
+        Text { text: root.text; color: root.ink; font-size: 13px; overflow: elide; }
+    }
+}
+
+// カードの借方か貸方
+component SideView inherits HorizontalLayout {
+    in property <string> label;
+    in property <CardSide> side;
+    callback chosen(string);
+    spacing: 8px;
+    // 右の1行目と高さをそろえる
+    VerticalLayout {
+        padding-top: root.side.unknown ? 7px : root.side.before != "" ? 4px : 0px;
+        width: 28px;
+        Sub { text: root.label; vertical-alignment: top; }
+    }
+    if root.side.unknown: AccountSelect {
+        horizontal-stretch: 1;
+        extra: "事業と関係ない";
+        chosen(id) => { root.chosen(id < 0 ? self.extra : Data.accounts[id].name); }
+    }
+    if !root.side.unknown: VerticalLayout {
+        horizontal-stretch: 1;
+        spacing: 3px;
+        // 変わった側だけ、前と後を出す
+        if root.side.before != "": Change { text: root.side.before; ink: Theme.remove; fill: Theme.remove-bg; }
+        if root.side.before != "": Change { text: root.side.names; ink: Theme.add; fill: Theme.add-bg; }
+        if root.side.before == "": Label { text: root.side.names; font-size: 13px; min-width: 0px; }
+    }
+    if root.side.amounts != "": Sub { text: root.side.amounts; horizontal-alignment: right; }
+}
+
+// 1枚は必ず1件
+component CardView inherits Rectangle {
+    in property <Card> card;
+    property <bool> ready: card.need == 0;
+    property <color> ink: Kind.inks[card.kind];
+    border-radius: 8px;
+    border-width: card.checked ? 2px : 1px;
+    border-color: card.checked || !ready ? ink : Theme.line;
+    background: card.id == Data.focus ? Kind.fills[card.kind] : area.has-hover && ready ? Theme.panel : Theme.page;
+    animate background { duration: 400ms; }
+    if root.card.id == Data.focus: Rectangle {
+        property <int> step;
+        Timer {
+            interval: 60ms;
+            running: step == 0;
+            triggered => { step = 1; Data.focus-y = root.absolute-position.y; }
+        }
+        Timer { interval: 2s; triggered => { Data.focus = -1; } }
+    }
+    // カードのどこを押しても選べる
+    area := TouchArea { enabled: root.ready; clicked => { Data.toggle(root.card.id); } }
+    // 種類の色の帯
+    Rectangle {
+        x: root.border-width;
+        y: root.border-width;
+        width: parent.width - 2 * root.border-width;
+        height: 32px;
+        border-top-left-radius: 6px;
+        border-top-right-radius: 6px;
+        background: Kind.fills[root.card.kind];
+        HorizontalLayout {
+            padding-left: 8px;
+            padding-right: 10px;
+            spacing: 6px;
+            Center { Mark { kind: root.card.kind; } }
+            Text { text: root.ready ? Kind.names[root.card.kind] : root.card.alert; color: root.ink; font-weight: 700; font-size: 14px; vertical-alignment: center; horizontal-stretch: 1; }
+            if root.ready: Center { Check { checked: root.card.checked; mark: root.ink; clicked => { Data.toggle(root.card.id); } } }
+        }
+    }
+    VerticalLayout {
+        padding: 12px;
+        padding-top: 40px;
+        padding-bottom: 10px;
+        spacing: 4px;
+        HorizontalLayout {
+            spacing: 8px;
+            Label { text: root.card.name; font-weight: 700; horizontal-stretch: 1; min-width: 0px; }
+            Sub { text: root.card.date; }
+        }
+        if root.card.need != 3: Label { text: root.card.amount + "円"; font-size: 20px; }
+        if root.card.need == 3: LineEdit { placeholder-text: "金額を入れる"; accepted(t) => { Data.fill(root.card.id, t); } }
+        SideView { label: "借方"; side: root.card.debit; chosen(name) => { Data.choose-account(root.card.id, name); } }
+        SideView { label: "貸方"; side: root.card.credit; chosen(name) => { Data.choose-account(root.card.id, name); } }
+        Rectangle { vertical-stretch: 1; }
+        HorizontalLayout {
+            spacing: 6px;
+            if root.card.need < 2 && root.card.kind != 3: Button { text: "直す"; horizontal-stretch: 1; clicked => { Data.edit(root.card.id); } }
+            if root.card.need == 2: Button { text: "二重ではない"; horizontal-stretch: 1; clicked => { Data.settle(root.card.id); } }
+            if root.card.need == 3: Button { text: "なしでよい"; horizontal-stretch: 1; clicked => { Data.reject(root.card.id); } }
+            if root.card.need != 3: Button { text: "却下"; horizontal-stretch: 1; clicked => { Data.reject(root.card.id); } }
+        }
+    }
+}
+
+// 同じ名前のカードの並び。件数が1件でも、必ず小見出しを付ける
+component BundleView inherits VerticalLayout {
+    in property <Bundle> bundle;
+    in property <int> kind;
+    in property <length> space;
+    property <length> gap: 10px;
+    property <length> card-height: (kind == 2 ? 220px : bundle.need == 1 || bundle.need == 3 ? 204px : 186px) + bundle.lines * 18px;
+    property <int> columns: max(1, floor((space + gap) / (200px + gap)));
+    property <length> card-width: min(260px, (space + gap) / columns - gap);
+    spacing: 6px;
+    HorizontalLayout {
+        height: 34px;
+        spacing: 12px;
+        Text { text: root.bundle.name + "  " + root.bundle.count + "件"; color: Theme.ink; font-weight: 700; vertical-alignment: center; }
+        Text { text: root.bundle.total; color: Theme.ink; vertical-alignment: center; }
+        Sub { text: root.bundle.reason; horizontal-stretch: 1; min-width: 0px; }
+        if root.bundle.need == 1 && root.bundle.count > 1: Center {
+            AccountSelect {
+                width: 170px;
+                hint: "科目を選ぶ(" + root.bundle.count + "件)";
+                extra: "事業と関係ない";
+                chosen(id) => { Data.choose-bundle(root.bundle.first, id < 0 ? self.extra : Data.accounts[id].name); }
+            }
+        }
+        if root.bundle.count > 1: Center { Button { text: "まとめて却下"; clicked => { Data.reject-bundle(root.bundle.first); } } }
+        if root.bundle.need == 0: Center {
+            Check {
+                text: root.bundle.count + "件を選ぶ";
+                checked: root.bundle.all-checked;
+                mark: Kind.inks[root.kind];
+                clicked => { Data.check-bundle(root.bundle.first, !self.checked); }
+            }
+        }
+    }
+    Rectangle {
+        height: ceil(root.bundle.cards.length / root.columns) * (root.card-height + root.gap);
+        for c[i] in root.bundle.cards: CardView {
+            card: c;
+            x: mod(i, root.columns) * (root.card-width + root.gap);
+            y: floor(i / root.columns) * (root.card-height + root.gap);
+            width: root.card-width;
+            height: root.card-height;
+        }
+    }
+}
+
+// 1回の依頼。エディタのタブのように、選ぶと下の中身とつながる
+component SessionTab inherits Rectangle {
+    in property <Request> request;
+    in property <bool> current;
+    callback clicked();
+    background: current ? Theme.page : area.has-hover ? Theme.line : transparent;
+    border-top-left-radius: 8px;
+    border-top-right-radius: 8px;
+    accessible-role: tab;
+    accessible-label: request.title;
+    accessible-item-selected: current;
+    property <bool> renaming;
+    callback rename(string);
+    // 開いているタブを押すと、名前を直せる
+    area := TouchArea {
+        mouse-cursor: root.current ? text : pointer;
+        clicked => { if root.current { root.renaming = true; } else { root.clicked(); } }
+    }
+    if current: Rectangle { x: 0; y: 6px; width: 1px; height: parent.height - 6px; background: Theme.line; }
+    if current: Rectangle { x: parent.width - 1px; y: 6px; width: 1px; height: parent.height - 6px; background: Theme.line; }
+    if current: Rectangle { x: 6px; y: 0; width: parent.width - 12px; height: 3px; border-radius: 1.5px; background: Theme.accent; }
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 9px;
+        Center {
+            Label { text: root.request.title; min-width: 40px; font-size: 14px; font-weight: root.current ? 700 : 400; color: root.current ? Theme.ink : Theme.sub; }
+            Sub { text: root.request.count + "件  " + root.request.made; min-width: 40px; font-size: 12px; }
+        }
+        // 確認が必要なカードが残っているときだけ出す
+        if root.request.asking > 0: Center {
+            Rectangle {
+                height: 22px;
+                border-radius: 11px;
+                background: Theme.change;
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    Text { text: "? " + root.request.asking; color: Theme.page; font-size: 13px; font-weight: 700; vertical-alignment: center; }
+                }
+            }
+        }
+    }
+    if renaming: Rename {
+        x: 7px;
+        y: 8px;
+        height: parent.height - 14px;
+        width: max(parent.width - 14px, 100px);
+        name: root.request.title;
+        done(t) => { root.rename(t); }
+        closed => { root.renaming = false; }
+    }
+}
+
+component Section inherits VerticalLayout {
+    in property <int> index;
+    in property <length> space;
+    property <Group> group: Data.groups[index];
+    spacing: group.count > 0 ? 8px : 0px;
+    if root.group.count > 0: Rectangle {
+        height: 38px;
+        border-radius: 6px;
+        background: Kind.fills[root.index];
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            spacing: 10px;
+            Center { Mark { kind: root.index; } }
+            Text {
+                text: Kind.names[root.index] + "  " + root.group.count + "件";
+                color: Kind.inks[root.index];
+                font-size: 16px;
+                font-weight: 700;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            if root.index > 0: Check {
+                text: "すべて選ぶ";
+                ink: Kind.inks[root.index];
+                mark: Kind.inks[root.index];
+                checked: root.group.all-checked;
+                clicked => { Data.check-all(root.index, !self.checked); }
+            }
+        }
+    }
+    for b in root.group.bundles: BundleView { bundle: b; kind: root.index; space: root.space; }
+}
+
+// 1件を直す窓
+component EditDialog inherits Rectangle {
+    background: #00000080;
+    // 後ろを押せないようにする
+    TouchArea { }
+    property <bool> together;
+    // 科目が3つ以上だと金額の分け方が決まらないので、ほかの件にはそろえない
+    property <bool> simple: Data.debits.length == 1 && Data.credits.length == 1;
+    Rectangle {
+        width: min(580px, parent.width - 40px);
+        height: box.preferred-height;
+        background: Theme.page;
+        border-radius: 10px;
+        box := VerticalLayout {
+            padding: 20px;
+            spacing: 12px;
+            Text { text: "下書きを直す"; color: Theme.ink; font-size: 18px; font-weight: 700; }
+            HorizontalLayout {
+                spacing: 10px;
+                Field { label: "日付"; horizontal-stretch: 0; LineEdit { width: 90px; text <=> Data.form.date; } }
+                Field { label: "摘要"; horizontal-stretch: 1; preferred-width: 0px; LineEdit { text <=> Data.form.summary; } }
+            }
+            SplitEditor { accepted => { Data.save(root.together && root.simple); } }
+            if Data.siblings > 0 && root.simple: HorizontalLayout {
+                alignment: start;
+                Check { text: "同じ名前のほかの" + Data.siblings + "件も、この科目にする"; checked: root.together; clicked => { root.together = !root.together; } }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Text { text: Data.form-error; color: Theme.remove; vertical-alignment: center; horizontal-stretch: 1; }
+                Button { text: "やめる"; clicked => { Data.editing = -1; } }
+                Button { text: "保存"; primary: true; clicked => { Data.save(root.together && root.simple); } }
+            }
+        }
+    }
+}
+
+export component ReviewPage inherits Rectangle {
+    VerticalLayout {
+        Bar {
+            side: 8px;
+            HorizontalLayout {
+                horizontal-stretch: 1;
+                alignment: start;
+                padding-top: 6px;
+                for r[i] in Data.requests: SessionTab { request: r; current: i == Data.request; clicked => { Data.show(i); } rename(t) => { Data.rename(i, t); } }
+            }
+        }
+        if Data.requests.length == 0: Label { text: "承認待ちはありません"; horizontal-alignment: center; vertical-stretch: 1; }
+        if Data.requests.length > 0: scroll := ScrollView {
+            vertical-stretch: 1;
+            property <length> target: Data.focus-y;
+            // 飛んできたカードを、上のほうに見えるところまで送る
+            changed target => {
+                if target != 0 {
+                    self.content-y = min(0px, max(self.visible-height - self.content-height, self.content-y - (target - self.absolute-position.y - 120px)));
+                    Data.focus-y = 0;
+                }
+            }
+            VerticalLayout {
+                alignment: start;
+                padding-top: 14px;
+                padding-left: 20px;
+                padding-right: 20px;
+                Section { index: 0; space: root.width - 40px; }
+                Section { index: 1; space: root.width - 40px; }
+                Section { index: 2; space: root.width - 40px; }
+                Section { index: 3; space: root.width - 40px; }
+            }
+        }
+        Line { }
+        Rectangle {
+            height: 64px;
+            background: Theme.side;
+            HorizontalLayout {
+                padding: 14px;
+                padding-left: 20px;
+                padding-right: 20px;
+                spacing: 12px;
+                if Data.requests.length > 0: Check {
+                    text: "追加と変更をすべて選ぶ";
+                    checked: Data.all-checked;
+                    clicked => { Data.check-all(0, !self.checked); }
+                }
+                Label { text: Data.notice; color: Theme.accent; horizontal-stretch: 1; min-width: 0px; }
+                Button { text: Data.picked + "件を承認"; primary: true; enabled: Data.picked > 0; clicked => { Data.approve(); } }
+            }
+        }
+    }
+    if Data.editing >= 0: EditDialog { }
+}

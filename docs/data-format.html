@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>データ形式</title><link rel="stylesheet" href="style.css"></head><body>
+<header><nav><a href="index.html">全体</a><a href="features.html">機能</a><a href="review.html">承認画面</a><a href="data-format.html" aria-current="page">データ形式</a><a href="er.html">ER図</a><a href="tech.html">技術選定</a><a href="architecture.html">コードの構成</a></nav>
+<h1>データ形式</h1></header>
+<main>
+<h2>規則</h2>
+<ul>
+<li>金額は1円以上の整数。小数は使わない。</li>
+<li>借方と貸方の合計が違う仕訳は保存できない。</li>
+<li>帳簿の行は、変更も削除もできない。データベース側で禁止する。</li>
+<li>下書きと帳簿は別の表に分け、集計には帳簿だけを使う。</li>
+<li>残高は保存せず、毎回仕訳から計算する。</li>
+</ul>
+
+<h2>仕訳と履歴</h2>
+<p>全年度を1つのSQLiteファイルに保存する。変更のたびに新しい版を足す。</p>
+<pre><code>仕訳 No.42
+├─ 1版 作成 2027-06-20 10:15  電気代 6月分  水道光熱費 5,000 / 普通預金 5,000
+└─ 2版 訂正 2027-06-21 09:02  電気代 6月分  水道光熱費 5,200 / 普通預金 5,200  ← 今の内容</code></pre>
+
+<ul>
+<li><strong>仕訳:</strong> 番号と、最初に登録した日時だけを持つ。</li>
+<li><strong>仕訳の版:</strong> 日付、摘要、取引先、変更の理由。一番新しい版が今の内容になる。</li>
+<li><strong>仕訳の行:</strong> 版ごとの科目と金額。科目名は登録したときのものも残す。</li>
+</ul>
+<p>表の定義は<a href="er.html">ER図</a>を参照。</p>
+
+<h2>変更案</h2>
+<p>AIへの1回の依頼が1つの変更案になる。画面は<a href="review.html">承認画面の見本</a>を参照。</p>
+<div class="scroll"><table><thead><tr><th>種類</th><th>下書きに持つもの</th><th>承認すると</th></tr></thead><tbody>
+<tr><td>追加 <code>create</code></td><td>新しい仕訳の内容</td><td>新しい番号の仕訳ができる</td></tr>
+<tr><td>変更 <code>update</code></td><td>仕訳番号、見たときの版、変更後の内容</td><td>同じ番号に新しい版が付く</td></tr>
+<tr><td>削除 <code>delete</code></td><td>仕訳番号、見たときの版</td><td>同じ番号に「削除」の版が付く。前の内容は残る</td></tr>
+</tbody></table></div>
+<ul>
+<li>どの下書きにも、理由、もとの明細、状態(<code>pending</code>・<code>approved</code>・<code>rejected</code>)を持たせる。</li>
+<li>「見たときの版」が今の版と違えば、承認を止める。</li>
+<li>変更前の内容は写しを持たず、その版の仕訳から表示する。</li>
+</ul>
+
+<h2>二重登録の防止</h2>
+<ul>
+<li><strong>同じファイル:</strong> 照合値が同じなら取り込まない。</li>
+<li><strong>期間が重なる明細:</strong> 日付、金額、原文が同じ行は「重複かも」と印を付ける。自動では捨てない。</li>
+<li><strong>毎月の仕訳:</strong> ひな形と月の組み合わせで1件だけ作る。</li>
+</ul>
+
+<h2>自動計算</h2>
+<div class="scroll"><table><thead><tr><th>計算</th><th>規則</th></tr></thead><tbody>
+<tr><td>繰り越し</td><td>事業主貸を除く資産と、負債の期末残高を翌年1月1日に移す。差額が元入金になる</td></tr>
+<tr><td>家事按分</td><td>12月31日付で、私用分を「事業主貸 / 費用の科目」に振り替える。<span class="open">1円未満の端数の扱いは未確認</span></td></tr>
+</tbody></table></div>
+
+<h2>開始残高</h2>
+<p>使い始める年の1月1日時点の残高を入れる。</p>
+<div class="scroll"><table><thead><tr><th>入れるもの</th><th>例</th><th>どこを見るか</th></tr></thead><tbody>
+<tr><td>現金・預金</td><td>普通預金 500,000円</td><td>前年12月31日の通帳の残高</td></tr>
+<tr><td>そのほかの資産</td><td>車両運搬具 200,000円</td><td>前年の貸借対照表。減価償却をしたあとの金額</td></tr>
+<tr><td>負債</td><td>未払金 30,000円</td><td>前年の貸借対照表。まだ引き落とされていないカード代など</td></tr>
+<tr><td>元入金</td><td>670,000円</td><td>入力しない。資産の合計から負債の合計を引いて計算する</td></tr>
+</tbody></table></div>
+<ul>
+<li>前年の貸借対照表の「事業主貸」「事業主借」「控除前の所得金額」は入れない。元入金にまとまる。</li>
+<li>開始仕訳もふつうの仕訳と同じ形で保存し、直せば履歴が残る。</li>
+<li>2年目からは、繰り越しで自動的にできる。</li>
+</ul>
+
+<h2>優良な電子帳簿</h2>
+<p>75万円控除(2027年分から)の要件の1つ。届出も必要。</p>
+<div class="scroll"><table><thead><tr><th>国税庁の確認項目</th><th>この設計での対応</th></tr></thead><tbody>
+<tr><td>訂正・削除の事実と内容が分かる</td><td>すべての版を残す</td></tr>
+<tr><td>通常の入力期間(最長2か月)を過ぎた入力が分かる</td><td>変えられない登録日時と連番。遅れた入力には印を出す</td></tr>
+<tr><td>帳簿どうしの関連が分かる</td><td>仕訳帳と総勘定元帳の両方に仕訳番号を出す</td></tr>
+<tr><td>日付、金額、取引先で検索できる</td><td>検索項目にする</td></tr>
+<tr><td>空欄のデータを検索できる</td><td>「取引先が空欄」などを検索できるようにする</td></tr>
+<tr><td>ダウンロードに応じる、または範囲指定と組み合わせ検索ができる</td><td>両方に対応する</td></tr>
+<tr><td>画面と紙に、整った形ですぐ出せる</td><td>帳簿の表示とPDF</td></tr>
+<tr><td>システムの概要、開発の書類、操作説明書がある</td><td>このフォルダの文書をもとに用意する</td></tr>
+<tr><td>年の初日から使っている</td><td>途中の年からは切り替えない</td></tr>
+</tbody></table></div>
+<p>要件を満たすことは未確認。使用前に税務署か税理士に確認する。</p>
+<p>出典:<a href="https://www.nta.go.jp/law/joho-zeikaishaku/sonota/jirei/pdf/0026011-062_04.pdf">国税庁 75万円の要件判定チェックシート</a>、<a href="https://www.nta.go.jp/taxes/shiraberu/shinkoku/kojin_jigyo/0026007-003_02.pdf">国税庁 青色申告特別控除</a>(2026年12月27日に確認)</p>
+</main></body></html>

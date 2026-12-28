@@ -1,5 +1,5 @@
 import { PrintView } from "print.slint";
-import { Theme, Line, RenameOutside } from "parts.slint";
+import { Theme, Line, Tag, RenameOutside } from "parts.slint";
 import { Data } from "data.slint";
 import { ReviewPage } from "review.slint";
 import { JournalPage } from "journal.slint";
@@ -87,12 +87,13 @@ component YearArrow inherits Rectangle {
     area := TouchArea { clicked => { root.clicked(); } }
 }
 
-// 見ている年と、前後の年への矢印。行ける年がない側には、矢印を出さない
+// 見ている年と、前後の年への矢印。今年より先には行けないので、今年なら右の矢印の場所にそう書く
 component YearSwitch inherits Rectangle {
     callback move(int);
     height: 42px;
     Text { text: Data.year + "年"; color: Theme.ink; font-size: 19px; font-weight: 700; }
     if Data.year > Data.oldest: YearArrow { x: 0; label: "前の年"; line: "M 14.5 6 L 8.5 12 L 14.5 18"; clicked => { root.move(Data.year - 1); } }
+    if Data.year == Data.newest: Tag { x: parent.width - self.width; width: 42px; text: "今年"; ink: Theme.accent; fill: Theme.accent-bg; }
     if Data.year < Data.newest: YearArrow { x: parent.width - self.width; label: "次の年"; line: "M 9.5 6 L 15.5 12 L 9.5 18"; clicked => { root.move(Data.year + 1); } }
 }
 

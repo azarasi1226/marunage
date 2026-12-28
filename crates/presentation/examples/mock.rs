@@ -347,22 +347,24 @@ fn main() -> Result<(), slint::PlatformError> {
     let data = window.global::<Data>();
     let file = |name: &str, count: usize, state| File {
         name: name.into(),
-        info: format!("{count}件  1〜12月").into(),
+        size: format!("{count}件").into(),
+        days: "1/5〜12/28".into(),
         state,
         account: -1,
         ..Default::default()
     };
-    let paper = |name: &str, shop: &str, info: &str| File {
+    let paper = |name: &str, shop: &str, size: &str, days: &str| File {
         name: name.into(),
         note: shop.into(),
-        info: info.into(),
+        size: size.into(),
+        days: days.into(),
         account: -1,
         receipt: true,
         ..Default::default()
     };
     data.set_papers(ModelRc::new(VecModel::from(vec![
-        paper("IMG_0412.jpg", "見本文具店 コピー用紙", "1,030円  12/10"),
-        paper("IMG_0413.jpg", "見本タクシー 乗車料金", "1,740円  12/18"),
+        paper("IMG_0412.jpg", "見本文具店 コピー用紙", "1,030円", "12/10"),
+        paper("IMG_0413.jpg", "見本タクシー 乗車料金", "1,740円", "12/18"),
     ])));
     data.set_files(ModelRc::new(VecModel::from(vec![
         file("bank_2027.csv", bank_count, 0),

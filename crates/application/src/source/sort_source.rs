@@ -200,9 +200,11 @@ impl SortJob {
         match (self.kind, &self.sources[..]) {
             (SourceKind::Csv, [source]) => {
                 let wallet = self.account_name(source.account_id);
-                let days = source
-                    .period()
-                    .map(|(from, to)| format!(" {}/{}〜{}/{}", from.month(), from.day(), to.month(), to.day()));
+                let days = source.period().map(|(from, to)| {
+                    let year =
+                        |d: Date| if from.year() == to.year() { String::new() } else { format!("{}/", d.year()) };
+                    format!(" {}{}/{}〜{}{}/{}", year(from), from.month(), from.day(), year(to), to.month(), to.day())
+                });
                 format!("{wallet}の明細{}", days.unwrap_or_default())
             }
             (SourceKind::Bill, _) => {

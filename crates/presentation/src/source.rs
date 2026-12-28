@@ -133,7 +133,8 @@ pub fn show(app: &App, data: &Data) -> Result<()> {
     let saved = sources.iter().map(|s| File {
         id: s.id as i32,
         name: (&s.name).into(),
-        info: info(app, s).into(),
+        size: size(s).into(),
+        days: days(app, s).into(),
         note: match s.kind {
             SourceKind::Receipt => (&s.text).into(),
             _ => left_out(s).into(),
@@ -141,7 +142,7 @@ pub fn show(app: &App, data: &Data) -> Result<()> {
         state: 0,
         receipt: s.kind == SourceKind::Receipt,
         own: s.kind != SourceKind::Csv,
-        wallet: if app.index(s.account_id) == private { PRIVATE } else { "口座を選ぶ" }.into(),
+        wallet: if app.index(s.account_id) == private { PRIVATE } else { "選ぶ" }.into(),
         account: Some(app.index(s.account_id)).filter(|i| *i != private).unwrap_or(-1),
     });
     let (papers, files): (Vec<_>, Vec<_>) = passing.chain(saved).partition(|f| f.receipt);
@@ -160,13 +161,27 @@ fn left_out(s: &SourceView) -> String {
     all.into_iter().flatten().collect::<Vec<_>>().join("。")
 }
 
-fn info(app: &App, s: &SourceView) -> String {
-    let day = |d: &str| if d.is_empty() { "日付が不明".into() } else { review::date(app, d) };
-    let total = if s.total == 0 { "金額が不明".into() } else { format!("{}円", yen(s.total)) };
+/// 明細は件数、領収書は金額
+fn size(s: &SourceView) -> String {
     match s.kind {
-        SourceKind::Csv | SourceKind::Bill => format!("{}件  {}〜{}", s.count, day(&s.from), day(&s.to)),
-        SourceKind::Receipt if s.count > 1 => format!("{}枚  {total}", s.count),
-        SourceKind::Receipt => format!("{total}  {}", day(&s.from)),
+        SourceKind::Csv | SourceKind::Bill => format!("{}件", s.count),
+        SourceKind::Receipt if s.total == 0 => "不明".into(),
+        SourceKind::Receipt => format!("{}円", yen(s.total)),
+    }
+}
+
+fn days(app: &App, s: &SourceView) -> String {
+    let day = |d: &str| review::date(app, d);
+    match s.kind {
+        SourceKind::Receipt if s.count > 1 => format!("{}枚", s.count),
+        _ if s.from.is_empty() => "不明".into(),
+        _ if s.from == s.to => day(&s.from).into(),
+        // 年をまたぐときは、両方に年を付ける
+        _ if s.from[..4] != s.to[..4] => {
+            let full = |d: &str| format!("{}/{}", &d[..4], super::day(d));
+            format!("{}〜{}", full(&s.from), full(&s.to))
+        }
+        _ => format!("{}〜{}", day(&s.from), day(&s.to)),
     }
 }
 

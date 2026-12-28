@@ -15,7 +15,9 @@ component FileRow inherits Row {
         Label { text: root.file.name; min-width: 0px; }
         if root.file.note != "": Sub { text: root.file.note; font-size: 13px; min-width: 0px; }
     }
-    Label { text: root.file.info; width: 215px; }
+    Label { text: root.file.size; width: 80px; horizontal-alignment: right; }
+    Rectangle { width: 8px; }
+    Label { text: root.file.days; width: 180px; }
     Center {
         width: 170px;
         if root.waiting && !Data.sorting && !Data.complete: AccountSelect {
@@ -25,20 +27,18 @@ component FileRow inherits Row {
             scope: 1;
             chosen(i) => { Data.choose-wallet(root.file.id, i); }
         }
-        if (!root.waiting || Data.sorting) && !Data.complete: Label { text: root.file.account >= 0 ? Data.accounts[root.file.account].name : root.file.wallet; min-width: 0px; }
-    }
-    Center {
-        width: 150px;
-        HorizontalLayout {
+        // 仕分けられないときは、代わりにその印を出す
+        if !root.waiting: HorizontalLayout {
             alignment: start;
             spacing: 8px;
             if root.file.state == 2: Spinner { width: 20px; height: 20px; indeterminate: true; }
-            if !root.waiting: Tag {
+            Tag {
                 text: ["", "取り込み済み", "読んでいます", "読めません"][root.file.state];
                 ink: root.file.state == 3 ? Theme.remove : Theme.sub;
                 fill: root.file.state == 3 ? Theme.remove-bg : Theme.panel;
             }
         }
+        if root.waiting && Data.sorting && !Data.complete: Label { text: root.file.account >= 0 ? Data.accounts[root.file.account].name : root.file.wallet; min-width: 0px; }
     }
     Center {
         width: 28px;
@@ -80,14 +80,15 @@ component Inlet inherits Rectangle {
 component FileTable inherits VerticalLayout {
     in property <[File]> files;
     in property <string> title;
-    in property <string> info;
-    in property <string> wallet;
+    in property <string> size;
+    in property <string> days;
     if files.length > 0: Row {
         head: true;
         Sub { text: root.title; horizontal-stretch: 1; min-width: 0px; }
-        Sub { text: root.info; width: 215px; }
-        Sub { text: root.wallet; width: 170px; }
-        Rectangle { width: 150px; }
+        Sub { text: root.size; width: 80px; horizontal-alignment: right; }
+        Rectangle { width: 8px; }
+        Sub { text: root.days; width: 180px; }
+        Sub { text: "どこのお金"; width: 170px; }
         Rectangle { width: 28px; }
     }
     for f in root.files: FileRow { file: f; }
@@ -107,8 +108,8 @@ export component ImportPage inherits VerticalLayout {
             VerticalLayout {
                 alignment: start;
                 spacing: Data.papers.length > 0 ? 18px : 0px;
-                FileTable { files: Data.papers; title: "領収書・レシート"; info: "金額と日付"; wallet: "払ったところ"; }
-                FileTable { files: Data.files; title: "銀行・カード・料金の明細"; info: "件数と期間"; wallet: "口座"; }
+                FileTable { files: Data.papers; title: "領収書・レシート"; size: "金額"; days: "日付"; }
+                FileTable { files: Data.files; title: "銀行・カード・料金の明細"; size: "件数"; days: "期間"; }
             }
         }
         HorizontalLayout {

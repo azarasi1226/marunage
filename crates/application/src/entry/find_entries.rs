@@ -1,4 +1,4 @@
-use crate::{EntryView, Ledger, Result};
+use crate::{EntriesQueryService, EntryView, Result};
 use domain::text::half_width;
 
 /// 空白で区切った言葉をすべて含むものを探す。`-` で始まる言葉を含むものは除く
@@ -24,13 +24,11 @@ impl Filter {
     }
 }
 
-impl Ledger {
-    /// 日付の古い順に返す
-    pub fn find_entries(&self, year: u16, filter: &Filter) -> Result<Vec<EntryView>> {
-        let mut entries = self.store.entries(year)?;
-        entries.retain(|e| filter.hits(e));
-        Ok(entries)
-    }
+/// 日付の古い順に返す
+pub fn find_entries(query: &dyn EntriesQueryService, year: u16, filter: &Filter) -> Result<Vec<EntryView>> {
+    let mut entries = query.entries(year)?;
+    entries.retain(|e| filter.hits(e));
+    Ok(entries)
 }
 
 fn plain(s: &str) -> String {

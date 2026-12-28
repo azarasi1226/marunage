@@ -1,9 +1,7 @@
-use super::AccountInput;
-use crate::{Kind, Ledger, Result};
+use super::{AccountInput, chart};
+use crate::{AccountRepository, Kind, Result};
 
-impl Ledger {
-    pub fn add_account(&mut self, kind: Kind, input: &AccountInput) -> Result<i64> {
-        let account = self.chart()?.add(kind, &input.name, input.place, input.shown)?;
-        self.store.save_account(&account)
-    }
+pub fn add_account(accounts: &mut dyn AccountRepository, kind: Kind, input: &AccountInput) -> Result<i64> {
+    let account = chart(accounts)?.add(kind, &input.name, input.place, input.shown)?;
+    accounts.save_account(&account)
 }

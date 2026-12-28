@@ -1,10 +1,13 @@
-//! ソフトの機能。画面やMCPは [`Ledger`] を呼ぶだけにする。
+//! ソフトの機能。画面は [`Ledger`]、AIは [`Assistant`] を呼ぶだけにする。
 //!
 //! 打ったままの文字を受け取り、domainの値にして、決まりを確かめてもらい、保存する。
 //! 決まりそのものはdomainに書く。
 //!
 //! まとまりごとにフォルダを分け、1つの機能を1つのファイルに書く。
 //! ファイル名は機能の名前と同じにし、いくつかの機能で使うものは `mod.rs` に置く。
+//!
+//! 機能は、使うリポジトリやQueryServiceだけを引数で受け取る関数にする。
+//! 2つ以上使うときは `impl A + B + ?Sized` で並べる。並べていないものには触れない。
 
 mod account;
 mod assistant;
@@ -12,6 +15,7 @@ mod backup;
 mod closing;
 mod draft;
 mod entry;
+mod ledger;
 mod opening;
 mod ratio;
 mod report;
@@ -30,12 +34,14 @@ pub use domain::{
 };
 pub use draft::{DraftInput, DraftSet, DraftView, PendingQueryService, Proposal};
 pub use entry::{EntriesQueryService, EntryInput, EntryView, Filter, HistoryQueryService, LineInput, LineView};
+pub use ledger::Ledger;
 pub use opening::{FirstYearQueryService, Opening};
 pub use report::{AutoEntryView, Balance, BalanceSheet, Books, Item, Posting, Profit, Section, TotalsQueryService};
 pub use text::{format_yen, read_yen};
 pub use theme::{Theme, ThemeRepository};
 
-/// 保存先に求めることの全部。SQLiteの実装は `infrastructure` にある。
+/// 保存先に求めることの全部。窓口([`Ledger`]と[`Assistant`])だけが持ち、ユースケースには渡さない。
+/// SQLiteの実装は `infrastructure` にある。
 /// 集約を保存し、直すために取り出すのが `〜Repository`、画面に出すために読むのが `〜QueryService`
 pub trait Store:
     EntryRepository
@@ -70,15 +76,4 @@ impl<T> Store for T where
         + TotalsQueryService
         + FirstYearQueryService
 {
-}
-
-/// 人が使う機能の入り口。下書きの承認はここにだけある
-pub struct Ledger {
-    store: Box<dyn Store>,
-}
-
-impl Ledger {
-    pub fn new(store: Box<dyn Store>) -> Self {
-        Self { store }
-    }
 }

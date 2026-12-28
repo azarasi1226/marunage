@@ -10,9 +10,11 @@ mod postings;
 mod profit_statement;
 pub(crate) use auto_entries::auto_entries;
 pub use balance_sheet::BalanceSheet;
+pub(crate) use books::books;
 pub use load_year::TotalsQueryService;
 pub(crate) use load_year::load_year;
 pub use postings::Posting;
+pub(crate) use postings::postings;
 pub use profit_statement::Profit;
 
 /// 画面に出す、自動で計算した仕訳

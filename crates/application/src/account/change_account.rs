@@ -1,9 +1,7 @@
-use super::AccountInput;
-use crate::{Ledger, Result};
+use super::{AccountInput, chart};
+use crate::{AccountRepository, Result};
 
-impl Ledger {
-    pub fn change_account(&mut self, id: i64, input: &AccountInput) -> Result<()> {
-        let account = self.chart()?.change(id, &input.name, input.place, input.shown)?;
-        self.store.save_account(&account).map(|_| ())
-    }
+pub fn change_account(accounts: &mut dyn AccountRepository, id: i64, input: &AccountInput) -> Result<()> {
+    let account = chart(accounts)?.change(id, &input.name, input.place, input.shown)?;
+    accounts.save_account(&account).map(|_| ())
 }

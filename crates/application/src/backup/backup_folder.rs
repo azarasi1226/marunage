@@ -1,8 +1,6 @@
-use crate::{Ledger, Result};
+use crate::{BackupStore, Result};
 use std::path::PathBuf;
 
-impl Ledger {
-    pub fn backup_folder(&self) -> Result<PathBuf> {
-        self.store.backup_folder()
-    }
+pub fn backup_folder(store: &dyn BackupStore) -> Result<PathBuf> {
+    store.backup_folder()
 }

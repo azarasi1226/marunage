@@ -1,0 +1,214 @@
+//! 画面から呼ぶ窓口。保存先をユースケースに渡すだけで、処理は書かない。
+//! 機能の説明は、同じ名前のファイルにある。
+use crate::{
+    Account, AccountInput, Backup, Books, Change, Draft, DraftSet, EntryInput, EntryView, Filter, Kind, Opening, Place,
+    Posting, Ratio, Result, Store, Theme, account, backup, closing, draft, entry, opening, ratio, report, stock, theme,
+};
+use std::path::{Path, PathBuf};
+
+/// 人が使う機能の入り口。下書きの承認はここにだけある
+pub struct Ledger {
+    store: Box<dyn Store>,
+}
+
+impl Ledger {
+    pub fn new(store: Box<dyn Store>) -> Self {
+        Self { store }
+    }
+
+    // 勘定科目
+
+    pub fn accounts(&self) -> Result<Vec<Account>> {
+        account::accounts(&*self.store)
+    }
+
+    pub fn add_account(&mut self, kind: Kind, input: &AccountInput) -> Result<i64> {
+        account::add_account(&mut *self.store, kind, input)
+    }
+
+    pub fn all_accounts(&self) -> Result<Vec<Account>> {
+        account::all_accounts(&*self.store)
+    }
+
+    pub fn change_account(&mut self, id: i64, input: &AccountInput) -> Result<()> {
+        account::change_account(&mut *self.store, id, input)
+    }
+
+    pub fn delete_account(&mut self, id: i64) -> Result<()> {
+        account::delete_account(&mut *self.store, id)
+    }
+
+    pub fn find_accounts(&self, text: &str) -> Result<Vec<Account>> {
+        account::find_accounts(&*self.store, text)
+    }
+
+    pub fn guess_place(&self, kind: Kind, name: &str) -> Result<Place> {
+        account::guess_place(&*self.store, kind, name)
+    }
+
+    pub fn places(&self) -> Result<Vec<Place>> {
+        account::places(&*self.store)
+    }
+
+    pub fn places_for(&self, kind: Kind) -> Result<Vec<Place>> {
+        account::places_for(&*self.store, kind)
+    }
+
+    pub fn show_account(&mut self, id: i64) -> Result<()> {
+        account::show_account(&mut *self.store, id)
+    }
+
+    // バックアップ
+
+    pub fn auto_backup(&self) -> Result<()> {
+        backup::auto_backup(&*self.store)
+    }
+
+    pub fn backup_folder(&self) -> Result<PathBuf> {
+        backup::backup_folder(&*self.store)
+    }
+
+    pub fn backups(&self) -> Result<Vec<Backup>> {
+        backup::backups(&*self.store)
+    }
+
+    pub fn restore_backup(&mut self, backup: &Backup) -> Result<()> {
+        backup::restore_backup(&mut *self.store, backup)
+    }
+
+    pub fn save_backup(&self) -> Result<()> {
+        backup::save_backup(&*self.store)
+    }
+
+    pub fn set_backup_folder(&mut self, folder: &Path) -> Result<()> {
+        backup::set_backup_folder(&mut *self.store, folder)
+    }
+
+    // 年の締め
+
+    pub fn close(&mut self, year: u16) -> Result<()> {
+        closing::close(&mut *self.store, year)
+    }
+
+    pub fn closed_through(&self) -> Result<Option<u16>> {
+        closing::closed_through(&*self.store)
+    }
+
+    pub fn closing_changes(&self, year: u16) -> Result<Vec<Change>> {
+        closing::closing_changes(&*self.store, year)
+    }
+
+    pub fn next_to_close(&self) -> Result<Option<u16>> {
+        closing::next_to_close(&*self.store)
+    }
+
+    pub fn reopen(&mut self, year: u16) -> Result<Vec<u16>> {
+        closing::reopen(&mut *self.store, year)
+    }
+
+    // 下書き
+
+    pub fn approve(&mut self, seen: &[&Draft]) -> Result<Vec<i64>> {
+        draft::approve(&mut *self.store, seen)
+    }
+
+    pub fn edit_draft(&mut self, seen: &Draft, year: u16, input: &EntryInput) -> Result<()> {
+        draft::edit_draft(&mut *self.store, seen, year, input)
+    }
+
+    pub fn reject(&mut self, ids: &[i64]) -> Result<()> {
+        draft::reject(&mut *self.store, ids)
+    }
+
+    pub fn pending(&self) -> Result<Vec<DraftSet>> {
+        draft::pending(&*self.store)
+    }
+
+    // 仕訳
+
+    pub fn entries(&self, year: u16) -> Result<Vec<EntryView>> {
+        entry::entries(&*self.store, year)
+    }
+
+    pub fn find_entries(&self, year: u16, filter: &Filter) -> Result<Vec<EntryView>> {
+        entry::find_entries(&*self.store, year, filter)
+    }
+
+    pub fn history(&self, no: i64) -> Result<Vec<EntryView>> {
+        entry::history(&*self.store, no)
+    }
+
+    pub fn register(&mut self, year: u16, input: &EntryInput) -> Result<i64> {
+        entry::register(&mut *self.store, year, input)
+    }
+
+    pub fn remove(&mut self, no: i64, base_rev: i64, reason: &str) -> Result<()> {
+        entry::remove(&mut *self.store, no, base_rev, reason)
+    }
+
+    pub fn restore(&mut self, no: i64) -> Result<()> {
+        entry::restore(&mut *self.store, no)
+    }
+
+    pub fn revise(&mut self, no: i64, base_rev: i64, year: u16, input: &EntryInput, reason: &str) -> Result<()> {
+        entry::revise(&mut *self.store, no, base_rev, year, input, reason)
+    }
+
+    // 開始残高
+
+    pub fn opening_capital(&self, input: &Opening) -> Result<Option<i64>> {
+        opening::opening_capital(&*self.store, input)
+    }
+
+    pub fn saved_opening(&self) -> Result<Opening> {
+        opening::saved_opening(&*self.store)
+    }
+
+    pub fn set_opening(&mut self, input: &Opening) -> Result<()> {
+        opening::set_opening(&mut *self.store, input)
+    }
+
+    pub fn start_year(&self) -> Result<Option<u16>> {
+        opening::start_year(&*self.store)
+    }
+
+    // 家事按分
+
+    pub fn ratios(&self, year: u16) -> Result<Vec<Ratio>> {
+        ratio::ratios(&*self.store, year)
+    }
+
+    pub fn set_ratio(&mut self, year: u16, account_id: i64, percent: &str) -> Result<()> {
+        ratio::set_ratio(&mut *self.store, year, account_id, percent)
+    }
+
+    // 帳簿と決算書
+
+    pub fn books(&self, year: u16) -> Result<Books> {
+        report::books(&*self.store, year)
+    }
+
+    pub fn postings(&self, year: u16, account_id: i64) -> Result<Vec<Posting>> {
+        report::postings(&*self.store, year, account_id)
+    }
+
+    // 年末の在庫
+
+    pub fn set_stock(&mut self, year: u16, amount: &str) -> Result<()> {
+        stock::set_stock(&mut *self.store, year, amount)
+    }
+
+    pub fn stock_missing(&self, year: u16) -> Result<bool> {
+        stock::stock_missing(&*self.store, year)
+    }
+
+    // 画面の配色
+
+    pub fn saved_theme(&self) -> Result<Option<Theme>> {
+        theme::saved_theme(&*self.store)
+    }
+
+    pub fn set_theme(&mut self, theme: Theme) -> Result<()> {
+        theme::set_theme(&mut *self.store, theme)
+    }
+}

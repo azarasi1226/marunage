@@ -1,7 +1,5 @@
-use crate::{Ledger, Result, Theme};
+use crate::{Result, Theme, ThemeRepository};
 
-impl Ledger {
-    pub fn set_theme(&mut self, theme: Theme) -> Result<()> {
-        self.store.set_theme(theme)
-    }
+pub fn set_theme(themes: &mut dyn ThemeRepository, theme: Theme) -> Result<()> {
+    themes.set_theme(theme)
 }

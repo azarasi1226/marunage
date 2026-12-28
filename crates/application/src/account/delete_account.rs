@@ -1,9 +1,8 @@
-use crate::{Ledger, Result};
+use super::chart;
+use crate::{AccountRepository, Result};
 
-impl Ledger {
-    /// 自分で足して、まだ使っていない科目だけを消せる
-    pub fn delete_account(&mut self, id: i64) -> Result<()> {
-        self.chart()?.check_delete(id)?;
-        self.store.delete_account(id)
-    }
+/// 自分で足して、まだ使っていない科目だけを消せる
+pub fn delete_account(accounts: &mut dyn AccountRepository, id: i64) -> Result<()> {
+    chart(accounts)?.check_delete(id)?;
+    accounts.delete_account(id)
 }

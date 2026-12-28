@@ -1,8 +1,7 @@
-use crate::{Kind, Ledger, Place, Result};
+use super::chart;
+use crate::{AccountRepository, Kind, Place, Result};
 
-impl Ledger {
-    /// 自分で足した科目を載せられる場所。最初の1つが、ほかに当てはまらないときの場所
-    pub fn places_for(&self, kind: Kind) -> Result<Vec<Place>> {
-        Ok(self.chart()?.places_for(kind))
-    }
+/// 自分で足した科目を載せられる場所。最初の1つが、ほかに当てはまらないときの場所
+pub fn places_for(accounts: &dyn AccountRepository, kind: Kind) -> Result<Vec<Place>> {
+    Ok(chart(accounts)?.places_for(kind))
 }

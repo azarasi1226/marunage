@@ -11,8 +11,15 @@ mod restore;
 mod revise;
 mod view;
 pub use entries::EntriesQueryService;
+pub(crate) use entries::entries;
 pub use find_entries::Filter;
+pub(crate) use find_entries::find_entries;
 pub use history::HistoryQueryService;
+pub(crate) use history::history;
+pub(crate) use register::register;
+pub(crate) use remove::remove;
+pub(crate) use restore::restore;
+pub(crate) use revise::revise;
 pub use view::{EntryView, LineView};
 
 /// 打ったままの1行

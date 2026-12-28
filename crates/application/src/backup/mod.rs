@@ -8,6 +8,12 @@ mod backups;
 mod restore_backup;
 mod save_backup;
 mod set_backup_folder;
+pub(crate) use auto_backup::auto_backup;
+pub(crate) use backup_folder::backup_folder;
+pub(crate) use backups::backups;
+pub(crate) use restore_backup::restore_backup;
+pub(crate) use save_backup::save_backup;
+pub(crate) use set_backup_folder::set_backup_folder;
 
 /// 保存してあるバックアップ
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]

@@ -58,7 +58,7 @@
 <h2>役割</h2>
 <div class="scroll"><table><thead><tr><th>場所</th><th>役割</th><th>依存先</th></tr></thead><tbody>
 <tr><td><code>crates/domain</code></td><td>帳簿の決まりと、保存先への約束(<code>repository.rs</code>)。決まりを破る値や仕訳は、そもそも作れない</td><td>なし。外部の部品も使わない</td></tr>
-<tr><td><code>crates/application</code></td><td>機能の入り口(<code>Ledger</code>)。読み出し、domainに決まりを確かめてもらい、保存する</td><td>domain</td></tr>
+<tr><td><code>crates/application</code></td><td>機能と、その窓口(<code>Ledger</code>、<code>Assistant</code>)。読み出し、domainに決まりを確かめてもらい、保存する</td><td>domain</td></tr>
 <tr><td><code>crates/infrastructure</code></td><td>保存先の実装。今はSQLite。CSVの読み取りやPDFの出力もここに足す</td><td>application、domain、rusqlite</td></tr>
 <tr><td><code>crates/presentation</code></td><td>画面。今はSlint</td><td>application、Slint</td></tr>
 <tr><td><code>crates/mcp</code></td><td>AIからの入り口。これから作る</td><td>application、rmcp</td></tr>
@@ -74,6 +74,8 @@
 <li><code>Repository</code>(domain)は、保存と、直すための取り出しだけ。画面に出すための読み出しは<code>QueryService</code>(application)に、機能ごとに分けて書く。</li>
 <li>検査と計算は<code>domain</code>に書く。<code>application</code>には書かない。</li>
 <li><code>application</code>は、まとまりごとにフォルダを分け、1つの機能を1つのファイルに書く。ファイル名は機能の名前と同じにする。</li>
+<li>機能は、使う<code>Repository</code>や<code>QueryService</code>だけを引数で受け取る関数にする。2つ以上使うときは、必要なものだけを並べて宣言する。全部入りの<code>Store</code>は渡さない。</li>
+<li><code>Ledger</code>(画面用)と<code>Assistant</code>(AI用)は窓口。機能に渡すだけで、処理を書かない。</li>
 <li>部品のフォルダ名に技術名を使わない。</li>
 <li>フォルダ名と部品名(<code>Cargo.toml</code>の<code>name</code>)を同じにする。</li>
 <li>部品は<code>crates/</code>の直下に並べ、入れ子にしない。</li>

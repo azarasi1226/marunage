@@ -1,8 +1,6 @@
-use crate::{Ledger, Result};
+use crate::{ClosingRepository, Result};
 
-impl Ledger {
-    /// 締めている一番新しい年
-    pub fn closed_through(&self) -> Result<Option<u16>> {
-        self.store.closed_through()
-    }
+/// 締めている一番新しい年
+pub fn closed_through(closings: &dyn ClosingRepository) -> Result<Option<u16>> {
+    closings.closed_through()
 }

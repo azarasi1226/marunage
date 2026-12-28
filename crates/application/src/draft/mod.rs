@@ -8,8 +8,13 @@ mod pending;
 mod propose;
 mod reject;
 mod view;
+pub(crate) use approve::approve;
+pub(crate) use edit_draft::edit_draft;
 pub use pending::PendingQueryService;
+pub(crate) use pending::pending;
+pub(crate) use propose::propose;
 pub use propose::{DraftInput, Proposal};
+pub(crate) use reject::reject;
 pub use view::{DraftSet, DraftView};
 
 /// 空欄は空欄のまま残し、入っているものだけを読む

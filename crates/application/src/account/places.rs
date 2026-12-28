@@ -1,7 +1,5 @@
-use crate::{Ledger, Place, Result};
+use crate::{AccountRepository, Place, Result};
 
-impl Ledger {
-    pub fn places(&self) -> Result<Vec<Place>> {
-        self.store.places()
-    }
+pub fn places(accounts: &dyn AccountRepository) -> Result<Vec<Place>> {
+    accounts.places()
 }

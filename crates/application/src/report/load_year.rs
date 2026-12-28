@@ -1,4 +1,7 @@
-use crate::{Error, Result, Side, Store};
+use crate::{
+    AccountRepository, ClosingRepository, Error, FirstYearQueryService, OpeningRepository, RatioRepository, Result,
+    Side, StockRepository,
+};
 use domain::{Balances, Year};
 
 pub trait TotalsQueryService {
@@ -8,7 +11,17 @@ pub trait TotalsQueryService {
 
 /// 使い始めの年から順に繰り越して、1年分を計算する。
 /// 年初の残高が、締めていない年から計算したものなら `true` も返す
-pub(crate) fn load_year(store: &dyn Store, year: u16) -> Result<(Year, bool)> {
+pub(crate) fn load_year<S>(store: &S, year: u16) -> Result<(Year, bool)>
+where
+    S: AccountRepository
+        + OpeningRepository
+        + RatioRepository
+        + StockRepository
+        + ClosingRepository
+        + TotalsQueryService
+        + FirstYearQueryService
+        + ?Sized,
+{
     let accounts = store.accounts()?;
     let mut opening = Balances::new();
     let saved = store.opening()?.filter(|e| !e.deleted);

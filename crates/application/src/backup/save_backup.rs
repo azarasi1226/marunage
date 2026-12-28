@@ -1,7 +1,5 @@
-use crate::{Ledger, Result};
+use crate::{BackupStore, Result};
 
-impl Ledger {
-    pub fn save_backup(&self) -> Result<()> {
-        self.store.save_backup(false)
-    }
+pub fn save_backup(store: &dyn BackupStore) -> Result<()> {
+    store.save_backup(false)
 }

@@ -6,7 +6,11 @@ mod opening_capital;
 mod saved_opening;
 mod set_opening;
 mod start_year;
+pub(crate) use opening_capital::opening_capital;
+pub(crate) use saved_opening::saved_opening;
+pub(crate) use set_opening::set_opening;
 pub use start_year::FirstYearQueryService;
+pub(crate) use start_year::start_year;
 
 /// 使い始めの残高。まだ入れていなければ `rev` は0で、`items` は空
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

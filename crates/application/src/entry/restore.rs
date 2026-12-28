@@ -1,9 +1,7 @@
-use crate::{Error, Ledger, Result};
+use crate::{EntryRepository, Error, Result};
 
-impl Ledger {
-    /// 消した仕訳を、消す前の内容で戻す
-    pub fn restore(&mut self, no: i64) -> Result<()> {
-        let entry = self.store.find_entry(no)?.ok_or(Error::NotFound)?;
-        self.store.append(entry.restore()?).map(|_| ())
-    }
+/// 消した仕訳を、消す前の内容で戻す
+pub fn restore(entries: &mut dyn EntryRepository, no: i64) -> Result<()> {
+    let entry = entries.find_entry(no)?.ok_or(Error::NotFound)?;
+    entries.append(entry.restore()?).map(|_| ())
 }

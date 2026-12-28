@@ -1,8 +1,6 @@
-use crate::{Ledger, Result, Theme};
+use crate::{Result, Theme, ThemeRepository};
 
-impl Ledger {
-    /// 選んだ配色。まだ選んでいなければ `None`
-    pub fn saved_theme(&self) -> Result<Option<Theme>> {
-        self.store.theme()
-    }
+/// 選んだ配色。まだ選んでいなければ `None`
+pub fn saved_theme(themes: &dyn ThemeRepository) -> Result<Option<Theme>> {
+    themes.theme()
 }

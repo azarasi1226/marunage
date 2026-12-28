@@ -555,12 +555,14 @@ fn main() -> Result<(), slint::PlatformError> {
         move |name| used.borrow().orders.iter().flat_map(|o| &o.drafts).any(|d| d.uses(name)),
     );
     let turn = journal(&window, arg(4, -1));
-    // 年を切り替える。承認待ち、抜けチェック、明細も、その年のものにする
+    // 年を切り替える。承認待ち、ミスチェック、明細も、その年のものにする
     let rest = RefCell::new((
         State { orders: vec![], current: 0, next_id: 0, done: vec![] },
         years::rules(),
         ModelRc::default(),
         false,
+        ModelRc::default(),
+        ModelRc::default(),
     ));
     let (weak, st) = (window.as_weak(), state.clone());
     data.on_switch_year(move |year| {
@@ -578,6 +580,10 @@ fn main() -> Result<(), slint::PlatformError> {
         data.set_rules(std::mem::replace(&mut rest.1, rules));
         data.set_files(std::mem::replace(&mut rest.2, files));
         data.set_can_sort(std::mem::replace(&mut rest.3, sort));
+        // 見本の表記ゆれと二重登録は、2027年の分
+        let (typos, doubles) = (data.get_typos(), data.get_doubles());
+        data.set_typos(std::mem::replace(&mut rest.4, typos));
+        data.set_doubles(std::mem::replace(&mut rest.5, doubles));
         turn(year);
         data.invoke_turned();
         render(&window, &state, "");
@@ -650,6 +656,7 @@ fn main() -> Result<(), slint::PlatformError> {
         "".into()
     });
     let (weak, f) = (window.as_weak(), clear);
+    mistakes(&window);
     data.on_skip_month(move |row, month| {
         f(row, month as usize, None).months.set_row_data(month as usize, 5);
         count_missing(&weak.unwrap().global::<Data>());
@@ -932,7 +939,7 @@ fn render(window: &AppWindow, state: &State, notice: &str) {
         show_waiting(&data, state);
     }
 
-    // 抜けチェックの「承認待ち」「抜け」「済」を、下書きの今の状態に合わせる
+    // ミスチェックの「承認待ち」「抜け」「済」を、下書きの今の状態に合わせる
     for rule in data.get_rules().iter() {
         for m in 0..rule.months.row_count() {
             let waiting =
@@ -1354,7 +1361,47 @@ fn journal(window: &AppWindow, selected: i32) -> impl Fn(i32) + use<> {
     turn
 }
 
-/// 抜けチェックで入れた分を、仕訳の一覧に足す
+/// ミスチェックの、表記ゆれと二重登録。見本なので、押した行を消すだけ
+fn mistakes(window: &AppWindow) {
+    let data = window.global::<Data>();
+    let last = Rc::new(RefCell::new((ModelRc::default(), ModelRc::default())));
+    let act = |typo: bool, text: &'static str| {
+        let (weak, last) = (window.as_weak(), last.clone());
+        move |i: i32| {
+            let window = weak.unwrap();
+            let data = window.global::<Data>();
+            *last.borrow_mut() = (data.get_typos(), data.get_doubles());
+            if typo {
+                data.set_typos(without(&data.get_typos(), i));
+            } else {
+                data.set_doubles(without(&data.get_doubles(), i));
+            }
+            data.set_mistake_notice(text.into());
+            data.set_mistake_undo(true);
+        }
+    };
+    data.on_align_typo(act(true, "1件をそろえました"));
+    data.on_keep_typo(act(true, "別のものにしました"));
+    let remove = act(false, "1件を消しました");
+    data.on_remove_double(move |i, _| remove(i));
+    data.on_keep_double(act(false, "別のものにしました"));
+    let weak = window.as_weak();
+    data.on_undo_mistake(move || {
+        let window = weak.unwrap();
+        let data = window.global::<Data>();
+        let (typos, doubles) = last.take();
+        data.set_typos(typos);
+        data.set_doubles(doubles);
+        data.set_mistake_notice("元に戻しました".into());
+        data.set_mistake_undo(false);
+    });
+}
+
+fn without<T: Clone + 'static>(rows: &ModelRc<T>, i: i32) -> ModelRc<T> {
+    ModelRc::new(VecModel::from_iter(rows.iter().enumerate().filter(|(n, _)| *n != i as usize).map(|(_, r)| r)))
+}
+
+/// ミスチェックで入れた分を、仕訳の一覧に足す
 fn enter(data: &Data, rule: &Rule, month: usize, date: &str, amount: i64) {
     let split = Split::new(&rule.accounts, amount);
     let list = data.get_entries();

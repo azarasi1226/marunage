@@ -1,5 +1,5 @@
 use super::Happened;
-use crate::text::without_dates;
+use crate::text::letters;
 
 /// 同じものかを見分ける印。名前と科目が同じなら、同じものとみなす
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -13,9 +13,8 @@ pub struct RecurringKey {
 
 impl RecurringKey {
     /// 名前に文字がなければ、見分けられないので `None`
-    pub(super) fn of(happened: &Happened) -> Option<Self> {
-        let name: String =
-            without_dates(&happened.summary).to_lowercase().chars().filter(|c| c.is_alphabetic()).collect();
+    pub(crate) fn of(happened: &Happened) -> Option<Self> {
+        let name: String = letters(&happened.summary).into_iter().map(|(_, c)| c).collect();
         let sorted = |ids: &[i64]| {
             let mut ids = ids.to_vec();
             ids.sort_unstable();

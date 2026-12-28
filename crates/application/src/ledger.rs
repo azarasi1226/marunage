@@ -1,10 +1,11 @@
 //! 画面から呼ぶ窓口。保存先をユースケースに渡すだけで、処理は書かない。
 //! 機能の説明は、同じ名前のファイルにある。
 use crate::{
-    Accent, Account, AccountInput, Backup, Books, Change, ChatSummary, ChatView, Date, Draft, DraftSet, EntryInput,
-    EntryView, Filter, Found, Kind, Message, Month, Opening, Place, Posting, Printout, Prompt, Ratio, ReadJob,
-    Recurring, Recurrings, Result, SortJob, Sorted, Source, SourceFile, SourceView, Store, Theme, account, backup,
-    chat, closing, draft, entry, opening, ratio, recurring, report, source, stock, sync, theme,
+    Accent, Account, AccountInput, Backup, Books, Change, ChatSummary, ChatView, Date, Double, Draft, DraftSet,
+    EntryInput, EntryView, Filter, Found, Kind, Message, Mistakes, Month, Opening, Place, Posting, Printout, Prompt,
+    Ratio, ReadJob, Recurring, Recurrings, Result, SortJob, Sorted, Source, SourceFile, SourceView, Store, Theme, Typo,
+    account, backup, chat, closing, draft, entry, mistake, opening, ratio, recurring, report, source, stock, sync,
+    theme,
 };
 use std::path::{Path, PathBuf};
 
@@ -252,7 +253,7 @@ impl Ledger {
         ratio::set_ratio(&mut *self.store, year, account_id, percent)
     }
 
-    // 抜けチェック
+    // 抜け漏れ
 
     pub fn recurrings(&self, year: u16, today: Date) -> Result<Recurrings> {
         recurring::recurrings(&*self.store, year, today)
@@ -272,6 +273,28 @@ impl Ledger {
 
     pub fn resume_watching(&mut self, item: &Recurring, month: Month) -> Result<()> {
         recurring::resume_watching(&mut *self.store, item, month)
+    }
+
+    // 表記ゆれと二重登録
+
+    pub fn mistakes(&self, year: u16) -> Result<Mistakes> {
+        mistake::mistakes(&*self.store, year)
+    }
+
+    pub fn align_typo(&mut self, typo: &Typo) -> Result<()> {
+        mistake::align_typo(&mut *self.store, typo)
+    }
+
+    pub fn undo_align(&mut self, typo: &Typo) -> Result<()> {
+        mistake::undo_align(&mut *self.store, typo)
+    }
+
+    pub fn keep_typo(&mut self, typo: &Typo, keep: bool) -> Result<()> {
+        mistake::keep_typo(&mut *self.store, typo, keep)
+    }
+
+    pub fn keep_double(&mut self, double: &Double, keep: bool) -> Result<()> {
+        mistake::keep_double(&mut *self.store, double, keep)
     }
 
     // 帳簿と決算書

@@ -1,34 +1,48 @@
 /// 全角の数字と記号を半角にする
 pub fn half_width(s: &str) -> String {
-    s.trim()
-        .chars()
-        .map(|c| match c {
-            '\u{ff01}'..='\u{ff5e}' => char::from_u32(c as u32 - 0xFEE0).unwrap_or(c),
-            _ => c,
-        })
-        .collect()
+    s.trim().chars().map(half).collect()
+}
+
+fn half(c: char) -> char {
+    match c {
+        '\u{ff01}'..='\u{ff5e}' => char::from_u32(c as u32 - 0xFEE0).unwrap_or(c),
+        _ => c,
+    }
 }
 
 /// 「電気代 6月分」の「6月分」のような、日付の部分を除く
 pub fn without_dates(summary: &str) -> String {
-    let text = half_width(&summary.replace('\u{3000}', " "));
-    let mut out = String::new();
-    let mut rest = text.as_str();
-    while let Some(c) = rest.chars().next() {
-        let after = rest.trim_start_matches(|c: char| c.is_ascii_digit());
-        let unit = after.starts_with(['年', '月', '日']);
-        if after.len() < rest.len() && unit {
-            let after = after.trim_start_matches(['年', '月', '日']);
-            rest = after.strip_prefix(['分', '度']).unwrap_or(after);
-        } else if after.len() < rest.len() {
-            out.push_str(&rest[..rest.len() - after.len()]);
-            rest = after;
+    let text: String = undated(summary).into_iter().map(|(_, c)| c).collect();
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// 日付、数字、記号を除いた文字と、元の文での位置。小文字にそろえる
+pub(crate) fn letters(summary: &str) -> Vec<(usize, char)> {
+    let lower = |(i, c): (usize, char)| Some((i, c.to_lowercase().next()?));
+    undated(summary).into_iter().filter(|(_, c)| c.is_alphabetic()).filter_map(lower).collect()
+}
+
+/// 日付の部分を除いた文字と、元の文での位置。半角にそろえる
+fn undated(summary: &str) -> Vec<(usize, char)> {
+    let all: Vec<_> = summary.char_indices().map(|(i, c)| (i, half(c))).collect();
+    let mut out = vec![];
+    let mut rest = &all[..];
+    let count = |s: &[(usize, char)], f: fn(char) -> bool| s.iter().take_while(|(_, c)| f(*c)).count();
+    while let Some(first) = rest.first() {
+        let digits = count(rest, |c| c.is_ascii_digit());
+        let units = count(&rest[digits..], |c| matches!(c, '年' | '月' | '日'));
+        if digits > 0 && units > 0 {
+            rest = &rest[digits + units..];
+            rest = &rest[usize::from(rest.first().is_some_and(|(_, c)| matches!(c, '分' | '度')))..];
+        } else if digits > 0 {
+            out.extend(&rest[..digits]);
+            rest = &rest[digits..];
         } else {
-            out.push(c);
-            rest = &rest[c.len_utf8()..];
+            out.push(*first);
+            rest = &rest[1..];
         }
     }
-    out.split_whitespace().collect::<Vec<_>>().join(" ")
+    out
 }
 
 #[cfg(test)]

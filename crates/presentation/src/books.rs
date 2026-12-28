@@ -221,6 +221,7 @@ pub fn remains(app: &App, data: &Data, year: u16) -> Result<()> {
     data.set_changes(list(ledger.closing_changes(year)?.into_iter().map(row)));
     data.set_stock_missing(ledger.stock_missing(year)?);
     data.set_last_missing(missing as i32);
+    data.set_last_doubles(ledger.mistakes(year)?.doubles.len() as i32);
     data.set_last_waiting(super::review::left(app, year) as i32);
     Ok(())
 }

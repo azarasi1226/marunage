@@ -1,4 +1,4 @@
-//! 抜けチェック。
+//! ミスチェックの、抜け漏れ。
 use super::{App, day, list, yen};
 use crate::ui::{Data, Rule};
 use application::{Date, Ledger, Month, MonthState, Recurring, RecurringView, Recurrings, Result};

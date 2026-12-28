@@ -11,6 +11,7 @@ mod date;
 mod draft;
 mod entry;
 mod error;
+mod mistake;
 mod month;
 mod opening;
 mod ratio;
@@ -32,6 +33,7 @@ pub use draft::{
 };
 pub use entry::{Action, Entry, EntryBody, EntryRepository, Line, Revision, Side};
 pub use error::{Error, Result};
+pub use mistake::{Booked, Distinct, DistinctRepository, Double, Typo, find_doubles, find_typos};
 pub use month::Month;
 pub use opening::{OpeningBalance, OpeningRepository};
 pub use ratio::{BusinessRatio, Ratio, RatioRepository};

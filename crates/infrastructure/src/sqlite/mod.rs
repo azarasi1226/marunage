@@ -12,6 +12,7 @@ mod chat;
 mod closing;
 mod draft;
 mod entry;
+mod mistake;
 mod opening;
 mod ratio;
 mod recurring;
@@ -21,7 +22,7 @@ mod stock;
 mod sync;
 mod theme;
 
-const MIGRATIONS: [&str; 17] = [
+const MIGRATIONS: [&str; 18] = [
     include_str!("../../migrations/0001_init.sql"),
     include_str!("../../migrations/0002_accounts.sql"),
     include_str!("../../migrations/0003_opening.sql"),
@@ -39,6 +40,7 @@ const MIGRATIONS: [&str; 17] = [
     include_str!("../../migrations/0015_bills.sql"),
     include_str!("../../migrations/0016_doubts.sql"),
     include_str!("../../migrations/0017_drop_unused.sql"),
+    include_str!("../../migrations/0018_distinct.sql"),
 ];
 
 pub struct SqliteLedger {

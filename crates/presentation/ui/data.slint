@@ -35,6 +35,11 @@ export struct Leg { account: int, amount: string }
 export struct Entry { no: int, rev: int, date: string, summary: string, partner: string, debits: [Leg], credits: [Leg], accounts: string, amount: string, by: string, history: [Version], auto: int }
 // 決まって来るもの。months は 1=済み 2=承認待ち 3=抜け 4=来ない月 5=なくてよいと決めた月。dates=いつもの日 steady=金額がいつも同じか
 export struct Rule { name: string, accounts: string, amount: string, steady: bool, months: [int], dates: [string] }
+// 表記ゆれ。違うところの前、違うところ(少ないほうと多いほう)、その後ろ。few と many は件数
+export struct Typo { head: string, was: string, now: string, tail: string, few: int, many: int }
+// 二重登録かもしれない仕訳
+export struct Twin { date: string, name: string, accounts: string, amount: string }
+export struct Double { entries: [Twin] }
 // no=元の仕訳の番号
 export struct Posting { no: int, date: string, summary: string, other: string, debit: string, credit: string, balance: string }
 // 損益計算書の1行。edit=金額をその場で入れる行。value は棒の長さに使う金額。内訳には要らない。sign=内訳の中で足し引きがあるときの記号。formal=e-Taxでの名前。違うときだけ入れる
@@ -200,6 +205,7 @@ export global Data {
     callback reopen();
     in-out property <int> last-waiting; // 締める年に残っている承認待ち
     in-out property <int> last-missing;
+    in-out property <int> last-doubles;
     in-out property <bool> printing; // PDFにする前に、締めるか確かめる窓を出しているか
     callback ask-print(); // 前の年を締めていなければ、先に確かめる
     callback print(); // 紙面を開く
@@ -232,7 +238,22 @@ export global Data {
     callback open-draft(int, int);
     in-out property <int> focus: -1; // 飛んできたカード。少しの間だけ色を付ける
     in-out property <length> focus-y;
-    // 抜けチェックの操作。行と月で指す
+    in-out property <[Typo]> typos: [
+        { head: "Chat", was: "GTP", now: "GPT", few: 1, many: 4 },
+        { head: "インター", was: "ネト", now: "ネット", tail: "料金", few: 1, many: 5 },
+    ];
+    in-out property <[Double]> doubles: [{ entries: [
+        { date: "5/14", name: "東京ガス", accounts: "水道光熱費 / 普通預金", amount: "4,902" },
+        { date: "5/14", name: "ガス代", accounts: "水道光熱費 / 普通預金", amount: "4,902" },
+    ] }];
+    callback align-typo(int); // 多いほうの書き方にそろえる
+    callback keep-typo(int); // 別のものだと決める
+    callback remove-double(int, int); // 何番目の組の、何番目の仕訳か
+    callback keep-double(int);
+    in-out property <string> mistake-notice; // 直前にしたこと
+    in-out property <bool> mistake-undo;
+    callback undo-mistake();
+    // 抜けの操作。行と月で指す
     callback fill-month(int, int, string, string) -> string; // 日付と金額。入れられなければ、その理由
     callback skip-month(int, int);
     callback stop-rule(int, int); // その月から後は見張らない

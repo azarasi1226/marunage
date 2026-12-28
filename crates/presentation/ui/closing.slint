@@ -35,6 +35,7 @@ component Leftover inherits VerticalLayout {
     spacing: 12px;
     if Data.last-waiting > 0: Label { text: root.year + "年の承認待ちが" + Data.last-waiting + "件残っています"; color: Theme.remove; font-weight: 700; }
     if Data.last-missing > 0: Label { text: root.year + "年は、" + Data.last-missing + "件に抜けが残っています"; color: Theme.remove; font-weight: 700; }
+    if Data.last-doubles > 0: Label { text: root.year + "年は、二重登録かもしれないものが" + Data.last-doubles + "件残っています"; color: Theme.remove; font-weight: 700; }
     if Data.stock-missing: Label { text: root.year + "年の年末の在庫が、まだ入っていません"; color: Theme.remove; font-weight: 700; }
     if Data.changes.length > 0: Label { text: "前に締めたときから、残高が変わりました"; font-weight: 700; }
     if Data.changes.length > 0: VerticalLayout {
@@ -66,7 +67,7 @@ component Dialog inherits Rectangle {
             spacing: 12px;
             Text { text: root.title; color: Theme.ink; font-size: 18px; font-weight: 700; }
             Text { text: root.text; color: Theme.ink; wrap: word-wrap; }
-            if root.year > 0 && (Data.last-waiting + Data.last-missing > 0 || Data.stock-missing || Data.changes.length > 0): Leftover { year: root.year; }
+            if root.year > 0 && (Data.last-waiting + Data.last-missing + Data.last-doubles > 0 || Data.stock-missing || Data.changes.length > 0): Leftover { year: root.year; }
             HorizontalLayout {
                 alignment: end;
                 spacing: 8px;

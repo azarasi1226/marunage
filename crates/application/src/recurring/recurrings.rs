@@ -1,4 +1,7 @@
-use crate::{AccountRepository, Action, MonthState, PendingQueryService, Recurring, Result, Side, WatchRepository};
+use crate::{
+    AccountRepository, Action, MonthState, PendingQueryService, Recurring, Result, Side, WatchRepository,
+    account::accounts_label,
+};
 use domain::{Date, Happened, Month, find_recurring};
 
 pub trait HappenedQueryService {
@@ -39,10 +42,6 @@ pub fn recurrings(
     today: Date,
 ) -> Result<Recurrings> {
     let accounts = store.accounts()?;
-    let names = |ids: &[i64]| {
-        let name = |id: &i64| accounts.iter().find(|a| a.id == *id).map_or("", |a| a.name.as_str());
-        ids.iter().map(name).collect::<Vec<_>>().join("、")
-    };
     // 年1回のものは前の2年から見つける。12月の分が翌年にずれることもある
     let mut found = find_recurring(store.happened(year - 2, year + 1)?);
     found.sort_by_key(|r| (r.every, r.day));
@@ -62,7 +61,7 @@ pub fn recurrings(
         };
         let months = (1..=12).map(view).collect::<Result<Vec<_>>>()?;
         if months.iter().any(|m| m.state != MonthState::Blank) {
-            let accounts = format!("{} / {}", names(&item.key.debits), names(&item.key.credits));
+            let accounts = accounts_label(&accounts, &item.key.debits, &item.key.credits);
             all.items.push(RecurringView { item, accounts, months });
         }
     }

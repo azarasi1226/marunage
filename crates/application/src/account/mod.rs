@@ -1,5 +1,5 @@
 //! 勘定科目。
-use crate::{AccountRepository, Result};
+use crate::{Account, AccountRepository, Result};
 use domain::Chart;
 
 mod accounts;
@@ -33,4 +33,13 @@ pub struct AccountInput {
 
 fn chart(accounts: &dyn AccountRepository) -> Result<Chart> {
     Ok(Chart { accounts: accounts.accounts()?, places: accounts.places()? })
+}
+
+/// 「水道光熱費 / 普通預金」の形
+pub(crate) fn accounts_label(accounts: &[Account], debits: &[i64], credits: &[i64]) -> String {
+    let names = |ids: &[i64]| {
+        let name = |id: &i64| accounts.iter().find(|a| a.id == *id).map_or("", |a| a.name.as_str());
+        ids.iter().map(name).collect::<Vec<_>>().join("、")
+    };
+    format!("{} / {}", names(debits), names(credits))
 }

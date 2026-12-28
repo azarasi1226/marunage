@@ -18,6 +18,7 @@ mod books;
 mod chat;
 mod journal;
 mod missing;
+mod mistake;
 mod print;
 pub mod review;
 mod settings;
@@ -53,8 +54,9 @@ struct App {
     opening_rev: Cell<i64>,
     /// 一覧に出しているバックアップ
     backups: RefCell<Vec<Backup>>,
-    /// 抜けチェックに出しているもの
+    /// ミスチェックに出している、抜け漏れ
     recurrings: RefCell<Vec<RecurringView>>,
+    mistakes: RefCell<mistake::Desk>,
     review: RefCell<review::Desk>,
     /// 最後に読んだときの、ほかのソフトによる変更の数
     outside: Cell<i64>,
@@ -98,6 +100,7 @@ pub fn run(
         opening_rev: Cell::default(),
         backups: RefCell::default(),
         recurrings: RefCell::default(),
+        mistakes: RefCell::default(),
         review: RefCell::default(),
         outside: Cell::default(),
         talk: RefCell::new(chat::Talk::new(ai.clone())),
@@ -107,6 +110,7 @@ pub fn run(
     accounts::wire(&app, &data);
     journal::wire(&app, &data);
     missing::wire(&app, &data);
+    mistake::wire(&app, &data);
     review::wire(&app, &data);
     books::wire(&app, &data);
     print::wire(&app, &data);
@@ -152,6 +156,7 @@ impl App {
                 books::show(self, data)?;
                 journal::show(self, data)?;
                 missing::show(self, data)?;
+                mistake::show(self, data)?;
                 review::show(self, data)?;
                 chat::show(self, data)?;
                 source::show(self, data)?;

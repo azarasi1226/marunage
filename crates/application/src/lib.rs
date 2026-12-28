@@ -17,6 +17,7 @@ mod closing;
 mod draft;
 mod entry;
 mod ledger;
+mod mistake;
 mod opening;
 mod ratio;
 mod recurring;
@@ -35,16 +36,17 @@ pub use chat::{
 };
 pub use closing::Change;
 pub use domain::{
-    Account, AccountRepository, Action, AutoKind, Chat, ChatRepository, ClosingRepository, Date, Draft, DraftBody,
-    DraftLine, DraftRepository, EntryRepository, Error, Kind, Message, Month, MonthState, OpeningRepository, Place,
-    Ratio, RatioRepository, Recurring, Result, Role, Side, Source, SourceKind, SourceRepository, Statement,
-    StockRepository, WatchRepository,
+    Account, AccountRepository, Action, AutoKind, Booked, Chat, ChatRepository, ClosingRepository, Date,
+    DistinctRepository, Double, Draft, DraftBody, DraftLine, DraftRepository, EntryRepository, Error, Kind, Message,
+    Month, MonthState, OpeningRepository, Place, Ratio, RatioRepository, Recurring, Result, Role, Side, Source,
+    SourceKind, SourceRepository, Statement, StockRepository, Typo, WatchRepository,
 };
 pub use draft::{DraftInput, DraftSet, DraftView, PendingQueryService, Proposal};
 pub use entry::{
     EntriesQueryService, EntryInput, EntryView, Filter, Found, HistoryQueryService, LineInput, LineView, month_of,
 };
 pub use ledger::Ledger;
+pub use mistake::{BookedQueryService, DoubleView, Mistakes, TypoView};
 pub use opening::{FirstYearQueryService, Opening};
 pub use recurring::{HappenedQueryService, MonthView, RecurringView, Recurrings};
 pub use report::{
@@ -71,6 +73,7 @@ pub trait Store:
     + ClosingRepository
     + StockRepository
     + WatchRepository
+    + DistinctRepository
     + ChatRepository
     + SourceRepository
     + ThemeRepository
@@ -81,6 +84,7 @@ pub trait Store:
     + TotalsQueryService
     + FirstYearQueryService
     + HappenedQueryService
+    + BookedQueryService
     + OutsideChangesQueryService
     + ChatsQueryService
     + ChatQueryService
@@ -97,6 +101,7 @@ impl<T> Store for T where
         + ClosingRepository
         + StockRepository
         + WatchRepository
+        + DistinctRepository
         + ChatRepository
         + SourceRepository
         + ThemeRepository
@@ -107,6 +112,7 @@ impl<T> Store for T where
         + TotalsQueryService
         + FirstYearQueryService
         + HappenedQueryService
+        + BookedQueryService
         + OutsideChangesQueryService
         + ChatsQueryService
         + ChatQueryService

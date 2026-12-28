@@ -1,4 +1,4 @@
-//! 抜けチェック。
+//! 抜け漏れ。
 mod fill_month;
 mod recurrings;
 mod resume_watching;

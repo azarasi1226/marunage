@@ -1,4 +1,4 @@
--- @ watches 抜けチェックで人が決めたこと
+-- @ watches 抜け漏れで人が決めたこと
 CREATE TABLE watches (
   id       INTEGER PRIMARY KEY, -- 番号
   name     TEXT NOT NULL, -- 数字や記号を除いた名前

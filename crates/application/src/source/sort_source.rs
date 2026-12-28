@@ -208,7 +208,7 @@ impl SortJob {
                 let _ = writeln!(text, "{line}");
             }
         }
-        // 相手の名前だけでは分からない家賃などを、日にちと金額で見分ける。摘要がそろうと、抜けチェックでも同じものになる
+        // 相手の名前だけでは分からない家賃などを、日にちと金額で見分ける。摘要がそろうと、抜け漏れでも同じものになる
         text.push_str("\n決まって来るもの(摘要: 借方 / 貸方、間隔、いつもの日、前回の金額)\n");
         for r in find_recurring(self.past.clone()) {
             let (debits, credits) = (names(&r.key.debits), names(&r.key.credits));

@@ -1,4 +1,4 @@
-//! 抜けチェック。見つける決まりそのものはdomainで確かめ、ここでは帳簿とのつながりを確かめる
+//! 抜け漏れ。見つける決まりそのものはdomainで確かめ、ここでは帳簿とのつながりを確かめる
 use application::{Date, EntryInput, Error, Ledger, LineInput, MonthState, RecurringView, Side};
 use infrastructure::SqliteLedger;
 

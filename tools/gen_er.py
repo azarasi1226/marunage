@@ -10,7 +10,7 @@ GROUPS = [
     ("帳簿", ["entries", "entry_revisions", "entry_lines"]),
     ("科目と決算書", ["statement_lines", "accounts", "business_ratios", "closings", "closing_balances"]),
 ]
-ALONE = ["chats", "chat_messages", "watches", "watch_skips", "stocks", "setting_log", "preferences"]
+ALONE = ["chats", "chat_messages", "watches", "watch_skips", "distinct_names", "distinct_entries", "stocks", "setting_log", "preferences"]
 # 線が重なるので図では省き、欄の「→」だけで示す関係
 SKIP = {("draft_lines", "accounts"), ("closing_balances", "accounts")}
 

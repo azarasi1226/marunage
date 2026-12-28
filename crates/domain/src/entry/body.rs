@@ -31,6 +31,12 @@ impl EntryBody {
         let partner = Some(partner.trim()).filter(|p| !p.is_empty()).map(str::to_owned);
         Ok(Self { date, summary: summary.to_owned(), partner, lines })
     }
+
+    /// 摘要だけを変える
+    pub fn with_summary(&self, summary: &str) -> Result<Self> {
+        Self::new(self.date, summary, self.partner().unwrap_or_default(), self.lines.clone())
+    }
+
     pub fn date(&self) -> Date {
         self.date
     }

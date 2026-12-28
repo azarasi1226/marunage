@@ -185,9 +185,9 @@ export component AppWindow inherits Window {
                 padding: 12px;
                 spacing: 4px;
                 YearSwitch { move(to) => { root.move-year(to); } }
-                // 仕訳の中に、承認待ち、AIまるなげ、抜けチェックを入れる
+                // 仕訳の中に、承認待ち、AIまるなげ、ミスチェックを入れる
                 for i in [1, 0, 4, 2, 3]: item := NavItem {
-                    text: ["承認待ち", "仕訳", "抜けチェック", "帳簿と決算書", "AIまるなげ"][i];
+                    text: ["承認待ち", "仕訳", "ミスチェック", "帳簿と決算書", "AIまるなげ"][i];
                     inner: i == 4 || i == 0 || i == 2;
                     named: i == 4;
                     icon: root.icons[i];
@@ -197,7 +197,7 @@ export component AppWindow inherits Window {
                     changed tip => {
                         if tip { root.tip-y = item.absolute-position.y; root.tip = i; } else if root.tip == i { root.tip = -1; }
                     }
-                    count: i == 0 ? Data.waiting : i == 2 ? Data.missing : 0;
+                    count: i == 0 ? Data.waiting : i == 2 ? Data.missing + Data.typos.length + Data.doubles.length : 0;
                     current: root.page == i;
                     clicked => {
                         if self.needs-ai {

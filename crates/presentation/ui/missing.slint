@@ -1,7 +1,28 @@
-// 抜けている月を見つける
+// ミスかもしれないものを見つける。表記ゆれ、二重登録、抜け漏れ
 import { ScrollView } from "std-widgets.slint";
-import { Theme, Label, Sub, Row, Bar, Center, Button, LineEdit } from "parts.slint";
+import { Theme, Label, Sub, Row, Line, Center, Button, LineEdit } from "parts.slint";
 import { Data } from "data.slint";
+
+// 摘要。違う文字だけに色を付ける
+component Spelling inherits HorizontalLayout {
+    in property <string> head;
+    in property <string> body;
+    in property <string> tail;
+    in property <int> count;
+    in property <color> ink;
+    in property <color> fill;
+    alignment: start;
+    Label { text: root.head; }
+    Rectangle { border-radius: 3px; background: root.fill; Label { text: root.body; color: root.ink; font-weight: 700; } }
+    Label { text: root.tail; }
+    Rectangle { width: 10px; }
+    Sub { text: root.count + "件"; }
+}
+
+component Heading inherits Label {
+    height: 34px;
+    font-weight: 700;
+}
 
 export component MissingPage inherits VerticalLayout {
     // 選んでいるます
@@ -10,8 +31,9 @@ export component MissingPage inherits VerticalLayout {
     property <string> date;
     property <string> amount;
     property <string> error;
+    property <bool> any: Data.rules.length + Data.typos.length + Data.doubles.length > 0;
     property <int> year: Data.year;
-    changed year => { root.picked = -1; }
+    changed year => { root.picked = -1; Data.mistake-notice = ""; Data.mistake-undo = false; }
     function pick(i: int, m: int) {
         root.picked = i;
         root.month = m;
@@ -19,108 +41,157 @@ export component MissingPage inherits VerticalLayout {
         root.amount = Data.rules[i].steady ? Data.rules[i].amount : "";
         root.error = "";
     }
-    if Data.rules.length == 0: Center {
+    if !root.any: Center {
         vertical-stretch: 1;
         spacing: 8px;
-        Label { text: "抜けはありません"; horizontal-alignment: center; }
-        Sub { text: "同じ支払いが3回入ると、ここで見張ります"; horizontal-alignment: center; }
+        Label { text: "ミスはありません"; horizontal-alignment: center; }
+        if !Data.closed: Sub { text: "同じ支払いが3回入ると、抜け漏れも見張ります"; horizontal-alignment: center; }
     }
-    if Data.rules.length > 0: Bar {
-        Label {
-            text: Data.missing > 0 ? Data.missing + "件に抜けがあります" : "抜けはありません";
-            color: Data.missing > 0 ? Theme.remove : Theme.add;
-            font-weight: 700;
-            horizontal-stretch: 1;
-        }
-    }
-    if Data.rules.length > 0: ScrollView {
+    if root.any: ScrollView {
         vertical-stretch: 1;
-        Rectangle {
-            // まだ来ていない月。灰色にして、左の端に線を引く
-            shade := Rectangle {
-                visible: Data.begun-months < 12;
-                x: parent.width - 20px - 12px - 455px + Data.begun-months * 38px;
-                y: 20px;
-                width: parent.width - 20px - self.x;
-                height: rows.preferred-height - 40px;
-                background: Theme.sub.with-alpha(0.14);
-            }
-            rows := VerticalLayout {
-                alignment: start;
+        VerticalLayout {
+            alignment: start;
+            if Data.typos.length > 0: VerticalLayout {
                 padding: 20px;
-                Row {
-                    head: true;
-                    Rectangle { horizontal-stretch: 1; min-width: 130px; }
-                    HorizontalLayout {
-                        spacing: 2px;
-                        for m in 12: Sub {
-                            property <bool> now: Data.begun-months < 12 && m + 1 == Data.begun-months;
-                            text: m + 1;
-                            width: 36px;
-                            horizontal-alignment: center;
-                            color: self.now ? Theme.accent : Theme.sub;
-                            font-weight: self.now ? 700 : 400;
-                            opacity: m < Data.begun-months ? 1 : 0.45;
-                        }
-                    }
-                }
-                for r[i] in Data.rules: Row {
-                    height: 58px;
+                padding-bottom: 0px;
+                Heading { text: "表記ゆれ"; }
+                Line { }
+                for t[i] in Data.typos: Row {
+                    height: 62px;
                     Center {
                         horizontal-stretch: 1;
-                        min-width: 130px;
-                        Label { text: r.name; }
-                        Sub { text: r.accounts; }
+                        spacing: 4px;
+                        Spelling { head: t.head; body: t.was; tail: t.tail; count: t.few; ink: Theme.remove; fill: Theme.remove-bg; }
+                        Spelling { head: t.head; body: t.now; tail: t.tail; count: t.many; ink: Theme.add; fill: Theme.add-bg; }
                     }
-                    HorizontalLayout {
-                        spacing: 2px;
-                        for s[m] in r.months: Center {
-                            Rectangle {
-                                property <bool> chosen: root.picked == i && root.month == m;
+                    Center { Button { text: "下にそろえる"; clicked => { Data.align-typo(i); } } }
+                    Center { Button { text: "別のもの"; clicked => { Data.keep-typo(i); } } }
+                }
+            }
+            if Data.doubles.length > 0: VerticalLayout {
+                padding: 20px;
+                padding-bottom: 0px;
+                Heading { text: "二重登録"; }
+                Line { }
+                for d[i] in Data.doubles: Row {
+                    height: d.entries.length * 40px + 8px;
+                    Center {
+                        horizontal-stretch: 1;
+                        spacing: 6px;
+                        for e[n] in d.entries: HorizontalLayout {
+                            spacing: 12px;
+                            height: 34px;
+                            Sub { text: e.date; width: 44px; }
+                            Label { text: e.name; horizontal-stretch: 1; min-width: 0px; }
+                            Sub { text: e.accounts; min-width: 0px; }
+                            Label { text: e.amount; horizontal-alignment: right; }
+                            Center { Button { text: "消す"; clicked => { Data.remove-double(i, n); } } }
+                        }
+                    }
+                    Center { Button { text: "別のもの"; clicked => { Data.keep-double(i); } } }
+                }
+            }
+            if Data.rules.length > 0: VerticalLayout { padding: 20px; padding-bottom: 0px; Heading { text: "抜け漏れ"; } }
+            if Data.rules.length > 0: Rectangle {
+                // まだ来ていない月。灰色にして、左の端に線を引く
+                shade := Rectangle {
+                    visible: Data.begun-months < 12;
+                    x: parent.width - 20px - 12px - 455px + Data.begun-months * 38px;
+                    y: 0px;
+                    width: parent.width - 20px - self.x;
+                    height: rows.preferred-height - 20px;
+                    background: Theme.sub.with-alpha(0.14);
+                }
+                rows := VerticalLayout {
+                    alignment: start;
+                    padding: 20px;
+                    padding-top: 0px;
+                    Row {
+                        head: true;
+                        Rectangle { horizontal-stretch: 1; min-width: 130px; }
+                        HorizontalLayout {
+                            spacing: 2px;
+                            for m in 12: Sub {
+                                property <bool> now: Data.begun-months < 12 && m + 1 == Data.begun-months;
+                                text: m + 1;
                                 width: 36px;
-                                height: 36px;
-                                border-radius: 4px;
-                                border-width: chosen ? 2px : 0px;
-                                border-color: s == 5 ? Theme.sub : Theme.remove;
-                                background: s == 1 ? Theme.add-bg : s == 2 ? Theme.change-bg : s == 3 ? Theme.remove-bg : transparent;
-                                if s == 1: Path {
-                                    accessible-role: image;
-                                    accessible-label: "済";
-                                    width: 24px;
-                                    height: 24px;
-                                    viewbox-width: 24;
-                                    viewbox-height: 24;
-                                    commands: "M 7.5 12.5 L 10.5 15.5 L 16.5 9";
-                                    stroke: Theme.add;
-                                    stroke-width: 1.6px;
-                                }
-                                if s != 1: Text {
-                                    text: s == 2 ? "承認\n待ち" : s == 3 ? "抜け" : s == 5 ? "なし" : "";
-                                    font-size: s == 2 ? 11px : 12px;
-                                    horizontal-alignment: center;
-                                    font-weight: s == 3 ? 700 : 400;
-                                    color: s == 2 ? Theme.change : s == 3 ? Theme.remove : Theme.sub;
-                                }
-                                TouchArea {
-                                    enabled: s == 2 || ((s == 3 || s == 5) && !Data.closed);
-                                    mouse-cursor: self.enabled ? pointer : default;
-                                    clicked => {
-                                        if s == 2 { Data.open-draft(i, m); } else { root.pick(i, m); }
+                                horizontal-alignment: center;
+                                color: self.now ? Theme.accent : Theme.sub;
+                                font-weight: self.now ? 700 : 400;
+                                opacity: m < Data.begun-months ? 1 : 0.45;
+                            }
+                        }
+                    }
+                    for r[i] in Data.rules: Row {
+                        height: 58px;
+                        Center {
+                            horizontal-stretch: 1;
+                            min-width: 130px;
+                            Label { text: r.name; }
+                            Sub { text: r.accounts; }
+                        }
+                        HorizontalLayout {
+                            spacing: 2px;
+                            for s[m] in r.months: Center {
+                                Rectangle {
+                                    property <bool> chosen: root.picked == i && root.month == m;
+                                    width: 36px;
+                                    height: 36px;
+                                    border-radius: 4px;
+                                    border-width: chosen ? 2px : 0px;
+                                    border-color: s == 5 ? Theme.sub : Theme.remove;
+                                    background: s == 1 ? Theme.add-bg : s == 2 ? Theme.change-bg : s == 3 ? Theme.remove-bg : transparent;
+                                    if s == 1: Path {
+                                        accessible-role: image;
+                                        accessible-label: "済";
+                                        width: 24px;
+                                        height: 24px;
+                                        viewbox-width: 24;
+                                        viewbox-height: 24;
+                                        commands: "M 7.5 12.5 L 10.5 15.5 L 16.5 9";
+                                        stroke: Theme.add;
+                                        stroke-width: 1.6px;
+                                    }
+                                    if s != 1: Text {
+                                        text: s == 2 ? "承認\n待ち" : s == 3 ? "抜け" : s == 5 ? "なし" : "";
+                                        font-size: s == 2 ? 11px : 12px;
+                                        horizontal-alignment: center;
+                                        font-weight: s == 3 ? 700 : 400;
+                                        color: s == 2 ? Theme.change : s == 3 ? Theme.remove : Theme.sub;
+                                    }
+                                    TouchArea {
+                                        enabled: s == 2 || ((s == 3 || s == 5) && !Data.closed);
+                                        mouse-cursor: self.enabled ? pointer : default;
+                                        clicked => {
+                                            if s == 2 { Data.open-draft(i, m); } else { root.pick(i, m); }
+                                        }
                                     }
                                 }
                             }
                         }
                     }
                 }
-            }
-            if Data.begun-months < 12: Rectangle {
-                x: shade.x - 1px;
-                y: 20px;
-                width: 2px;
-                height: shade.height;
-                background: Theme.accent;
+                if Data.begun-months < 12: Rectangle {
+                    x: shade.x - 1px;
+                    y: 0px;
+                    width: 2px;
+                    height: shade.height;
+                    background: Theme.accent;
+                }
             }
         }
+    }
+    if Data.mistake-notice != "": Rectangle {
+        height: 48px;
+        background: Theme.side;
+        HorizontalLayout {
+            padding-left: 20px;
+            padding-right: 20px;
+            spacing: 12px;
+            Label { text: Data.mistake-notice; color: Theme.accent; horizontal-alignment: right; horizontal-stretch: 1; min-width: 0px; }
+            if Data.mistake-undo: Center { Button { text: "元に戻す"; clicked => { Data.undo-mistake(); } } }
+        }
+        Rectangle { y: 0; height: 1px; background: Theme.line; }
     }
     if root.picked >= 0 && !Data.closed: panel := Rectangle {
         property <bool> excused: Data.rules[root.picked].months[root.month] == 5;

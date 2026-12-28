@@ -27,6 +27,14 @@ pub enum MoneyColumns {
 }
 
 impl Layout {
+    /// 答えより下にも表が続いていれば、最後まで広げる。空の行か、列の数が変わるところまでを1つの表とみなす
+    pub(super) fn to_end(&self, rows: &[Vec<String>], next: usize) -> Self {
+        let (from, to) = self.rows;
+        let width = |row: usize| rows.get(row.wrapping_sub(1)).map_or(0, Vec::len);
+        let more = (to.saturating_add(1)..next).take_while(|row| width(*row) > 0 && width(*row) == width(to));
+        Self { rows: (from, more.last().unwrap_or(to)), ..self.clone() }
+    }
+
     /// 日付と金額の両方が読める行だけを明細にする。片方しか読めない行の数も返す。
     /// 見出しや、日付も金額もない行は数えない
     pub(super) fn read(&self, rows: &[Vec<String>]) -> (Vec<SourceItem>, usize) {
@@ -169,6 +177,22 @@ mod tests {
         let (items, unread) =
             Layout { rows: (1, rows.len()), label: String::new(), date: vec![0], text: vec![1], money }.read(&rows);
         (items.iter().map(|i| (i.amount.unwrap().yen(), i.out)).collect(), unread)
+    }
+
+    #[test]
+    fn a_table_continues_to_its_end() {
+        let rows: Vec<Vec<String>> = [2, 2, 2, 2, 0, 2, 2, 3].iter().map(|n| vec![String::from("a"); *n]).collect();
+        let end = |from, to, next| {
+            let money = MoneyColumns::Signed(1);
+            Layout { rows: (from, to), label: String::new(), date: vec![0], text: vec![], money }
+                .to_end(&rows, next)
+                .rows
+        };
+        assert_eq!(end(1, 2, usize::MAX), (1, 4));
+        assert_eq!(end(1, 2, 4), (1, 3));
+        assert_eq!(end(6, 6, usize::MAX), (6, 7));
+        assert_eq!(end(1, 8, usize::MAX), (1, 8));
+        assert_eq!(end(1, 99, usize::MAX), (1, 99));
     }
 
     #[test]

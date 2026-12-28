@@ -103,7 +103,9 @@ impl Source {
     ) -> Result<Self> {
         let (mut items, mut unread) = (vec![], 0);
         for table in tables {
-            let (read, bad) = table.read(rows);
+            // 次の表には入らない
+            let next = tables.iter().map(|t| t.rows.0).filter(|from| *from > table.rows.0).min();
+            let (read, bad) = table.to_end(rows, next.unwrap_or(usize::MAX)).read(rows);
             items.extend(read);
             unread += bad;
         }

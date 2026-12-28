@@ -32,11 +32,11 @@ pub trait SourceFiles: Send + Sync {
     fn show(&self, path: &Path) -> Result<()>;
 }
 
-const GUIDE: &str = r#"お金の動きが載っているCSVの、一部の行を見せます。どの列に何があるかを、JSONだけで答えてください。
+const GUIDE: &str = r#"お金の動きが載っているファイルの、一部の行を見せます。どの列に何があるかを、JSONだけで答えてください。
 {"kind": "statement", "tables": [{"from": 行, "to": 行, "label": null, "date": [列], "text": [列], "money": {...}}], "account": "科目"}
 - kind は、銀行やカードの明細なら statement、電気、ガス、水道、電話などの会社が出した料金の一覧なら bill です。
-- tables は、支払いや入金の載っている表です。ふつうは1つ。違う表が縦に並んでいれば、表ごとに分けます。使用量だけの表のように、お金の載っていない表は入れません。
-- from と to は、その表の最初と最後の行の番号。最後の行が分からなければ、to は null にします。
+- tables は、支払いや入金の載っている表です。ふつうは1つ。違う表が縦に並んでいるときや、Excelのシートが分かれているときは、表ごとに分けます。同じ動きをまとめ直しただけの集計の表は入れません。使用量だけの表のように、お金の載っていない表は入れません。
+- from と to は、その表の最初と最後の行の番号。途中の行は「(N行省略)」として見せていないことがあります。省略のあとまで続く表なら、to は省略のあとの最後の行にします。最後の行が分からなければ、to は null にします。
 - label は、表の全部が同じものの料金のときの、摘要になる短い言葉(例: 電気代)。銀行やカードの明細なら null です。
 - 列は、[ ]の中の番号です。
 - date は、取引や利用の日。年、月、日が別の列なら、その順に3つ。料金の一覧なら、請求か支払いの日です。
@@ -52,7 +52,7 @@ const GUIDE: &str = r#"お金の動きが載っているCSVの、一部の行を
 /// AIに見せる行。はじめと、表が変わったところ
 const ROWS: usize = 20;
 const AROUND: usize = 4;
-const MOST: usize = 100;
+const MOST: usize = 600;
 /// 1つのマスの長さ
 const CELL: usize = 40;
 
@@ -189,7 +189,15 @@ impl CsvJob {
             *i < ROWS || i + 1 == self.rows.len() || turns.iter().any(|t| (t.saturating_sub(1)..t + AROUND).contains(i))
         };
         let mut text = format!("ファイル名: {}\n全部で{}行\n", self.name, self.rows.len());
+        let mut next = 0;
+        let mut skip = |text: &mut String, i: usize| {
+            if i > next {
+                let _ = writeln!(text, "({}行省略)", i - next);
+            }
+            next = i + 1;
+        };
         for i in (0..self.rows.len()).filter(near).take(MOST) {
+            skip(&mut text, i);
             let _ = write!(text, "{}行目: ", i + 1);
             for (n, cell) in self.rows[i].iter().enumerate() {
                 let cell: String = cell.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(CELL).collect();
@@ -197,6 +205,7 @@ impl CsvJob {
             }
             text.push('\n');
         }
+        skip(&mut text, self.rows.len());
         text
     }
 }

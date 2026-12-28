@@ -28,6 +28,7 @@
 <tr><td>AIとの接続</td><td>MCP公式のRust SDK(rmcp)、stdio方式</td><td>AIアプリが必要なときに起動するので、通信の口を開けずに済む</td><td>HTTP方式:常に動かしておく必要があり、認証も要る</td></tr>
 <tr><td>チャット欄</td><td>Claude Code(<code>claude -p</code>)、Codex(<code>codex app-server</code>)</td><td>利用者のログインを使うので、APIキーがいらない</td><td>API直接:キーと従量課金が必要。ACP:Claude側に別のアダプタが必要</td></tr>
 <tr><td>領収書の読み取り</td><td>つないだAI</td><td>ネットにある写真15枚で試し、金額は全部、日付も印字ならほぼ読めた。手書きにも使える</td><td>PC内の文字認識:どれが合計かを、店ごとの書き方から見分けにくい</td></tr>
+<tr><td>Excel</td><td>calamine</td><td>xlsx、xls、odsを、Excelがなくても読める</td><td>CSVへの保存し直し:手間がかかる</td></tr>
 <tr><td>CSV</td><td>csv + encoding_rs</td><td>日本の銀行に多いShift_JISも読める</td><td>自作:引用符や改行の扱いで間違えやすい</td></tr>
 </tbody></table></div>
 
@@ -79,6 +80,7 @@
 <tr><td>image</td><td>0.25.10</td><td>MITかApache-2.0。領収書の写真を縮める</td></tr>
 <tr><td>base64</td><td>0.23.1</td><td>MITかApache-2.0。写真をClaude Codeに渡す</td></tr>
 <tr><td>opener</td><td>0.9.0</td><td>MITかApache-2.0。領収書をいつものソフトで開く</td></tr>
+<tr><td><a href="https://crates.io/crates/calamine">calamine</a></td><td>0.41.0</td><td>MIT。Excelを読む</td></tr>
 <tr><td>csv</td><td>1.4.0</td><td>UnlicenseかMIT</td></tr>
 <tr><td>encoding_rs</td><td>0.8.44</td><td>(Apache-2.0かMIT)とBSD-3-Clause</td></tr>
 <tr><td>sha2</td><td>0.11.3</td><td>MITかApache-2.0。同じファイルを見分ける</td></tr>

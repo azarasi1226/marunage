@@ -1,7 +1,7 @@
 //! 明細のファイルを読み、AIの答えから下書きを作るまでを確かめる
 use application::{
-    Ai, Date, EntryInput, Error, Heard, Ledger, LineInput, Message, Opening, Prompt, Result, Side, SourceFiles,
-    SourceKind, SourceView,
+    Ai, Date, EntryInput, Error, Heard, Ledger, LineInput, Message, Opening, Prompt, Result, Side, SourceContent,
+    SourceFiles, SourceKind, SourceView,
 };
 use infrastructure::{LocalFiles, SqliteLedger};
 use std::{
@@ -333,4 +333,46 @@ fn bills_with_many_tables_are_read() {
     assert!(set.drafts[1].draft.reason.starts_with("料金「電気代"));
     let credit = |i: usize| set.drafts[i].lines[1].account_name.as_str();
     assert_eq!((credit(0), credit(1)), ("事業主借", "事業主借"));
+}
+
+/// Excelの行。`|` でつないで返す
+fn sheet(name: &str) -> Vec<String> {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/files").join(name);
+    let SourceContent::Rows(rows) = LocalFiles.open(&path).unwrap().content else { panic!("{name}") };
+    rows.iter().map(|r| r.join("|")).collect()
+}
+
+#[test]
+fn reads_every_shown_sheet_of_excel() {
+    let expected = [
+        "",
+        "シート: 1月",
+        "普通預金 1234567||||",
+        "",
+        "日付|内容|出金|入金|残高",
+        "2027/1/5|トウキョウデンリョク|5000||95000",
+        "2027/1/20|カ)ヤマダ||30000|",
+        "",
+        "シート: 2月",
+        "日付|内容|出金|入金|残高",
+        "2027/2/5 10:23|トウキョウデンリョク|5200||",
+    ];
+    assert_eq!(sheet("bank.xlsx"), expected);
+    assert_eq!(sheet("card.xls"), ["利用日|利用先|金額", "2027/1/8|文具店|1980"]);
+}
+
+#[test]
+fn excel_sheets_become_one_statement() {
+    let mut d = Desk::new("excel");
+    let script = ai(r#"{"kind": "statement", "account": "普通預金", "tables": [
+        {"from": 5, "to": 6, "date": [0], "text": [1], "money": {"kind": "split", "out": 2, "in": 3}},
+        {"from": 10, "to": null, "date": [0], "text": [1], "money": {"kind": "split", "out": 2, "in": 3}}]}"#);
+    d.read("bank.xlsx", include_bytes!("files/bank.xlsx"), &script).unwrap();
+    let asked = script.asked.lock().unwrap().remove(0).text;
+    assert!(asked.contains("9行目: [0]シート: 2月") && asked.contains("11行目: [0]2027/2/5 10:23"), "{asked}");
+    let s = d.first();
+    assert_eq!((s.count, s.from.as_str(), s.to.as_str(), s.unread), (3, "2027-01-05", "2027-02-05", 0));
+
+    // 中身がExcelではない
+    assert!(matches!(d.read("a.xlsx", b"PK\x03\x04word", &ai("")), Err(Error::File(_))));
 }

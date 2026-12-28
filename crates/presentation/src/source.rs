@@ -24,7 +24,7 @@ const FAILED: i32 = 3;
 
 /// 選べるファイル。HEICは読めないが、選べないと理由が分からないので並べる
 const PAPERS: [&str; 7] = ["jpg", "jpeg", "png", "webp", "pdf", "heic", "heif"];
-const TABLES: [&str; 3] = ["csv", "txt", "tsv"];
+const TABLES: [&str; 8] = ["csv", "xlsx", "xls", "xlsm", "xlsb", "ods", "txt", "tsv"];
 
 pub struct Intake {
     ai: Arc<dyn Ai>,
@@ -343,8 +343,11 @@ pub fn wire(app: &Rc<App>, data: &Data) {
     data.on_pick_files(move |receipt| {
         let Some(window) = a.window.upgrade() else { return };
         let dialog = rfd::FileDialog::new().set_parent(&window.window().window_handle());
-        let dialog =
-            if receipt { dialog.add_filter("写真とPDF", &PAPERS) } else { dialog.add_filter("CSV", &TABLES) };
+        let dialog = if receipt {
+            dialog.add_filter("写真とPDF", &PAPERS)
+        } else {
+            dialog.add_filter("CSVとExcel", &TABLES)
+        };
         if let Some(paths) = dialog.pick_files() {
             add(&a, paths);
         }

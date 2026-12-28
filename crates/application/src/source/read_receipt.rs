@@ -13,7 +13,7 @@ const GUIDE: &str = r#"お金の紙を見せます。領収書やレシートか
 - date は西暦に直します。手書きの数字や薄い印字で、少しでも迷えば null にします。元号のない2桁の年は、令和か平成か西暦かがはっきりしなければ null にします。
 - 読めないところや、はっきりしないところは推測せず null にします。
 - items は、買ったものを短く。但し書きがあれば、その言葉。
-- paid は、現金なら cash、クレジットカードなら card、電子マネーやQRなら emoney、書いていなければ null。
+- paid は、現金なら cash、クレジットカードなら card、デビットカードなら debit、電子マネーやQRなら emoney。振込、商品券、いくつかの方法の組み合わせなど、どれにも当てはまらないか迷うときは other。払い方が書いていなければ null。
 
 銀行の通帳や入出金の明細、カードの利用明細、電気やガスなどの何か月分もの料金の一覧なら、こう答えます。
 {"statement": {"kind": "statement", "account": "科目", "total": null, "rows": [{"date": "2027-06-13", "out": 1080, "in": null, "balance": 95000, "text": "相手や内容"}]}}
@@ -33,10 +33,12 @@ pub struct ReceiptJob {
     pub(super) paper: Paper,
     pub(super) today: Date,
     pub(super) accounts: Vec<Account>,
-    /// カードで払ったときと、それ以外のときに、払ったところとして選んでおく科目
+    /// 払い方ごとに、払ったところとして選んでおく科目
     pub(super) card: i64,
     pub(super) cash: i64,
-    /// 料金の一覧で、払ったところとして選んでおく科目
+    /// 事業の口座を帳簿で使っていなければ、どの口座か分からない
+    pub(super) bank: Option<i64>,
+    /// 料金の一覧と電子マネーで、払ったところとして選んでおく科目
     pub(super) own: i64,
     /// これより前の年は、もう仕訳を入れられない
     pub(super) first_year: Option<u16>,
@@ -86,16 +88,30 @@ impl ReceiptJob {
         if let Some(book) = answer.statement {
             return self.statement(book);
         }
-        let by_card = answer.receipts.first().is_some_and(|r| r.paid.as_deref() == Some("card"));
+        let mut wallets = answer.receipts.iter().map(|r| self.wallet(r.paid.as_deref()));
+        let first = wallets.next().flatten();
+        let wallet = first.filter(|_| wallets.all(|w| w == first));
         let receipts = answer.receipts.into_iter().map(|r| Receipt {
             date: r.date.and_then(|d| d.parse().ok()),
             total: r.total.and_then(|n| n.as_i64()).and_then(|n| Amount::new(n).ok()),
             text: [r.shop, r.items].into_iter().flatten().collect::<Vec<_>>().join(" "),
         });
         let mut source = Source::from_receipts(&self.name, &self.digest, &self.path, receipts.collect(), self.today)?;
-        let wallet = if by_card { self.card } else { self.cash };
-        source.choose_account(find_account(&self.accounts, wallet).map_err(|_| Error::NoWallet)?)?;
+        if let Some(wallet) = wallet {
+            source.choose_account(find_account(&self.accounts, wallet).map_err(|_| Error::NoWallet)?)?;
+        }
         Ok(source)
+    }
+
+    /// 払ったところ。決められない払い方は `None` にして、本人に選んでもらう
+    fn wallet(&self, paid: Option<&str>) -> Option<i64> {
+        match paid {
+            Some("cash") | None => Some(self.cash),
+            Some("card") => Some(self.card),
+            Some("debit") => self.bank,
+            Some("emoney") => Some(self.own),
+            Some(_) => None,
+        }
     }
 
     fn statement(self, book: Book) -> Result<Source> {

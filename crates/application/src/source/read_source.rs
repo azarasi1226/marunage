@@ -97,11 +97,25 @@ where
         SourceContent::Paper(paper) => {
             let own = role_id(&accounts, Role::OwnerLoan)?;
             let find = |name: &str| accounts.iter().find(|a| a.shown && a.name == name).map(|a| a.id);
-            // 事業用の現金を使ってきた人だけ、現金にする
+            // 事業用の現金や口座を使ってきた人だけ、それにする
             let past = store.happened(today.year() - 1, today.year())?;
-            let cash = find("現金").filter(|id| past.iter().any(|h| h.credits.contains(id))).unwrap_or(own);
+            let used = |name| find(name).filter(|id| past.iter().any(|h| h.credits.contains(id)));
+            let cash = used("現金").unwrap_or(own);
+            let bank = used("普通預金");
             let card = find("未払金").unwrap_or(own);
-            ReadJob::Receipt(ReceiptJob { name, digest, path, paper, today, card, cash, own, first_year, accounts })
+            ReadJob::Receipt(ReceiptJob {
+                name,
+                digest,
+                path,
+                paper,
+                today,
+                card,
+                cash,
+                bank,
+                own,
+                first_year,
+                accounts,
+            })
         }
     }))
 }

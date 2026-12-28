@@ -340,6 +340,44 @@ fn a_photo_of_a_statement_is_read_line_by_line() {
     assert_eq!(d.read("c.png", png(3), &ai(r#"{"statement": {"rows": []}}"#)), Err(Error::NotStatement));
 }
 
+/// 決められない払い方は、本人が選ぶまで空けておく
+#[test]
+fn an_unknown_way_to_pay_is_left_to_the_user() {
+    let mut d = Desk::new("paid");
+    let mut shade = 0;
+    let mut wallet = |d: &mut Desk, answer| {
+        shade += 1;
+        let mut out = std::io::Cursor::new(vec![]);
+        image::RgbImage::from_pixel(9, 9, image::Rgb([shade; 3])).write_to(&mut out, image::ImageFormat::Png).unwrap();
+        d.read(&format!("{shade}.png"), out.into_inner(), &ai(answer)).unwrap();
+        let id = d.first().account_id;
+        d.ledger.accounts().unwrap().into_iter().find(|a| a.id == id).map(|a| a.name)
+    };
+    let debit =
+        r#"{"receipts": [{"date": "2027-06-01", "total": 1850, "shop": "店", "items": null, "paid": "debit"}]}"#;
+    assert_eq!(wallet(&mut d, debit), None);
+    for (answer, want) in [
+        (r#"{"receipts": [{"total": 10, "paid": "card"}]}"#, Some("未払金")),
+        (r#"{"receipts": [{"total": 10, "paid": "emoney"}]}"#, Some("事業主借")),
+        (r#"{"receipts": [{"total": 10, "paid": null}]}"#, Some("事業主借")),
+        (r#"{"receipts": [{"total": 10, "paid": "other"}]}"#, None),
+        (r#"{"receipts": [{"total": 10, "paid": "小切手"}]}"#, None),
+        (r#"{"receipts": [{"total": 10, "paid": "card"}, {"total": 20, "paid": "cash"}]}"#, None),
+    ] {
+        assert_eq!(wallet(&mut d, answer).as_deref(), want, "{answer}");
+    }
+    let id = d.first().id;
+    assert_eq!(d.ledger.start_sorting(&[id], today()).err(), Some(Error::NoWallet));
+
+    // 普通預金から払った仕訳があれば、デビットは普通預金
+    let b = d.read("b.csv", BANK, &ai(LAYOUT)).unwrap().unwrap();
+    d.sort(b, &ai(SORTED)).unwrap();
+    let set = d.ledger.pending().unwrap().remove(0);
+    let ready: Vec<_> = set.drafts.iter().map(|x| &x.draft).filter(|x| x.problem().is_none()).collect();
+    d.ledger.approve(&ready).unwrap();
+    assert_eq!(wallet(&mut d, debit).as_deref(), Some("普通預金"));
+}
+
 /// 個人のお金で払ったことにした領収書と、カードの明細
 #[test]
 fn a_receipt_and_its_statement_are_twins() {

@@ -37,8 +37,8 @@ pub use closing::Change;
 pub use domain::{
     Account, AccountRepository, Action, AutoKind, Chat, ChatRepository, ClosingRepository, Date, Draft, DraftBody,
     DraftLine, DraftRepository, EntryRepository, Error, Kind, Message, Month, MonthState, OpeningRepository, Place,
-    Ratio, RatioRepository, Recurring, Result, Role, Side, Source, SourceKind, SourceRepository, SourceState,
-    Statement, StockRepository, WatchRepository,
+    Ratio, RatioRepository, Recurring, Result, Role, Side, Source, SourceKind, SourceRepository, Statement,
+    StockRepository, WatchRepository,
 };
 pub use draft::{DraftInput, DraftSet, DraftView, PendingQueryService, Proposal};
 pub use entry::{EntriesQueryService, EntryInput, EntryView, Filter, HistoryQueryService, LineInput, LineView};

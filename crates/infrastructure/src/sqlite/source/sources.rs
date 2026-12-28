@@ -1,19 +1,18 @@
-use super::{STATE, read_kind, read_state};
+use super::read_kind;
 use crate::sqlite::{SqliteLedger, storage};
 use application::{SourceView, SourcesQueryService};
 use domain::Result;
 
 impl SourcesQueryService for SqliteLedger {
     fn sources(&self) -> Result<Vec<SourceView>> {
-        let sql = format!(
-            "SELECT s.id, s.file_name, ifnull(s.account_id, 0), s.unread, count(*), ifnull(min(i.date), ''), ifnull(max(i.date), ''),
+        let sql = "SELECT s.id, s.file_name, ifnull(s.account_id, 0), s.unread, count(*), ifnull(min(i.date), ''), ifnull(max(i.date), ''),
                     ifnull(sum(abs(i.amount)), 0), s.kind,
-                    (SELECT description FROM source_items f WHERE f.source_id = s.id ORDER BY row_no LIMIT 1), {STATE}
-               FROM sources s JOIN source_items i ON i.source_id = s.id GROUP BY s.id ORDER BY s.id DESC"
-        );
+                    (SELECT description FROM source_items f WHERE f.source_id = s.id ORDER BY row_no LIMIT 1)
+               FROM sources s JOIN source_items i ON i.source_id = s.id
+              WHERE s.sorted_at IS NULL GROUP BY s.id ORDER BY s.id DESC";
         let read = || -> rusqlite::Result<Vec<_>> {
             self.db
-                .prepare_cached(&sql)?
+                .prepare_cached(sql)?
                 .query_map([], |r| {
                     Ok(SourceView {
                         id: r.get(0)?,
@@ -26,7 +25,6 @@ impl SourcesQueryService for SqliteLedger {
                         total: r.get(7)?,
                         kind: read_kind(r, 8)?,
                         text: r.get(9)?,
-                        state: read_state(r, 10, 11)?,
                     })
                 })?
                 .collect()

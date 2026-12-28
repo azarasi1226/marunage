@@ -366,8 +366,8 @@ fn main() -> Result<(), slint::PlatformError> {
     ])));
     data.set_files(ModelRc::new(VecModel::from(vec![
         file("bank_2027.csv", bank_count, 0),
-        file("card_2027.csv", from_file, 1),
-        file("card_2027 (1).csv", from_file, 2),
+        file("card_2027.csv", from_file, 0),
+        file("card_2027 (1).csv", from_file, 1),
     ])));
     data.set_can_sort(true);
     chat(&window, state.orders[1].id, state.orders[0].id);

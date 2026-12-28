@@ -1,7 +1,6 @@
 //! 明細のファイルを読み、AIの答えから下書きを作るまでを確かめる
 use application::{
-    Ai, Date, EntryInput, Error, Heard, Ledger, LineInput, Message, Prompt, Result, Side, SourceFiles, SourceState,
-    SourceView,
+    Ai, Date, EntryInput, Error, Heard, Ledger, LineInput, Message, Prompt, Result, Side, SourceFiles, SourceView,
 };
 use infrastructure::{LocalFiles, SqliteLedger};
 use std::{
@@ -93,7 +92,7 @@ fn a_statement_becomes_drafts() {
     let id = d.read("bank.csv", BANK, &ai(LAYOUT)).unwrap().unwrap();
     let s = d.first();
     assert_eq!((s.count, s.from.as_str(), s.to.as_str(), s.unread), (4, "2027-01-05", "2027-02-05", 1));
-    assert_eq!((s.account_id != 0, s.state), (true, SourceState::Waiting));
+    assert_ne!(s.account_id, 0);
     assert_eq!(d.read("copy.csv", BANK, &ai(LAYOUT)), Err(Error::SameFile));
 
     let script = ai(SORTED);
@@ -120,7 +119,7 @@ fn a_statement_becomes_drafts() {
         ]
     );
     assert!(set.drafts[0].draft.reason.contains("ﾄｳｷﾖｳ") && set.drafts[0].draft.problem().is_none());
-    assert_eq!(d.first().state, SourceState::Sorted);
+    assert!(d.ledger.sources().unwrap().is_empty());
     assert_eq!(d.sort(id, &ai(SORTED)), Err(Error::SameFile));
     assert_eq!(d.ledger.remove_source(id), Err(Error::Conflict));
 }
@@ -152,12 +151,12 @@ fn a_rejected_file_can_be_sorted_again() {
     d.sort(id, &ai(SORTED)).unwrap();
     let ids: Vec<_> = d.ledger.pending().unwrap()[0].drafts.iter().map(|x| x.draft.id).collect();
     d.ledger.reject(&ids).unwrap();
-    assert_eq!(d.first().state, SourceState::Rejected);
+    assert!(d.ledger.sources().unwrap().is_empty());
     assert_eq!(d.read("a.csv", BANK, &ai("")), Ok(None));
-    assert_eq!(d.first().state, SourceState::Waiting);
+    assert_eq!(d.first().id, id);
     // 前の下書きが行を指しているので、消さずに元の状態へ戻す
     d.ledger.remove_source(id).unwrap();
-    assert_eq!(d.first().state, SourceState::Rejected);
+    assert!(d.ledger.sources().unwrap().is_empty());
     d.read("a.csv", BANK, &ai("")).unwrap();
     d.sort(id, &ai(SORTED)).unwrap();
     assert_eq!(d.ledger.pending().unwrap()[0].drafts.len(), 4);
@@ -181,7 +180,7 @@ fn bad_files_and_answers_change_nothing() {
     assert_eq!(d.ledger.choose_wallet(id, Some(fee)), Err(Error::NotWallet));
     d.ledger.choose_wallet(id, Some(card)).unwrap();
     assert!(d.sort(id, &ai("だめ")).is_err());
-    assert!(d.ledger.pending().unwrap().is_empty() && d.first().state == SourceState::Waiting);
+    assert!(d.ledger.pending().unwrap().is_empty() && d.first().id == id);
     d.ledger.remove_source(id).unwrap();
     assert!(d.ledger.sources().unwrap().is_empty());
 }
@@ -271,7 +270,7 @@ fn receipts_are_sorted_together() {
         ]
     );
     assert!(set.drafts[0].paper.as_ref().unwrap().ends_with("a.png") && set.drafts[0].draft.problem().is_none());
-    assert!(d.ledger.sources().unwrap().iter().all(|s| s.state == SourceState::Sorted));
+    assert!(d.ledger.sources().unwrap().is_empty());
 }
 
 /// 個人のお金で払ったことにした領収書と、カードの明細

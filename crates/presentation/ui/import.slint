@@ -7,7 +7,7 @@ import { Data, File } from "data.slint";
 component FileRow inherits Row {
     in property <File> file;
     property <bool> waiting: file.state == 0;
-    property <bool> failed: file.state == 2 || file.state == 4;
+    property <bool> failed: file.state == 1 || file.state == 3;
     height: 52px;
     VerticalLayout {
         horizontal-stretch: 1;
@@ -32,11 +32,11 @@ component FileRow inherits Row {
         HorizontalLayout {
             alignment: start;
             spacing: 8px;
-            if root.file.state == 3: Spinner { width: 20px; height: 20px; indeterminate: true; }
-            Tag {
-                text: ["これから", "仕分け済み", "取り込み済み", "読んでいます", "読めません", "却下済み"][root.file.state];
-                ink: root.waiting ? Theme.change : root.file.state == 1 ? Theme.add : root.file.state == 4 ? Theme.remove : Theme.sub;
-                fill: root.waiting ? Theme.change-bg : root.file.state == 1 ? Theme.add-bg : root.file.state == 4 ? Theme.remove-bg : Theme.panel;
+            if root.file.state == 2: Spinner { width: 20px; height: 20px; indeterminate: true; }
+            if !root.waiting: Tag {
+                text: ["", "取り込み済み", "読んでいます", "読めません"][root.file.state];
+                ink: root.file.state == 3 ? Theme.remove : Theme.sub;
+                fill: root.file.state == 3 ? Theme.remove-bg : Theme.panel;
             }
         }
     }
@@ -87,7 +87,7 @@ component FileTable inherits VerticalLayout {
         Sub { text: root.title; horizontal-stretch: 1; min-width: 0px; }
         Sub { text: root.info; width: 215px; }
         Sub { text: root.wallet; width: 170px; }
-        Sub { text: "状態"; width: 150px; }
+        Rectangle { width: 150px; }
         Rectangle { width: 28px; }
     }
     for f in root.files: FileRow { file: f; }

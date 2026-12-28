@@ -1,6 +1,6 @@
-use crate::{Result, SourceKind, SourceState};
+use crate::{Result, SourceKind};
 
-/// 取り込んだファイル
+/// これから仕分けるファイル
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SourceView {
     pub id: i64,
@@ -17,14 +17,13 @@ pub struct SourceView {
     pub from: String,
     pub to: String,
     pub unread: usize,
-    pub state: SourceState,
 }
 
 pub trait SourcesQueryService {
     fn sources(&self) -> Result<Vec<SourceView>>;
 }
 
-/// 取り込んだファイル。新しい順
+/// これから仕分けるファイル。新しい順。仕分けたものは、承認待ちで見る
 pub fn sources(query: &dyn SourcesQueryService) -> Result<Vec<SourceView>> {
     query.sources()
 }

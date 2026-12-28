@@ -1,7 +1,7 @@
 //! 明細と領収書の取り込み。AIは別のスレッドで1つずつ動かす。
 use super::{App, list, review, yen};
 use crate::ui::{AppWindow, Data, File};
-use application::{Ai, Date, Error, Result, Sorted, Source, SourceFiles, SourceKind, SourceState, SourceView};
+use application::{Ai, Date, Error, Result, Sorted, Source, SourceFiles, SourceKind, SourceView};
 use slint::winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent};
 use slint::{ComponentHandle, Timer, TimerMode};
 use std::{
@@ -21,10 +21,9 @@ use std::{
 /// 事業のものではない財布や口座から払ったときの、画面での名前
 const PRIVATE: &str = "個人のお金";
 
-const FINISHED: i32 = 1;
-const SAME: i32 = 2;
-const READING: i32 = 3;
-const FAILED: i32 = 4;
+const SAME: i32 = 1;
+const READING: i32 = 2;
+const FAILED: i32 = 3;
 
 /// 選べるファイル。HEICは読めないが、選べないと理由が分からないので並べる
 const PAPERS: [&str; 7] = ["jpg", "jpeg", "png", "webp", "pdf", "heic", "heif"];
@@ -140,13 +139,9 @@ pub fn show(app: &App, data: &Data) -> Result<()> {
             SourceKind::Csv if s.unread == 0 => "".into(),
             SourceKind::Csv => format!("日付か金額の読めない{}行を除きました", s.unread).into(),
         },
+        state: 0,
         receipt: s.kind == SourceKind::Receipt,
         wallet: if app.index(s.account_id) == private { PRIVATE } else { "口座を選ぶ" }.into(),
-        state: match s.state {
-            SourceState::Waiting => 0,
-            SourceState::Sorted => FINISHED,
-            SourceState::Rejected => 5,
-        },
         account: Some(app.index(s.account_id)).filter(|i| *i != private).unwrap_or(-1),
     });
     let (papers, files): (Vec<_>, Vec<_>) = passing.chain(saved).partition(|f| f.receipt);
@@ -168,9 +163,9 @@ fn info(app: &App, s: &SourceView) -> String {
     }
 }
 
-/// 口座が決まっていて、まだ仕分けていない
+/// 口座が決まっている
 fn ready(s: &SourceView) -> bool {
-    s.state == SourceState::Waiting && s.account_id != 0
+    s.account_id != 0
 }
 
 fn update(app: &App) {
@@ -343,6 +338,7 @@ pub fn wire(app: &Rc<App>, data: &Data) {
         let sources = a.ledger.borrow().sources().unwrap_or_default();
         let mut intake = a.intake.borrow_mut();
         intake.error.clear();
+        intake.passing.retain(|p| p.state != SAME);
         // 一覧は新しい順なので、入れた順に戻す
         let (papers, books): (Vec<_>, Vec<_>) =
             sources.iter().rev().filter(|s| ready(s)).partition(|s| s.kind == SourceKind::Receipt);

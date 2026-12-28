@@ -50,27 +50,33 @@ impl Sheet {
     }
 }
 
-/// 元号と、始まった年。年の途中で始まるので、1月1日はまだ前の元号になる。新しい元号は先頭に足す
-const ERAS: [(&str, u16); 2] = [("令和", 2019), ("平成", 1989)];
+/// 元号と、始まった日。新しい元号は先頭に足す
+const ERAS: [(&str, (u16, u8, u8)); 2] = [("令和", (2019, 5, 1)), ("平成", (1989, 1, 8))];
 
-/// 西暦に元号を添える: 2027年(令和9年)
-fn with_era(year: u16, first_day: bool) -> String {
-    match ERAS.iter().find(|(_, start)| if first_day { year > *start } else { year >= *start }) {
-        Some((era, start)) if year == *start => format!("{year}年({era}元年)"),
-        Some((era, start)) => format!("{year}年({era}{}年)", year - start + 1),
+/// 和暦の日付: 令和9年1月1日。平成より前は西暦のまま
+fn in_era(year: u16, month: u8, day: u8) -> String {
+    let year = match ERAS.iter().find(|(_, start)| (year, month, day) >= *start) {
+        Some((era, start)) if year == start.0 => format!("{era}元年"),
+        Some((era, start)) => format!("{era}{}年", year - start.0 + 1),
         None => format!("{year}年"),
-    }
+    };
+    format!("{year}{month}月{day}日")
 }
 
 impl Printout {
     /// 帳簿の始まりの日
     pub fn from(&self) -> String {
-        with_era(self.year, true) + "1月1日"
+        in_era(self.year, 1, 1)
     }
 
     /// 帳簿の終わりの日
     pub fn until(&self) -> String {
-        with_era(self.year, false) + "12月31日"
+        in_era(self.year, 12, 31)
+    }
+
+    /// 作った日
+    pub fn made_on(&self) -> String {
+        in_era(self.made.year(), self.made.month(), self.made.day())
     }
 
     /// 保存するときの、はじめの名前
@@ -138,17 +144,18 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::with_era;
+    use super::in_era;
 
     #[test]
-    fn years_come_with_an_era() {
-        for (year, first, last) in [
-            (1988, "1988年", "1988年"),
-            (2018, "2018年(平成30年)", "2018年(平成30年)"),
-            (2019, "2019年(平成31年)", "2019年(令和元年)"),
-            (2027, "2027年(令和9年)", "2027年(令和9年)"),
+    fn dates_are_in_the_era_of_the_day() {
+        for ((year, month, day), text) in [
+            ((1989, 1, 7), "1989年1月7日"),
+            ((1989, 1, 8), "平成元年1月8日"),
+            ((2019, 4, 30), "平成31年4月30日"),
+            ((2019, 5, 1), "令和元年5月1日"),
+            ((2027, 1, 1), "令和9年1月1日"),
         ] {
-            assert_eq!((with_era(year, true), with_era(year, false)), (first.into(), last.into()));
+            assert_eq!(in_era(year, month, day), text);
         }
     }
 }

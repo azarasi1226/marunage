@@ -44,7 +44,7 @@ impl Printer for PdfPrinter {
             "year": printout.year,
             "from": printout.from(),
             "until": printout.until(),
-            "made": printout.made.to_string().replace('-', "/"),
+            "made": printout.made_on(),
             "closed": printout.closed,
             "profit": profit(&printout.profit),
             "balance": balance(&printout.balance),

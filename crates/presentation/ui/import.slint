@@ -60,16 +60,54 @@ component Inlet inherits Rectangle {
     in property <string> kinds;
     in property <bool> receipt;
     property <bool> aimed: Data.dropping == 3 || Data.dropping == (receipt ? 1 : 2);
-    height: 130px;
+    height: 190px;
     horizontal-stretch: 1;
     preferred-width: 0px;
-    border-width: 2px;
-    border-color: aimed ? Theme.accent : Theme.line;
     border-radius: 8px;
     background: aimed ? Theme.accent-bg : transparent;
+    // 落とせることが分かるように、点線で囲む
+    Path {
+        property <float> w: self.width / 1px;
+        property <float> h: self.height / 1px;
+        viewbox-width: self.w;
+        viewbox-height: self.h;
+        stroke: root.aimed ? Theme.accent : Theme.sub.with-alpha(0.55);
+        stroke-width: 2px;
+        stroke-dash-array: [7px, 6px];
+        MoveTo { x: 9; y: 1; }
+        LineTo { x: w - 9; y: 1; }
+        ArcTo { x: w - 1; y: 9; radius-x: 8; radius-y: 8; sweep: true; }
+        LineTo { x: w - 1; y: h - 9; }
+        ArcTo { x: w - 9; y: h - 1; radius-x: 8; radius-y: 8; sweep: true; }
+        LineTo { x: 9; y: h - 1; }
+        ArcTo { x: 1; y: h - 9; radius-x: 8; radius-y: 8; sweep: true; }
+        LineTo { x: 1; y: 9; }
+        ArcTo { x: 9; y: 1; radius-x: 8; radius-y: 8; sweep: true; }
+    }
     VerticalLayout {
         alignment: center;
         spacing: 8px;
+        // 紙をマウスでつかんで運ぶ絵
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 44px;
+                height: 44px;
+                Path {
+                    viewbox-width: 32;
+                    viewbox-height: 32;
+                    commands: root.receipt ? "M 6 3 H 24 V 14 M 6 3 V 27 L 9 24.5 L 12 27 L 15 24.5 M 10.5 9 H 19.5 M 10.5 14 H 16" : "M 14 26 H 4 V 4 H 26 V 14 M 4 10.5 H 26 M 4 18 H 15 M 11.5 4 V 26";
+                    stroke: root.aimed ? Theme.accent : Theme.sub;
+                    stroke-width: 1.8px;
+                }
+                Path {
+                    viewbox-width: 32;
+                    viewbox-height: 32;
+                    commands: "M 18 17 L 29 21.3 L 24.3 23.3 L 22.3 28 Z";
+                    fill: root.aimed ? Theme.accent : Theme.ink;
+                }
+            }
+        }
         Label { text: root.title; font-weight: 700; horizontal-alignment: center; }
         Sub { text: root.kinds; horizontal-alignment: center; }
         HorizontalLayout { alignment: center; Button { text: "ファイルを選ぶ"; enabled: Data.connected && !Data.sorting; clicked => { Data.pick-files(root.receipt); } } }
@@ -99,8 +137,8 @@ export component ImportPage inherits VerticalLayout {
         spacing: 14px;
         HorizontalLayout {
             spacing: 14px;
-            Inlet { title: "領収書・レシート"; kinds: "写真やPDFをここに入れる"; receipt: true; }
-            Inlet { title: "銀行・カード・料金の明細"; kinds: "CSVやExcelなどをここに入れる"; }
+            Inlet { title: "領収書・レシート"; kinds: "写真やPDFをここにドラッグ"; receipt: true; }
+            Inlet { title: "銀行・カード・料金の明細"; kinds: "CSVやExcelなどをここにドラッグ"; }
         }
         ScrollView {
             vertical-stretch: 1;

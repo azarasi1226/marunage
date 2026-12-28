@@ -1,15 +1,13 @@
 //! 帳簿と決算書のPDF。紙面は `print/` のTypstのファイルに書き、ここでは文字にした中身を渡す。
-use application::{Error, Item, LineView, Printer, Printout, Result, Section, Side, format_yen};
+use application::{Error, Item, LineView, Pages, Picture, Printer, Printout, Result, Section, Sheet, Side, format_yen};
 use serde_json::{Value, json};
-use std::{
-    fs::OpenOptions,
-    io::Write,
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
 use typst::{
     Library, LibraryExt, World,
-    diag::{FileError, FileResult},
-    foundations::{Bytes, Datetime, Dict, Duration, IntoValue},
+    diag::{FileError, FileResult, SourceDiagnostic},
+    foundations::{Bytes, Content, Datetime, Dict, Duration, IntoValue, NativeElement},
+    introspection::Introspector,
+    model::HeadingElem,
     syntax::{FileId, Source},
     text::{Font, FontBook},
     utils::LazyHash,
@@ -17,10 +15,13 @@ use typst::{
 
 use typst_layout::PagedDocument;
 use typst_pdf::PdfOptions;
+use typst_render::RenderOptions;
 
 /// 紙面で共通に使う見た目
 const STYLE: &str = include_str!("print/style.typ");
-const STATEMENTS: &str = include_str!("print/statements.typ");
+const PROFIT_STATEMENT: &str = include_str!("print/profit_statement.typ");
+const BALANCE_SHEET: &str = include_str!("print/balance_sheet.typ");
+const JOURNAL: &str = include_str!("print/journal.typ");
 const LEDGER: &str = include_str!("print/ledger.typ");
 
 /// 使う書体。標準と太字の組で、先にあるものを使う。最後の1組はテスト用
@@ -35,37 +36,57 @@ const FONTS: [(&str, &str); 5] = [
 pub struct PdfPrinter;
 
 impl Printer for PdfPrinter {
-    fn print(&self, printout: &Printout, folder: &Path) -> Result<Vec<PathBuf>> {
-        let fonts = fonts()?;
-        let head = json!({
+    fn print(&self, printout: &Printout, sheets: &[Sheet]) -> Result<Box<dyn Pages>> {
+        let data = json!({
             "year": printout.year,
             "made": printout.made.to_string().replace('-', "/"),
             "closed": printout.closed,
+            "statements": statements(printout),
+            "ledger": ledger(printout),
         });
-        let papers = [("決算書", STATEMENTS, statements(printout)), ("帳簿", LEDGER, ledger(printout))];
-        let made = papers.into_iter().map(|(name, layout, body)| {
-            Ok((name, render(&fonts, &format!("{STYLE}\n{layout}"), &json!({"head": head, "body": body}))?))
+        let layout = sheets.iter().map(|sheet| match sheet {
+            Sheet::ProfitStatement => PROFIT_STATEMENT,
+            Sheet::BalanceSheet => BALANCE_SHEET,
+            Sheet::Journal => JOURNAL,
+            Sheet::Ledger => LEDGER,
         });
-        // 両方作れてから保存する
-        let made = made.collect::<Result<Vec<_>>>()?;
-        let failed = |e: std::io::Error| Error::Print(e.to_string());
-        let path = |n: usize, name: &str| {
-            let more = if n > 1 { format!(" ({n})") } else { String::new() };
-            folder.join(format!("{}年 {name}{more}.pdf", printout.year))
-        };
-        let free = (1..).find(|n| made.iter().all(|(name, _)| !path(*n, name).exists())).unwrap_or(1);
-        let save = |(name, pdf): (&str, Vec<u8>)| {
-            let path = path(free, name);
-            OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&path)
-                .map_err(failed)?
-                .write_all(&pdf)
-                .map_err(failed)?;
-            Ok(path)
-        };
-        made.into_iter().map(save).collect()
+        let layout: Vec<_> = [STYLE].into_iter().chain(layout).collect();
+        let document = arrange(&layout.join("\n"), &data)?;
+        // どの表も、見出しから始まる
+        let titles = document.introspector().query(&HeadingElem::ELEM.select());
+        let page = |title: &Content| document.introspector().page(title.location()?);
+        let starts = titles.iter().filter_map(page).map(|n| n.get() - 1).collect();
+        Ok(Box::new(Sheets { document, starts }))
+    }
+}
+
+struct Sheets {
+    document: PagedDocument,
+    starts: Vec<usize>,
+}
+
+impl Pages for Sheets {
+    fn count(&self) -> usize {
+        self.document.pages().len()
+    }
+
+    fn starts(&self) -> &[usize] {
+        &self.starts
+    }
+
+    fn picture(&self, page: usize, height: u32) -> Option<Picture> {
+        let page = self.document.pages().get(page)?;
+        let scale = f64::from(height.clamp(1, 4000)) / page.frame.height().to_pt();
+        let options = RenderOptions { pixel_per_pt: scale.into(), ..Default::default() };
+        let map = typst_render::render(page, &options);
+        Some(Picture { width: map.width(), height: map.height(), pixels: map.take() })
+    }
+
+    fn save(&self, path: &Path) -> Result<()> {
+        // 読み上げ用の印は、仕訳が多いとファイルを何倍にもするので付けない
+        let options = PdfOptions { tagged: false, ..Default::default() };
+        let pdf = typst_pdf::pdf(&self.document, &options).map_err(|e| failed(&e[0]))?;
+        std::fs::write(path, pdf).map_err(|e| Error::Print(e.to_string()))
     }
 }
 
@@ -223,23 +244,24 @@ impl World for Desk {
     }
 }
 
-/// 摘要などの文字は、命令として読まれないように、データとして渡す
-fn render(fonts: &[Font], layout: &str, data: &Value) -> Result<Vec<u8>> {
+fn failed(e: &SourceDiagnostic) -> Error {
+    Error::Print(e.message.to_string())
+}
+
+/// 紙面に並べる。摘要などの文字は、命令として読まれないように、データとして渡す
+fn arrange(layout: &str, data: &Value) -> Result<PagedDocument> {
+    let fonts = fonts()?;
     let mut inputs = Dict::new();
     inputs.insert("data".into(), data.to_string().into_value());
     inputs.insert("font".into(), fonts[0].info().family.as_str().into_value());
     let desk = Desk {
         library: LazyHash::new(Library::builder().with_inputs(inputs).build()),
-        book: LazyHash::new(FontBook::from_fonts(fonts)),
-        fonts: fonts.to_vec(),
+        book: LazyHash::new(FontBook::from_fonts(&fonts)),
+        fonts,
         main: Source::detached(layout),
     };
-    let failed = |e: &typst::diag::SourceDiagnostic| Error::Print(e.message.to_string());
-    let document = typst::compile::<PagedDocument>(&desk).output.map_err(|e| failed(&e[0]))?;
-    // 読み上げ用の印は、仕訳が多いとファイルを何倍にもするので付けない
-    let options = PdfOptions { tagged: false, ..Default::default() };
-    let pdf = typst_pdf::pdf(&document, &options).map_err(|e| failed(&e[0]));
+    let document = typst::compile(&desk).output.map_err(|e| failed(&e[0]));
     // 使い終わった計算の控えを、メモリーに残さない
     typst::comemo::evict(0);
-    pdf
+    document
 }

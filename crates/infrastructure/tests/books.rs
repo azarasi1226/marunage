@@ -1,5 +1,5 @@
 //! 開始残高から決算書まで。金額は画面のモックの見本と同じ考え方で、手で計算した
-use application::{AutoKind, Date, EntryInput, Error, Ledger, LineInput, Opening, Printer, Side};
+use application::{AutoKind, Date, EntryInput, Error, Ledger, LineInput, Opening, Printer, Sheet, Side};
 use infrastructure::{PdfPrinter, SqliteLedger};
 
 fn new() -> Ledger {
@@ -77,23 +77,25 @@ fn a_year_on_paper() {
     let named: Vec<_> = p.journal.iter().filter(|r| r.no.is_none()).map(|r| r.summary.as_str()).collect();
     assert_eq!(named, ["開始残高", "水道光熱費の私用分", "地代家賃の私用分"]);
 
-    let folder = std::env::temp_dir().join(format!("marunage-print-{}", std::process::id()));
-    std::fs::create_dir_all(&folder).unwrap();
-    let first = PdfPrinter.print(&p, &folder).unwrap();
-    let kept = std::fs::read(&first[0]).unwrap();
-    assert!(kept.starts_with(b"%PDF"));
+    let all = PdfPrinter.print(&p, &Sheet::ALL).unwrap();
+    assert_eq!((all.starts().len(), &all.starts()[..3], all.count() > 3), (4, &[0, 1, 2][..], true));
+    let picture = all.picture(0, 500).unwrap();
+    assert_eq!((picture.height, picture.pixels.len()), (500, (picture.width * 500 * 4) as usize));
+    assert!(all.picture(all.count(), 500).is_none());
+    // 選んだ表だけにすると、ページは詰まる
+    let one = PdfPrinter.print(&p, &[Sheet::BalanceSheet]).unwrap();
+    assert_eq!((one.count(), one.starts()), (1, &[0][..]));
+    assert_eq!(p.file_name(&Sheet::ALL), "2027年 帳簿と決算書.pdf");
+    assert_eq!(p.file_name(&[Sheet::ProfitStatement, Sheet::Journal]), "2027年 損益計算書と仕訳帳.pdf");
+    // 仕訳のない年
     let empty = l.printout(2020, Date::new(2028, 2, 1).unwrap()).unwrap();
-    let names = |paths: &[std::path::PathBuf]| -> Vec<_> {
-        paths.iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect()
-    };
-    assert_eq!(names(&first), ["2027年 決算書.pdf", "2027年 帳簿.pdf"]);
-    std::fs::remove_file(&first[1]).unwrap();
-    // 片方だけ残っていても、上書きせずに番号をそろえる
-    assert_eq!(names(&PdfPrinter.print(&p, &folder).unwrap()), ["2027年 決算書 (2).pdf", "2027年 帳簿 (2).pdf"]);
-    assert_eq!(std::fs::read(&first[0]).unwrap(), kept);
-    assert!(PdfPrinter.print(&empty, &folder).is_ok());
-    assert!(matches!(PdfPrinter.print(&p, &folder.join("ない")), Err(Error::Print(_))));
-    std::fs::remove_dir_all(&folder).unwrap();
+    assert_eq!(PdfPrinter.print(&empty, &Sheet::ALL).unwrap().starts(), [0, 1, 2, 3]);
+
+    let path = std::env::temp_dir().join(format!("marunage-print-{}.pdf", std::process::id()));
+    all.save(&path).unwrap();
+    assert!(std::fs::read(&path).unwrap().starts_with(b"%PDF"));
+    std::fs::remove_file(&path).unwrap();
+    assert!(matches!(all.save(&path.join("ない.pdf")), Err(Error::Print(_))));
 }
 
 #[test]

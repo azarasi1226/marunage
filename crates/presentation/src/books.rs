@@ -1,8 +1,8 @@
 //! 帳簿と決算書、年の切り替えと締め。
 use super::{App, day, list, yen};
 use crate::ui::{Change, Data, Figure, Holding, Part, Posting};
-use application::{Date, Item, Result, Section};
-use slint::{ComponentHandle, ModelRc, SharedString};
+use application::{Item, Result, Section};
+use slint::{ModelRc, SharedString};
 use std::rc::Rc;
 
 fn amount(n: i64) -> SharedString {
@@ -194,22 +194,10 @@ pub fn wire(app: &Rc<App>, data: &Data) {
         after(&a, opened);
     });
     data.set_changes(ModelRc::default());
-    let a = app.clone();
-    data.on_ask_print(move || {
-        a.with(|_, data| match data.get_behind() {
-            0 => data.invoke_print(),
-            behind => match remains(&a, data, behind as u16) {
-                Ok(()) => data.set_printing(true),
-                Err(e) => data.set_fault(e.to_string().into()),
-            },
-        });
-    });
-    let a = app.clone();
-    data.on_print(move || print(&a));
 }
 
 /// 締める年に残っている仕事を、確かめる窓に出す
-fn remains(app: &App, data: &Data, year: u16) -> Result<()> {
+pub fn remains(app: &App, data: &Data, year: u16) -> Result<()> {
     let ledger = app.ledger.borrow();
     let missing = super::missing::find(app, &ledger, year)?.missing;
     let row = |c: application::Change| Change {
@@ -222,31 +210,6 @@ fn remains(app: &App, data: &Data, year: u16) -> Result<()> {
     data.set_last_missing(missing as i32);
     data.set_last_waiting(super::review::left(app, year) as i32);
     Ok(())
-}
-
-/// 保存するフォルダを選んでもらい、見ている年のPDFを作って、決算書を開く
-fn print(app: &App) {
-    let Some(window) = app.window.upgrade() else { return };
-    let dialog = rfd::FileDialog::new().set_title("PDFを保存するフォルダ");
-    let Some(folder) = dialog.set_parent(&window.window().window_handle()).pick_folder() else { return };
-    let data = window.global::<Data>();
-    let made = Date::new(app.today.year, app.today.month, app.today.day);
-    let printout = match made.and_then(|made| app.ledger.borrow().printout(app.year.get(), made)) {
-        Ok(printout) => printout,
-        Err(e) => return data.set_fault(e.to_string().into()),
-    };
-    data.set_making(true);
-    let (printer, files) = (app.printer.clone(), app.intake.borrow().files.clone());
-    let window = app.window.clone();
-    // 仕訳が多いと時間がかかるので、画面を止めない
-    std::thread::spawn(move || {
-        let made = printer.print(&printout, &folder).and_then(|paths| paths.first().map_or(Ok(()), |p| files.show(p)));
-        let _ = window.upgrade_in_event_loop(move |window| {
-            let data = window.global::<Data>();
-            data.set_making(false);
-            data.set_fault(made.err().map(|e| e.to_string()).unwrap_or_default().into());
-        });
-    });
 }
 
 fn after(app: &App, result: Result<()>) {

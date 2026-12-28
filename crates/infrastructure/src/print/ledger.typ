@@ -1,32 +1,6 @@
-#set document(title: str(head.year) + "年 帳簿")
-#set text(size: 8.5pt)
-#let rule = table.hline(stroke: thin)
-#let heads(..names) = names.pos().map(n => small(n))
-
-#title[仕訳帳]
-#table(
-  columns: (10mm, 11mm, 1fr, 26mm, 20mm, 26mm, 20mm),
-  column-gutter: (0mm, 0mm, 0mm, 0mm, 3mm, 0mm),
-  stroke: none,
-  inset: (x: 1mm, y: 1.4mm),
-  table.header(..heads[番号][日付][摘要][借方], num(small[金額]), small[貸方], num(small[金額]), table.hline(stroke: bold)),
-  ..for r in body.journal {
-    for i in range(calc.max(r.debits.len(), r.credits.len())) {
-      let leg(legs) = if i < legs.len() { (legs.at(i).at(0), num(legs.at(i).at(1))) } else { ([], []) }
-      let first = if i == 0 {
-        (r.no, r.date, { r.summary; if r.partner != "" { h(0.6em); small(r.partner) } })
-      } else { ([], [], []) }
-      (..first, ..leg(r.debits), ..leg(r.credits))
-    }
-    (rule,)
-  },
-  table.hline(stroke: bold),
-  [], [], strong[合計], [], num(strong(body.debit)), [], num(strong(body.credit)),
-)
-
-#pagebreak(weak: true)
 #title[総勘定元帳]
-#for a in body.accounts {
+#set text(size: 8.5pt)
+#for a in data.ledger.accounts {
   table(
     columns: (10mm, 11mm, 1fr, 30mm, 21mm, 21mm, 22mm),
     stroke: none,

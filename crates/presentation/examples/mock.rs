@@ -745,6 +745,8 @@ fn closing(window: &AppWindow) {
     data.on_close_year(move |_| close());
     data.on_ask_reopen(open);
     let weak = window.as_weak();
+    let print = weak.clone();
+    data.on_ask_print(move || print.unwrap().global::<Data>().set_printing(true));
     data.on_ask_close(move |year| weak.unwrap().global::<Data>().set_closing(year));
     data.on_turned(turned);
 

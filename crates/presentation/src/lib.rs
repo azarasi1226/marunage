@@ -17,6 +17,7 @@ mod books;
 mod chat;
 mod journal;
 mod missing;
+mod print;
 pub mod review;
 mod settings;
 mod source;
@@ -58,7 +59,7 @@ struct App {
     outside: Cell<i64>,
     talk: RefCell<chat::Talk>,
     intake: RefCell<source::Intake>,
-    printer: Arc<dyn Printer>,
+    print: RefCell<print::Desk>,
 }
 
 /// 画面を開き、閉じられるまで動かす
@@ -98,13 +99,14 @@ pub fn run(
         outside: Cell::default(),
         talk: RefCell::new(chat::Talk::new(ai.clone())),
         intake: RefCell::new(source::Intake::new(ai, files)),
-        printer,
+        print: RefCell::new(print::Desk::new(printer)),
     });
     accounts::wire(&app, &data);
     journal::wire(&app, &data);
     missing::wire(&app, &data);
     review::wire(&app, &data);
     books::wire(&app, &data);
+    print::wire(&app, &data);
     settings::wire(&app, &data);
     backup::wire(&app, &data);
     split::wire(&window);

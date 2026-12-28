@@ -59,6 +59,9 @@ export struct Message {
     waiting: int, // そのうち、承認待ちの件数
 }
 
+// 紙に出す表。start と end は、最初のページと、次の表の最初のページ。まだ分からなければ start は -1
+export struct Sheet { name: string, on: bool, start: int, end: int }
+
 export global Data {
     // まだ本物の帳簿につないでいない画面も出すか。モックだけ true
     in-out property <bool> complete;
@@ -196,9 +199,19 @@ export global Data {
     in-out property <int> last-waiting; // 締める年に残っている承認待ち
     in-out property <int> last-missing;
     in-out property <bool> printing; // PDFにする前に、締めるか確かめる窓を出しているか
-    in property <bool> making; // PDFを作っている間
     callback ask-print(); // 前の年を締めていなければ、先に確かめる
-    callback print();
+    callback print(); // 紙面を開く
+    in property <bool> previewing; // 紙面を開いているか
+    in property <bool> making; // 紙面を作っている間
+    in property <[Sheet]> print-sheets;
+    in property <int> sheet-pages;
+    in-out property <int> sheet-version; // 紙面が変わるたびに増える
+    in property <string> print-note; // 保存の結果
+    in property <bool> print-failed;
+    callback toggle-sheet(int);
+    pure callback sheet-picture(int, int, int) -> image; // ページ、縦の点の数、sheet-version
+    callback save-print();
+    callback close-print();
 
     in-out property <[Rule]> rules: [
         { name: "家賃", accounts: "地代家賃 / 普通預金", amount: "80,000", months: [1,1,1,1,1,1,1,1,1,1,1,1] },

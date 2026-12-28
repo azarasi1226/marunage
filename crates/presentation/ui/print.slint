@@ -1,0 +1,98 @@
+// PDFにする前に、紙面を見て、入れる表を選ぶところ
+import { Button } from "std-widgets.slint";
+import { Theme, Label, Check, Center } from "parts.slint";
+import { Data } from "data.slint";
+
+component Arrow inherits Rectangle {
+    in property <string> icon;
+    in property <string> label;
+    in property <bool> enabled: true;
+    callback clicked();
+    width: 40px;
+    height: 40px;
+    border-radius: 6px;
+    background: area.has-hover && root.enabled ? Theme.line : transparent;
+    opacity: root.enabled ? 1 : 0.35;
+    accessible-role: button;
+    accessible-label: root.label;
+    Path {
+        width: 24px;
+        height: 24px;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: root.icon;
+        stroke: Theme.ink;
+        stroke-width: 2px;
+    }
+    area := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
+}
+
+export component PrintView inherits Rectangle {
+    property <int> page: min(root.chosen, max(Data.sheet-pages - 1, 0));
+    property <int> chosen;
+    function turn(by: int) { root.chosen = max(0, min(Data.sheet-pages - 1, root.page + by)); }
+    background: Theme.side;
+    // 後ろを押せないようにする
+    TouchArea { }
+    init => { keys.focus(); }
+    keys := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape { Data.close-print(); return accept; }
+            if e.text == Key.LeftArrow || e.text == Key.UpArrow || e.text == Key.PageUp { root.turn(-1); return accept; }
+            if e.text == Key.RightArrow || e.text == Key.DownArrow || e.text == Key.PageDown { root.turn(1); return accept; }
+            return reject;
+        }
+        HorizontalLayout {
+            padding: 20px;
+            spacing: 20px;
+            VerticalLayout {
+                width: 170px;
+                alignment: start;
+                spacing: 4px;
+                Rectangle { height: 40px; Label { x: 0; text: Data.year + "年"; font-size: 18px; font-weight: 700; } }
+                // チェックで入れるかを決め、名前を押すとその表へ飛ぶ
+                for s[i] in Data.print-sheets: Rectangle {
+                    property <bool> current: s.start >= 0 && root.page >= s.start && root.page < s.end;
+                    height: 42px;
+                    border-radius: 6px;
+                    background: self.current ? Theme.accent-bg : name.has-hover && s.start >= 0 ? Theme.line : transparent;
+                    name := TouchArea { x: 40px; width: parent.width - 40px; enabled: s.start >= 0; clicked => { root.chosen = s.start; } }
+                    Check { x: 10px; width: 24px; checked: s.on; accessible-label: s.name; clicked => { Data.toggle-sheet(i); } }
+                    Label { x: 42px; width: parent.width - 42px; text: s.name; font-weight: parent.current ? 700 : 400; opacity: s.on ? 1 : 0.5; }
+                }
+            }
+            sheet := Rectangle {
+                horizontal-stretch: 1;
+                if Data.sheet-pages > 0: Image {
+                    height: min(sheet.height, sheet.width * 1.4142);
+                    width: self.height / 1.4142;
+                    source: Data.sheet-picture(root.page, round(self.height / 1phx), Data.sheet-version);
+                    accessible-label: (root.page + 1) + "ページ目";
+                }
+                if Data.sheet-pages == 0: Label { text: Data.making ? "作っています" : "入れる表を選んでください"; }
+                TouchArea {
+                    scroll-event(e) => {
+                        if e.delta-y != 0 { root.turn(e.delta-y < 0 ? 1 : -1); }
+                        return accept;
+                    }
+                }
+            }
+            VerticalLayout {
+                width: 170px;
+                spacing: 12px;
+                Rectangle {
+                    height: 40px;
+                    Arrow { x: parent.width - self.width; icon: "M 7 7 L 17 17 M 17 7 L 7 17"; label: "閉じる"; clicked => { Data.close-print(); } }
+                }
+                if Data.sheet-pages > 0: HorizontalLayout {
+                    Arrow { icon: "M 14.5 6 L 8.5 12 L 14.5 18"; label: "前のページ"; enabled: root.page > 0; clicked => { root.turn(-1); } }
+                    Label { text: (root.page + 1) + " / " + Data.sheet-pages; horizontal-alignment: center; horizontal-stretch: 1; }
+                    Arrow { icon: "M 9.5 6 L 15.5 12 L 9.5 18"; label: "次のページ"; enabled: root.page < Data.sheet-pages - 1; clicked => { root.turn(1); } }
+                }
+                Rectangle { vertical-stretch: 1; }
+                if Data.print-note != "": Text { text: Data.print-note; color: Data.print-failed ? Theme.remove : Theme.ink; wrap: word-wrap; }
+                Button { text: "PDFを保存"; primary: true; enabled: Data.sheet-pages > 0 && !Data.making; clicked => { Data.save-print(); keys.focus(); } }
+            }
+        }
+    }
+}

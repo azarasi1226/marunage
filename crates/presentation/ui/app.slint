@@ -1,3 +1,4 @@
+import { PrintView } from "print.slint";
 import { ComboBox } from "std-widgets.slint";
 import { Theme, Line, RenameOutside } from "parts.slint";
 import { Data } from "data.slint";
@@ -275,6 +276,7 @@ export component AppWindow inherits Window {
     if Data.closing > 0: CloseDialog { }
     if Data.also-open != "": ReopenDialog { }
     if Data.printing: PrintDialog { }
+    if Data.previewing: PrintView { }
     if Data.restoring >= 0: RestoreDialog { }
     RenameOutside { }
 }

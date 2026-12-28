@@ -17,7 +17,7 @@ pub(crate) use load_year::load_year;
 pub(crate) use postings::postings;
 pub use postings::{JournalRow, Posting};
 pub(crate) use printout::printout;
-pub use printout::{Printer, Printout};
+pub use printout::{Pages, Picture, Printer, Printout, Sheet};
 pub use profit_statement::Profit;
 
 /// 画面に出す、自動で計算した仕訳

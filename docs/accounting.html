@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>会計の決まり</title><link rel="stylesheet" href="style.css"></head><body>
+<header><nav><a href="index.html">全体</a><a href="features.html">機能</a><a href="accounting.html" aria-current="page">会計の決まり</a><a href="review.html">承認画面</a><a href="data-format.html">データ形式</a><a href="er.html">ER図</a><a href="tech.html">技術選定</a><a href="architecture.html">コードの構成</a></nav>
+<h1>会計の決まり</h1></header>
+<main>
+<h2>勘定科目の分類</h2>
+<p>勘定科目は5つの分類のどれかに入る。分類で、増えたときに書く側と、載る決算書が決まる。</p>
+<div class="scroll"><table><thead><tr><th>分類</th><th>増えたとき</th><th>載る場所</th><th>例</th></tr></thead><tbody>
+<tr><td>収益</td><td>貸方</td><td>損益計算書</td><td>売上、雑収入</td></tr>
+<tr><td>費用</td><td>借方</td><td>損益計算書</td><td>地代家賃、仕入、専従者給与</td></tr>
+<tr><td>資産</td><td>借方</td><td>貸借対照表の資産の部</td><td>現金、普通預金、売掛金、事業主貸</td></tr>
+<tr><td>負債</td><td>貸方</td><td>貸借対照表の負債・資本の部</td><td>未払金、借入金</td></tr>
+<tr><td>資本</td><td>貸方</td><td>貸借対照表の負債・資本の部</td><td>事業主借、元入金</td></tr>
+</tbody></table></div>
+
+<h2>決算書の行</h2>
+<p>決算書の行は国税庁の用紙で決まっている。用紙にない科目は、空欄に科目名を書いて載せる。空欄は、分類ごとに場所が違う。</p>
+<div class="scroll"><table><thead><tr><th>分類</th><th>空欄</th><th>印刷された行に載せるもの</th></tr></thead><tbody>
+<tr><td>収益</td><td>なし</td><td>すべて「売上(収入)金額」に合計する。雑収入も含む</td></tr>
+<tr><td>費用</td><td>経費に6行</td><td>仕入は「仕入金額」、専従者給与は「専従者給与」。どちらも経費の欄ではない</td></tr>
+<tr><td>資産</td><td>7行</td><td>普通預金は、口座がいくつあっても「その他の預金」に合計する</td></tr>
+<tr><td>負債</td><td>14行</td><td>クレジットカードの未払いは「未払金」に合計する</td></tr>
+<tr><td>資本</td><td>なし</td><td>「事業主借」と「元入金」だけ。科目は足さない</td></tr>
+</tbody></table></div>
+<p>貸倒引当金の繰戻額と繰入額には、専用の行がある。</p>
+
+<h2>損益計算書</h2>
+<pre><code>  売上(収入)金額
+− 売上原価
+− 経費
+− 専従者給与
+= 青色申告特別控除前の所得金額</code></pre>
+<p>貸倒引当金を使うときは、繰戻額を足し、繰入額を引く。</p>
+<p>費用は、支払った日ではなく、支払う義務が確定した年に入れる。12月に使ったカードの引き落としが1月でも、12月の費用になる。</p>
+
+<h2>売上原価</h2>
+<pre><code>  期首商品棚卸高   年初の在庫
++ 仕入金額         仕入
+− 期末商品棚卸高   年末の在庫
+= 売上原価</code></pre>
+<p>売れ残った分は、その年の費用にならない。年末の在庫は翌年の年初の在庫になり、売れた年の費用になる。</p>
+
+<h2>貸借対照表</h2>
+<pre><code>資産 = 負債 + 事業主借 + 元入金 + 青色申告特別控除前の所得金額</code></pre>
+<ul>
+<li>資産には事業主貸を含む。</li>
+<li>青色申告特別控除前の所得金額は、損益計算書と必ず一致する。</li>
+<li>元入金は、年初の資産の合計から負債の合計を引いた金額。年の途中では変わらない。</li>
+</ul>
+
+<h2>事業主貸と事業主借</h2>
+<div class="scroll"><table><thead><tr><th>科目</th><th>使うとき</th><th>例</th></tr></thead><tbody>
+<tr><td>事業主貸</td><td>事業のお金を、事業以外に使った</td><td>生活費、所得税、住民税、家事按分の私用分</td></tr>
+<tr><td>事業主借</td><td>事業以外のお金を、事業に入れた</td><td>私用の財布で払った経費、預金の利息</td></tr>
+</tbody></table></div>
+<p>どちらも損益計算書には載らない。翌年に繰り越すとき、元入金にまとめて0円に戻す。</p>
+<pre><code>翌年の元入金 = 元入金 + 青色申告特別控除前の所得金額 + 事業主借 − 事業主貸</code></pre>
+
+<h2>家事按分</h2>
+<p>家賃や電気代のように、仕事と生活の両方に使う支払いは、仕事で使った分だけが経費になる。割合は、記録などをもとに説明できる必要がある。</p>
+
+<h2>専従者給与</h2>
+<p>生計を一にする家族への給料は、原則として経費にならない。次をすべて満たすと、専従者給与として引ける。</p>
+<ul>
+<li>家族が12月31日時点で15歳以上で、原則として年に6か月を超えて、その事業に専念している。</li>
+<li>「青色事業専従者給与に関する届出書」を、原則としてその年の3月15日までに出している。</li>
+<li>届け出た金額の範囲内で実際に支払い、仕事の内容に見合う金額である。</li>
+</ul>
+<p>専従者給与を受け取る家族は、配偶者控除や扶養控除の対象にならない。</p>
+
+<h2>青色申告特別控除</h2>
+<p>2027年分からの金額。どれも上限で、所得より多くは引けない。</p>
+<div class="scroll"><table><thead><tr><th>上限</th><th>条件</th></tr></thead><tbody>
+<tr><td>75万円</td><td>65万円の条件に加えて、優良な電子帳簿かデジタルシームレス保存の条件を満たし、届出書を出す</td></tr>
+<tr><td>65万円</td><td>複式簿記で記帳し、貸借対照表と損益計算書を付けて、期限内にe-Taxで申告する</td></tr>
+<tr><td>10万円</td><td>上の条件を満たさない。紙で申告する場合もここに入る</td></tr>
+<tr><td>なし</td><td>複式簿記で記帳せず、前々年の収入が1,000万円を超える</td></tr>
+</tbody></table></div>
+<p>控除はe-Taxで引く。このソフトは控除前の所得金額までを出す。優良な電子帳簿の条件は<a href="data-format.html">データ形式</a>を参照。</p>
+
+<h2>消費税</h2>
+<p>免税事業者は、消費税を含めた金額で記帳する。</p>
+
+<h2>書類の保存</h2>
+<p>帳簿と書類は、原則7年保存する。請求書など、5年でよいものもある。</p>
+
+<h2>画面での名前</h2>
+<div class="scroll"><table><thead><tr><th>画面</th><th>決算書</th></tr></thead><tbody>
+<tr><td>利益、今年の利益</td><td>青色申告特別控除前の所得金額</td></tr>
+<tr><td>年初の在庫</td><td>期首商品棚卸高</td></tr>
+<tr><td>年末の在庫</td><td>期末商品棚卸高</td></tr>
+<tr><td>年初、いま</td><td>期首、期末</td></tr>
+<tr><td>そのままの名前で載せる</td><td>空欄に科目名を書く</td></tr>
+</tbody></table></div>
+
+<h2>出典</h2>
+<p>国税庁。2026年12月28日に確認。用紙は令和5年分以降用。</p>
+<ul>
+<li><a href="https://www.nta.go.jp/taxes/shiraberu/shinkoku/yoshiki/01/shinkokusho/pdf/r07/10.pdf">青色申告決算書(一般用)</a></li>
+<li><a href="https://www.nta.go.jp/taxes/shiraberu/shinkoku/tebiki/2026/pdf/037.pdf">青色申告決算書の書き方(令和8年分)</a></li>
+<li><a href="https://www.nta.go.jp/taxes/shiraberu/shinkoku/kojin_jigyo/0026011-122.pdf">青色申告特別控除の適用判定フローチャート(令和9年分から)</a></li>
+<li><a href="https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/2070.htm">青色申告制度</a></li>
+<li><a href="https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/2075.htm">青色事業専従者給与</a></li>
+<li><a href="https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/2210.htm">必要経費</a></li>
+</ul>
+</main></body></html>

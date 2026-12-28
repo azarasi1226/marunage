@@ -90,7 +90,7 @@ defs = "".join(f"<h2>{g}</h2>" + "".join(map(table, ts)) for g, ts in GROUPS + [
 svg text{{fill:var(--ink);font-size:14px}}svg .grp{{font-size:20px;font-weight:700}}svg .tt{{font-size:16px;font-weight:700}}svg .tn,svg .mk{{fill:var(--sub);font-size:12.5px}}
 svg .col,svg .tn{{font-family:"Cascadia Code",Consolas,monospace}}svg .pk{{font-weight:700}}
 </style></head><body>
-<header><nav><a href="index.html">全体</a><a href="features.html">機能</a><a href="review.html">承認画面</a><a href="data-format.html">データ形式</a><a href="er.html" aria-current="page">ER図</a><a href="tech.html">技術選定</a><a href="architecture.html">コードの構成</a></nav>
+<header><nav><a href="index.html">全体</a><a href="features.html">機能</a><a href="accounting.html">会計の決まり</a><a href="review.html">承認画面</a><a href="data-format.html">データ形式</a><a href="er.html" aria-current="page">ER図</a><a href="tech.html">技術選定</a><a href="architecture.html">コードの構成</a></nav>
 <h1>ER図</h1></header>
 <div class="er" tabindex="0" role="region" aria-label="ER図"><svg viewBox="0 0 {width} {height}" role="img" aria-label="表の関係。内容は下の表の定義と同じ">{"".join(s)}</svg></div>
 <main>

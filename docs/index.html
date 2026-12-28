@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>まるなげ確定申告 設計</title><link rel="stylesheet" href="style.css"></head><body>
-<header><nav><a href="index.html" aria-current="page">全体</a><a href="features.html">機能</a><a href="review.html">承認画面</a><a href="data-format.html">データ形式</a><a href="er.html">ER図</a><a href="tech.html">技術選定</a><a href="architecture.html">コードの構成</a></nav>
+<header><nav><a href="index.html" aria-current="page">全体</a><a href="features.html">機能</a><a href="accounting.html">会計の決まり</a><a href="review.html">承認画面</a><a href="data-format.html">データ形式</a><a href="er.html">ER図</a><a href="tech.html">技術選定</a><a href="architecture.html">コードの構成</a></nav>
 <h1>まるなげ確定申告</h1></header>
 <main>
 <h2>流れ</h2>
@@ -24,6 +24,7 @@
 <div class="scroll"><table><thead><tr><th>項目</th><th>今の案</th><th>決め手</th></tr></thead><tbody>
 <tr><td>2027年分の帳簿</td><td>1月1日からaoiro 2.0以降で付け、このソフトは並行して試す</td><td>75万円控除には、<strong>年の初日から</strong>要件を満たす帳簿が必要</td></tr>
 <tr><td>家事按分の単位</td><td>aoiroと同じく科目ごと</td><td>同じ科目の中で割合が違う支出があるか</td></tr>
+<tr><td>家事按分の履歴</td><td>金額は保存せず、割合の変更だけを履歴に残す</td><td>優良な電子帳簿で、自動計算の行にも訂正の履歴が必要か</td></tr>
 <tr><td>消費税</td><td>最初は税込の金額だけを扱う</td><td>課税事業者か、インボイス登録をしているか</td></tr>
 <tr><td>データの置き場所</td><td>Windowsのアプリ用フォルダに1ファイル</td><td>複数のPCで使うか</td></tr>
 </tbody></table></div>

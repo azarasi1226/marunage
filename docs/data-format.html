@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>データ形式</title><link rel="stylesheet" href="style.css"></head><body>
-<header><nav><a href="index.html">全体</a><a href="features.html">機能</a><a href="review.html">承認画面</a><a href="data-format.html" aria-current="page">データ形式</a><a href="er.html">ER図</a><a href="tech.html">技術選定</a><a href="architecture.html">コードの構成</a></nav>
+<header><nav><a href="index.html">全体</a><a href="features.html">機能</a><a href="accounting.html">会計の決まり</a><a href="review.html">承認画面</a><a href="data-format.html" aria-current="page">データ形式</a><a href="er.html">ER図</a><a href="tech.html">技術選定</a><a href="architecture.html">コードの構成</a></nav>
 <h1>データ形式</h1></header>
 <main>
 <h2>規則</h2>
@@ -48,9 +48,23 @@
 
 <h2>自動計算</h2>
 <div class="scroll"><table><thead><tr><th>計算</th><th>規則</th></tr></thead><tbody>
-<tr><td>繰り越し</td><td>事業主貸を除く資産と、負債の期末残高を翌年1月1日に移す。差額が元入金になる</td></tr>
-<tr><td>家事按分</td><td>12月31日付で、私用分を「事業主貸 / 費用の科目」に振り替える。<span class="open">1円未満の端数の扱いは未確認</span></td></tr>
+<tr><td>繰り越し</td><td>事業主貸を除く資産と、負債の期末残高を翌年1月1日に移す。差額が元入金になる。年を締めるまでは毎回計算し、締めたら保存する</td></tr>
+<tr><td>家事按分</td><td>12月31日付で、私用分を「事業主貸 / 費用の科目」に振り替える。金額は保存せず、年ごとの割合から毎回計算する。<span class="open">1円未満の端数の扱いは未確認</span></td></tr>
 </tbody></table></div>
+
+<h2 id="closing">年を締める</h2>
+<p>申告が終わった年を、うっかり直さないようにする。外せばいつでも直せる。</p>
+<div class="scroll"><table><thead><tr><th>前の年を締めていないとき</th><th>動き</th></tr></thead><tbody>
+<tr><td>仕訳を入れる</td><td>止めない。繰り越しの行に「仮」と出す</td></tr>
+<tr><td>帳簿と決算書を開く</td><td>3月15日を過ぎていたら、締めていないことを知らせる</td></tr>
+<tr><td>決算書をPDFにする</td><td>先に締めるかを聞く。締めずに作ることもできる</td></tr>
+<tr><td>その年を締める</td><td>できない。先に前の年を締める</td></tr>
+</tbody></table></div>
+<ul>
+<li>締めるとき、承認待ちと抜けが残っていれば知らせる。</li>
+<li>締めを外して直し、残高が変わったら、次の年に伝える前に確認する。</li>
+<li>使い始めの年には、前の年がないので何も出さない。</li>
+</ul>
 
 <h2>開始残高</h2>
 <p>使い始める年の1月1日時点の残高を入れる。</p>

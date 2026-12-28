@@ -12,6 +12,7 @@
 mod account;
 mod assistant;
 mod backup;
+mod chat;
 mod closing;
 mod draft;
 mod entry;
@@ -26,13 +27,14 @@ mod text;
 mod theme;
 
 pub use account::AccountInput;
-pub use assistant::Assistant;
+pub use assistant::{AI_GUIDE, Assistant};
 pub use backup::{Backup, BackupStore};
+pub use chat::{Ai, ChatQueryService, ChatSummary, ChatView, ChatsQueryService, DraftedView, Heard, Prompt};
 pub use closing::Change;
 pub use domain::{
-    Account, AccountRepository, Action, AutoKind, ClosingRepository, Date, Draft, DraftBody, DraftLine,
-    DraftRepository, EntryRepository, Error, Kind, Month, MonthState, OpeningRepository, Place, Ratio, RatioRepository,
-    Recurring, Result, Role, Side, Statement, StockRepository, WatchRepository,
+    Account, AccountRepository, Action, AutoKind, Chat, ChatRepository, ClosingRepository, Date, Draft, DraftBody,
+    DraftLine, DraftRepository, EntryRepository, Error, Kind, Message, Month, MonthState, OpeningRepository, Place,
+    Ratio, RatioRepository, Recurring, Result, Role, Side, Statement, StockRepository, WatchRepository,
 };
 pub use draft::{DraftInput, DraftSet, DraftView, PendingQueryService, Proposal};
 pub use entry::{EntriesQueryService, EntryInput, EntryView, Filter, HistoryQueryService, LineInput, LineView};
@@ -56,6 +58,7 @@ pub trait Store:
     + ClosingRepository
     + StockRepository
     + WatchRepository
+    + ChatRepository
     + ThemeRepository
     + BackupStore
     + EntriesQueryService
@@ -65,6 +68,8 @@ pub trait Store:
     + FirstYearQueryService
     + HappenedQueryService
     + OutsideChangesQueryService
+    + ChatsQueryService
+    + ChatQueryService
 {
 }
 impl<T> Store for T where
@@ -76,6 +81,7 @@ impl<T> Store for T where
         + ClosingRepository
         + StockRepository
         + WatchRepository
+        + ChatRepository
         + ThemeRepository
         + BackupStore
         + EntriesQueryService
@@ -85,5 +91,7 @@ impl<T> Store for T where
         + FirstYearQueryService
         + HappenedQueryService
         + OutsideChangesQueryService
+        + ChatsQueryService
+        + ChatQueryService
 {
 }

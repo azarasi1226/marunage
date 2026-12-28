@@ -2,10 +2,15 @@
 //! 引数で帳簿のファイルを選べる: marunage.exe 帳簿.db
 #![cfg_attr(windows, windows_subsystem = "windows")]
 use application::Ledger;
-use std::error::Error;
+use infrastructure::ClaudeCode;
+use std::{error::Error, sync::Arc};
 
 fn main() -> Result<(), Box<dyn Error>> {
     let now = jiff::ZonedDateTime::now();
     let today = presentation::Today { year: now.year() as u16, month: now.month() as u8, day: now.day() as u8 };
-    presentation::run(Ledger::new(Box::new(bootstrap::open_ledger()?)), today)
+    let book = bootstrap::book();
+    // AIは、隣にあるMCPサーバーを通して同じ帳簿を読む
+    let server = std::env::current_exe()?.with_file_name("marunage-mcp.exe");
+    let ai = ClaudeCode::new(&book, server, &bootstrap::folder().join("ai"));
+    presentation::run(Ledger::new(Box::new(bootstrap::open_ledger(&book)?)), Arc::new(ai), today)
 }

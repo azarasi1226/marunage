@@ -2084,6 +2084,7 @@ dependencies = [
  "application",
  "domain",
  "rusqlite",
+ "serde_json",
 ]
 
 [[package]]

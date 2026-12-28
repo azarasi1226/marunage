@@ -1,16 +1,18 @@
 //! 画面(Slint)。入力を渡して機能を呼び、返ってきたものを表示するだけ。
 //! 決まりや計算をここに書かない。
-use application::{Account, AutoEntryView, Backup, Ledger, Place, RecurringView, Result, Theme, format_yen};
+use application::{Account, Ai, AutoEntryView, Backup, Ledger, Place, RecurringView, Result, Theme, format_yen};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
+    sync::Arc,
 };
 use ui::{AppWindow, Data};
 
 mod accounts;
 mod backup;
 mod books;
+mod chat;
 mod journal;
 mod missing;
 pub mod review;
@@ -51,15 +53,17 @@ struct App {
     review: RefCell<review::Desk>,
     /// 最後に読んだときの、ほかのソフトによる変更の数
     outside: Cell<i64>,
+    talk: RefCell<chat::Talk>,
 }
 
 /// 画面を開き、閉じられるまで動かす
-pub fn run(ledger: Ledger, today: Today) -> std::result::Result<(), Box<dyn std::error::Error>> {
+pub fn run(ledger: Ledger, ai: Arc<dyn Ai>, today: Today) -> std::result::Result<(), Box<dyn std::error::Error>> {
     let window = AppWindow::new()?;
     let data = window.global::<Data>();
     data.set_claude(false);
     review::clear(&data);
     window.set_page(1);
+    window.set_chat(false);
     if let Some(theme) = ledger.saved_theme()? {
         window.set_theme(if theme == Theme::Dark { 2 } else { 1 });
     }
@@ -81,6 +85,7 @@ pub fn run(ledger: Ledger, today: Today) -> std::result::Result<(), Box<dyn std:
         recurrings: RefCell::default(),
         review: RefCell::default(),
         outside: Cell::default(),
+        talk: RefCell::new(chat::Talk::new(ai)),
     });
     accounts::wire(&app, &data);
     journal::wire(&app, &data);
@@ -90,6 +95,7 @@ pub fn run(ledger: Ledger, today: Today) -> std::result::Result<(), Box<dyn std:
     settings::wire(&app, &data);
     backup::wire(&app, &data);
     split::wire(&window);
+    chat::wire(&app, &data);
     app.load(true)?;
     data.set_ledger(app.index_of("普通預金"));
     // AIが案を出したら、開いたままの画面にも出す
@@ -102,6 +108,7 @@ pub fn run(ledger: Ledger, today: Today) -> std::result::Result<(), Box<dyn std:
         }
     });
     window.run()?;
+    chat::stop(&app);
     Ok(())
 }
 
@@ -125,6 +132,7 @@ impl App {
                 journal::show(self, data)?;
                 missing::show(self, data)?;
                 review::show(self, data)?;
+                chat::show(self, data)?;
                 if settings {
                     settings::show(self, data)?;
                     backup::show(self, data);

@@ -176,3 +176,10 @@ pub fn drafts(s: &DraftSet) -> Drafts {
         drafts: s.drafts.iter().map(draft).collect(),
     }
 }
+
+#[derive(Serialize)]
+pub struct Proposed {
+    pub set: i64,
+    pub count: usize,
+    pub status: &'static str,
+}

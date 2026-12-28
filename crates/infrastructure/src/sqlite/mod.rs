@@ -8,6 +8,7 @@ use std::{
 
 mod account;
 mod backup;
+mod chat;
 mod closing;
 mod draft;
 mod entry;
@@ -19,7 +20,7 @@ mod stock;
 mod sync;
 mod theme;
 
-const MIGRATIONS: [&str; 9] = [
+const MIGRATIONS: [&str; 10] = [
     include_str!("../../migrations/0001_init.sql"),
     include_str!("../../migrations/0002_accounts.sql"),
     include_str!("../../migrations/0003_opening.sql"),
@@ -29,6 +30,7 @@ const MIGRATIONS: [&str; 9] = [
     include_str!("../../migrations/0007_preferences.sql"),
     include_str!("../../migrations/0008_watches.sql"),
     include_str!("../../migrations/0009_draft_blank_account.sql"),
+    include_str!("../../migrations/0010_chats.sql"),
 ];
 
 pub struct SqliteLedger {

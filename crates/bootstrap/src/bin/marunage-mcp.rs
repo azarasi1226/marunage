@@ -9,5 +9,5 @@ fn today() -> Result<Date> {
 }
 
 fn main() -> std::result::Result<(), Box<dyn Error>> {
-    mcp::run(Assistant::new(Box::new(bootstrap::open_ledger()?), "AI"), today)
+    mcp::run(Assistant::new(Box::new(bootstrap::open_ledger(&bootstrap::book())?), "AI"), today)
 }

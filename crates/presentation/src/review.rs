@@ -326,6 +326,15 @@ pub(crate) fn wire(app: &Rc<App>, data: &Data) {
             window.set_page(0);
         });
     });
+    let a = app.clone();
+    data.on_open_set(move |set| {
+        a.review.borrow_mut().current = set.into();
+        a.with(|window, data| {
+            data.set_notice("".into());
+            render(&a, data, &a.review.borrow());
+            window.set_page(0);
+        });
+    });
     wire_editor(app, data);
 }
 

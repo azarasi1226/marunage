@@ -5,6 +5,7 @@
 
 mod account;
 mod amount;
+mod chat;
 mod closing;
 mod date;
 mod draft;
@@ -22,6 +23,7 @@ pub use account::{
     Account, AccountName, AccountRepository, Chart, Kind, Place, Role, Statement, find_account, role_id,
 };
 pub use amount::Amount;
+pub use chat::{Chat, ChatRepository, Message};
 pub use closing::{ClosingRepository, Closings, carry_over, check_open};
 pub use date::Date;
 pub use draft::{Draft, DraftBody, DraftLine, DraftRepository, NewDraft, NewDraftSet, approve_all, read_title};

@@ -36,6 +36,7 @@ component Step inherits Rectangle {
     in property <bool> last;
     in property <bool> busy;
     callback open-review();
+    property <color> dot: root.message.kind == 2 ? Theme.add : root.message.kind == 4 ? Theme.remove : Theme.sub;
     // つなぐ線
     if !last: Rectangle { x: 6px; y: 14px; width: 1px; height: root.height; background: Theme.line; }
     Rectangle {
@@ -44,15 +45,16 @@ component Step inherits Rectangle {
         width: 7px;
         height: 7px;
         border-radius: 3.5px;
-        background: root.message.kind == 2 ? Theme.add : Theme.sub;
+        background: root.dot;
     }
     VerticalLayout {
         padding-left: 22px;
         padding-bottom: 14px;
         spacing: 2px;
         if root.message.kind == 1: Text { text: root.message.text; min-width: 0px; color: Theme.ink; wrap: word-wrap; }
+        if root.message.kind == 4: Text { text: root.message.text; min-width: 0px; color: Theme.remove; wrap: word-wrap; }
         if root.message.kind == 2: Text { text: root.message.text; color: Theme.ink; font-weight: 700; }
-        if root.message.kind == 2: Text { text: root.message.detail; min-width: 0px; color: Theme.sub; font-size: 13px; wrap: word-wrap; }
+        if root.message.kind == 2 && root.message.detail != "": Text { text: root.message.detail; min-width: 0px; color: Theme.sub; font-size: 13px; wrap: word-wrap; }
         if root.message.kind == 3: Rectangle {
             height: 48px;
             border-radius: 8px;
@@ -63,11 +65,11 @@ component Step inherits Rectangle {
                 padding-left: 12px;
                 padding-right: 12px;
                 spacing: 8px;
-                Label { text: Data.chat-order; font-weight: 700; horizontal-stretch: 1; min-width: 0px; }
-                if Data.chat-waiting > 0: Sub { text: Data.chat-waiting + "件"; }
-                Text { text: Data.chat-waiting > 0 ? "確認する" : "確認済み"; color: Data.chat-waiting > 0 ? Theme.accent : Theme.sub; font-weight: 700; vertical-alignment: center; }
+                Label { text: root.message.text; font-weight: 700; horizontal-stretch: 1; min-width: 0px; }
+                if root.message.waiting > 0: Sub { text: root.message.waiting + "件"; }
+                Text { text: root.message.waiting > 0 ? "確認する" : "確認済み"; color: root.message.waiting > 0 ? Theme.accent : Theme.sub; font-weight: 700; vertical-alignment: center; }
             }
-            link := TouchArea { mouse-cursor: self.enabled ? pointer : default; enabled: Data.chat-waiting > 0; clicked => { root.open-review(); } }
+            link := TouchArea { mouse-cursor: self.enabled ? pointer : default; enabled: root.message.waiting > 0; clicked => { root.open-review(); } }
         }
     }
 }
@@ -118,8 +120,8 @@ component Composer inherits Rectangle {
         }
         HorizontalLayout {
             spacing: 4px;
-            IconButton { icon: "M 17.5 11 L 11.5 17 C 10 18.5 7.6 18.5 6.2 17 C 4.8 15.6 4.8 13.3 6.2 11.9 L 12.4 5.7 C 13.4 4.7 15 4.7 15.9 5.7 C 16.9 6.7 16.9 8.2 15.9 9.2 L 10 15.1 C 9.5 15.6 8.7 15.6 8.2 15.1 C 7.7 14.6 7.7 13.9 8.2 13.4 L 13.5 8.1"; label: "ファイルを付ける"; }
-            Rectangle {
+            if Data.complete: IconButton { icon: "M 17.5 11 L 11.5 17 C 10 18.5 7.6 18.5 6.2 17 C 4.8 15.6 4.8 13.3 6.2 11.9 L 12.4 5.7 C 13.4 4.7 15 4.7 15.9 5.7 C 16.9 6.7 16.9 8.2 15.9 9.2 L 10 15.1 C 9.5 15.6 8.7 15.6 8.2 15.1 C 7.7 14.6 7.7 13.9 8.2 13.4 L 13.5 8.1"; label: "ファイルを付ける"; }
+            if Data.complete: Rectangle {
                 width: 84px;
                 border-radius: 6px;
                 background: pick.has-hover ? Theme.line : transparent;
@@ -283,7 +285,7 @@ export component ChatPanel inherits Rectangle {
                     if m.kind != 0: Step {
                         message: m;
                         last: i == Data.messages.length - 1 ? !Data.working : Data.messages[i + 1].kind == 0;
-                        open-review => { Data.open-chat-order(); root.open-review(); }
+                        open-review => { Data.open-set(m.set); root.open-review(); }
                     }
                 }
                 if Data.working: HorizontalLayout {

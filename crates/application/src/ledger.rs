@@ -1,9 +1,9 @@
 //! 画面から呼ぶ窓口。保存先をユースケースに渡すだけで、処理は書かない。
 //! 機能の説明は、同じ名前のファイルにある。
 use crate::{
-    Account, AccountInput, Backup, Books, Change, Date, Draft, DraftSet, EntryInput, EntryView, Filter, Kind, Month,
-    Opening, Place, Posting, Ratio, Recurring, Recurrings, Result, Store, Theme, account, backup, closing, draft,
-    entry, opening, ratio, recurring, report, stock, sync, theme,
+    Account, AccountInput, Backup, Books, Change, ChatSummary, ChatView, Date, Draft, DraftSet, EntryInput, EntryView,
+    Filter, Kind, Message, Month, Opening, Place, Posting, Prompt, Ratio, Recurring, Recurrings, Result, Store, Theme,
+    account, backup, chat, closing, draft, entry, opening, ratio, recurring, report, stock, sync, theme,
 };
 use std::path::{Path, PathBuf};
 
@@ -83,6 +83,28 @@ impl Ledger {
 
     pub fn set_backup_folder(&mut self, folder: &Path) -> Result<()> {
         backup::set_backup_folder(&mut *self.store, folder)
+    }
+
+    // チャット
+
+    pub fn chats(&self) -> Result<Vec<ChatSummary>> {
+        chat::chats(&*self.store)
+    }
+
+    pub fn open_chat(&self, id: i64) -> Result<ChatView> {
+        chat::open_chat(&*self.store, id)
+    }
+
+    pub fn ask_ai(&mut self, chat: Option<i64>, text: &str, year: u16, today: Date) -> Result<(i64, Prompt)> {
+        chat::ask_ai(&mut *self.store, chat, text, year, today)
+    }
+
+    pub fn hear_ai(&mut self, chat: i64, message: Message) -> Result<()> {
+        chat::hear_ai(&mut *self.store, chat, message)
+    }
+
+    pub fn rename_chat(&mut self, chat: i64, title: &str) -> Result<()> {
+        chat::rename_chat(&mut *self.store, chat, title)
     }
 
     // 年の締め

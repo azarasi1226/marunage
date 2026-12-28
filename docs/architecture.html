@@ -48,6 +48,7 @@
 │  │     └─ draft/       下書き
 │  ├─ infrastructure/
 │  │  ├─ migrations/     データベースを作るSQL
+│  │  ├─ src/ai/         Claude Codeを動かす
 │  │  ├─ src/sqlite/     保存先の実装。application と同じ分け方
 │  │  └─ tests/          機能のテスト
 │  ├─ presentation/
@@ -63,7 +64,7 @@
 <div class="scroll"><table><thead><tr><th>場所</th><th>役割</th><th>依存先</th></tr></thead><tbody>
 <tr><td><code>crates/domain</code></td><td>帳簿の決まりと、保存先への約束(<code>repository.rs</code>)。決まりを破る値や仕訳は、そもそも作れない</td><td>なし。外部の部品も使わない</td></tr>
 <tr><td><code>crates/application</code></td><td>機能と、その窓口(<code>Ledger</code>、<code>Assistant</code>)。読み出し、domainに決まりを確かめてもらい、保存する</td><td>domain</td></tr>
-<tr><td><code>crates/infrastructure</code></td><td>保存先の実装。今はSQLite。CSVの読み取りやPDFの出力もここに足す</td><td>application、domain、rusqlite</td></tr>
+<tr><td><code>crates/infrastructure</code></td><td>保存先(SQLite)と、AIを動かす部分の実装。CSVの読み取りやPDFの出力もここに足す</td><td>application、domain、rusqlite、serde_json</td></tr>
 <tr><td><code>crates/presentation</code></td><td>画面。今はSlint</td><td>application、Slint</td></tr>
 <tr><td><code>crates/mcp</code></td><td>AIからの入り口</td><td>application、rmcp</td></tr>
 <tr><td><code>crates/bootstrap</code></td><td>exeの入り口。保存先を選び、画面かMCPに渡す</td><td>application、infrastructure、presentation、mcp</td></tr>

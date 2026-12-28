@@ -45,8 +45,7 @@ export component SettingsPage inherits VerticalLayout {
     Bar {
         side: 8px;
         Tabs {
-            names: Data.complete ? ["開始残高", "勘定科目", "家事按分", "AI", "バックアップ", "表示"] : ["開始残高", "勘定科目", "家事按分", "バックアップ", "表示"];
-            ids: Data.complete ? [0, 1, 2, 3, 4, 5] : [0, 1, 2, 4, 5];
+            names: ["開始残高", "勘定科目", "家事按分", "AI", "バックアップ", "表示"];
             current <=> root.tab; }
     }
     VerticalLayout {

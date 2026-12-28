@@ -46,12 +46,14 @@ export struct Ratio { account: int, percent: string }
 export struct Part { name: string, opening: string, amount: string, rows: [Holding] }
 // 保存してあるバックアップ
 export struct Backup { made: string, auto: bool }
-// 前のチャット。order=作った依頼の番号(なければ -1) waiting=その承認待ちの件数
-export struct Chat { title: string, day: string, order: int, order-title: string, waiting: int }
+// 前のチャット。waiting=作った下書きのうち、承認待ちの件数
+export struct Chat { title: string, day: string, waiting: int }
 export struct Message {
-    kind: int, // 0=自分 1=AIの返事 2=AIがしたこと 3=下書きへの入り口
+    kind: int, // 0=自分 1=AIの返事 2=AIがしたこと 3=下書きへの入り口 4=うまくいかなかった理由
     text: string,
     detail: string,
+    set: int, // 作った下書きのまとまり
+    waiting: int, // そのうち、承認待ちの件数
 }
 
 export global Data {
@@ -282,16 +284,15 @@ export global Data {
     in-out property <bool> claude: true;
     in-out property <bool> codex;
     out property <bool> connected: claude || codex;
+    in-out property <bool> finding; // 探しているところ
+    callback find-ai();
 
     in-out property <[Message]> messages;
     in-out property <string> chat-title;
     in-out property <[Chat]> chats; // 新しい順
     in-out property <int> chat: -1; // 開いているチャット。まだ送っていない新しいチャットは -1
     in-out property <bool> listing; // 履歴を出しているか
-    // 開いているチャットが作った依頼
-    in-out property <int> chat-waiting;
-    in-out property <string> chat-order;
-    callback open-chat-order();
+    callback open-set(int); // 作った下書きを、承認待ちで開く
     callback rename-chat(string);
     callback open-chat(int);
     in-out property <bool> working;

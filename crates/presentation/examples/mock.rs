@@ -566,14 +566,11 @@ fn main() -> Result<(), slint::PlatformError> {
 
     let f = act.clone();
     let weak = window.as_weak();
-    data.on_open_chat_order(move || {
-        let window = weak.unwrap();
-        let data = window.global::<Data>();
-        let chat = data.get_chats().row_data(data.get_chat() as usize).unwrap();
+    data.on_open_set(move |set| {
         // 見本の依頼は、どれも2027年の分
-        data.invoke_switch_year(2027);
+        weak.unwrap().global::<Data>().invoke_switch_year(2027);
         f(&|s| {
-            s.current = s.orders.iter().position(|o| chat.order == o.id).unwrap_or(s.current);
+            s.current = s.orders.iter().position(|o| set == o.id).unwrap_or(s.current);
             String::new()
         });
     });
@@ -745,14 +742,19 @@ fn closing(window: &AppWindow) {
     data.set_ratios(ModelRc::new(VecModel::from(vec![ratio("地代家賃"), ratio("水道光熱費")])));
 }
 
+thread_local! {
+    /// チャットの中身。並びは data.chats と同じ
+    static CHATS: Rc<RefCell<Vec<Rc<VecModel<Message>>>>> = Rc::default();
+}
+
 /// 決まった返事を、少しずつ出す
 fn chat(window: &AppWindow, gas: i32, card: i32) {
     let data = window.global::<Data>();
-    // それぞれのチャットの中身。並びは data.chats と同じ
-    let me = |text: &str| Message { kind: 0, text: text.into(), detail: "".into() };
-    let answer = |text: &str| Message { kind: 1, text: text.into(), detail: "".into() };
-    let step = |text: &str, detail: &str| Message { kind: 2, text: text.into(), detail: detail.into() };
-    let link = Message { kind: 3, ..Default::default() };
+    let me = |text: &str| Message { kind: 0, text: text.into(), ..Default::default() };
+    let answer = |text: &str| Message { kind: 1, text: text.into(), ..Default::default() };
+    let step =
+        |text: &str, detail: &str| Message { kind: 2, text: text.into(), detail: detail.into(), ..Default::default() };
+    let link = |set: i32| Message { kind: 3, set, ..Default::default() };
     let logs = [
         vec![
             me("1〜12月のガス代を入れて"),
@@ -760,7 +762,7 @@ fn chat(window: &AppWindow, gas: i32, card: i32) {
             step("過去の仕訳を確認", "去年は水道光熱費 / 普通預金"),
             step("下書きを作成", "12件  58,820円"),
             answer("1〜12月のガス代を、12件の下書きにしました。科目は去年と同じ水道光熱費です。"),
-            link.clone(),
+            link(gas),
         ],
         vec![
             me("カード明細を仕分けて"),
@@ -768,7 +770,7 @@ fn chat(window: &AppWindow, gas: i32, card: i32) {
             step("過去の仕訳を確認", "同じ店の科目を調べる"),
             step("下書きを作成", "92件"),
             answer("カード明細を下書きにしました。科目が分からないものなど、10件は確認してください。"),
-            link,
+            link(card),
         ],
         vec![
             me("今年の経費はいくら?"),
@@ -776,14 +778,15 @@ fn chat(window: &AppWindow, gas: i32, card: i32) {
             answer("327,700円です。一番多いのは地代家賃の168,000円です。"),
         ],
     ];
-    let chat =
-        |title: &str, day: &str, order: i32| Chat { title: title.into(), day: day.into(), order, ..Default::default() };
+    let chat = |title: &str, day: &str| Chat { title: title.into(), day: day.into(), ..Default::default() };
     let chats = Rc::new(VecModel::from(vec![
-        chat("1〜12月のガス代", "1/10", gas),
-        chat("カード明細の仕分け", "1/10", card),
-        chat("今年の経費", "1/8", -1),
+        chat("1〜12月のガス代", "1/10"),
+        chat("カード明細の仕分け", "1/10"),
+        chat("今年の経費", "1/8"),
     ]));
-    let logs = Rc::new(RefCell::new(logs.map(|l| Rc::new(VecModel::from(l))).to_vec()));
+    let saved = logs.map(|l| Rc::new(VecModel::from(l))).to_vec();
+    let logs = CHATS.with(Rc::clone);
+    *logs.borrow_mut() = saved;
     data.set_chats(chats.clone().into());
     let (weak, l) = (window.as_weak(), logs.clone());
     data.on_open_chat(move |i| {
@@ -794,7 +797,6 @@ fn chat(window: &AppWindow, gas: i32, card: i32) {
         data.set_messages(l.borrow()[i as usize].clone().into());
         data.set_chat_title(data.get_chats().row_data(i as usize).unwrap().title);
         data.set_listing(false);
-        show_waiting(&data);
     });
     let timer = Rc::new(Timer::default());
 
@@ -804,27 +806,27 @@ fn chat(window: &AppWindow, gas: i32, card: i32) {
         let data = window.global::<Data>();
         // 最初に送ったときに、履歴に載せる
         if data.get_chat() < 0 {
-            chats.insert(0, chat(&text, "1/10", -1));
+            chats.insert(0, chat(&text, "1/10"));
             logs.borrow_mut().insert(0, Rc::new(VecModel::default()));
             data.invoke_open_chat(0);
         }
         data.set_listing(false);
         let rows = logs.borrow()[data.get_chat() as usize].clone();
-        rows.push(Message { kind: 0, text, detail: "".into() });
+        rows.push(Message { kind: 0, text, ..Default::default() });
         data.set_working(true);
         let answer: Vec<char> = "これはモックなので、決まった返事だけを出しています。本物では、ここにAIが調べた結果が出て、下書きができると確認するボタンが付きます。".chars().collect();
         let (weak, rows, tick) = (weak.clone(), rows.clone(), RefCell::new(0usize));
         t.start(slint::TimerMode::Repeated, Duration::from_millis(40), move || {
             *tick.borrow_mut() += 1;
-            let step = |text: &str, detail: &str| rows.push(Message { kind: 2, text: text.into(), detail: detail.into() });
+            let step = |text: &str, detail: &str| rows.push(Message { kind: 2, text: text.into(), detail: detail.into(), ..Default::default() });
             match *tick.borrow() {
                 20 => step("明細を検索", "見本の動き"),
                 45 => step("過去の仕訳を確認", "見本の動き"),
-                70 => rows.push(Message { kind: 1, text: "".into(), detail: "".into() }),
+                70 => rows.push(Message { kind: 1, ..Default::default() }),
                 n if n > 70 => {
                     let shown = ((n - 70) * 2).min(answer.len());
                     let text: String = answer[..shown].iter().collect();
-                    rows.set_row_data(rows.row_count() - 1, Message { kind: 1, text: text.into(), detail: "".into() });
+                    rows.set_row_data(rows.row_count() - 1, Message { kind: 1, text: text.into(), ..Default::default() });
                     if shown == answer.len() {
                         weak.unwrap().global::<Data>().invoke_stop();
                     }
@@ -847,7 +849,6 @@ fn chat(window: &AppWindow, gas: i32, card: i32) {
         data.set_chat_title("新しいチャット".into());
         data.set_messages(ModelRc::default());
         data.set_listing(false);
-        show_waiting(&data);
     });
     let weak = window.as_weak();
     data.on_rename_chat(move |title| {
@@ -856,6 +857,22 @@ fn chat(window: &AppWindow, gas: i32, card: i32) {
         let (chats, i) = (data.get_chats(), data.get_chat() as usize);
         chats.set_row_data(i, Chat { title: title.clone(), ..chats.row_data(i).unwrap() });
         data.set_chat_title(title);
+    });
+    // まだのAIを1つ見つけたことにする
+    let weak = window.as_weak();
+    data.on_find_ai(move || {
+        weak.unwrap().global::<Data>().set_finding(true);
+        let weak = weak.clone();
+        Timer::single_shot(Duration::from_secs(1), move || {
+            let window = weak.unwrap();
+            let data = window.global::<Data>();
+            if data.get_claude() {
+                data.set_codex(true)
+            } else {
+                data.set_claude(true)
+            }
+            data.set_finding(false);
+        });
     });
     data.invoke_open_chat(0);
 }
@@ -890,14 +907,9 @@ fn render(window: &AppWindow, state: &State, notice: &str) {
     if last {
         data.set_last_waiting(data.get_waiting());
     }
-    let chats = data.get_chats();
-    for (i, mut c) in chats.iter().enumerate().filter(|_| last) {
-        let order = state.orders.iter().find(|o| c.order == o.id);
-        c.waiting = order.map_or(0, |o| o.drafts.len() as i32);
-        c.order_title = order.map_or(c.order_title, |o| o.title.as_str().into());
-        put(&chats, i, c);
+    if last {
+        show_waiting(&data, state);
     }
-    show_waiting(&data);
 
     // 抜けチェックの「承認待ち」「抜け」「済」を、下書きの今の状態に合わせる
     for rule in data.get_rules().iter() {
@@ -919,10 +931,21 @@ fn render(window: &AppWindow, state: &State, notice: &str) {
     presentation::review::put_groups(&data, groups.to_vec());
 }
 
-fn show_waiting(data: &Data) {
-    let chat = data.get_chats().row_data(data.get_chat() as usize).unwrap_or_default();
-    data.set_chat_waiting(chat.waiting);
-    data.set_chat_order(chat.order_title);
+/// チャットに出す、作った下書きの残り
+fn show_waiting(data: &Data, state: &State) {
+    let logs = CHATS.with(Rc::clone);
+    for (i, rows) in logs.borrow().iter().enumerate() {
+        for (n, mut m) in rows.iter().enumerate().filter(|(_, m)| m.kind == 3) {
+            let order = state.orders.iter().find(|o| m.set == o.id);
+            m.waiting = order.map_or(0, |o| o.drafts.len() as i32);
+            m.text = order.map_or(m.text, |o| o.title.as_str().into());
+            if let Some(mut c) = data.get_chats().row_data(i) {
+                c.waiting = m.waiting;
+                put(&data.get_chats(), i, c);
+            }
+            put(&rows.clone().into(), n, m);
+        }
+    }
 }
 
 fn count_missing(data: &Data) {

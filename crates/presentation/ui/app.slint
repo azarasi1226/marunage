@@ -190,7 +190,7 @@ export component AppWindow inherits Window {
                     }
                 } }
                 Rectangle { horizontal-stretch: 1; }
-                if Data.complete: VerticalLayout { alignment: center; ChatToggle { text: Data.connected ? "チャット" : "AIをつなぐ"; on: root.chat && Data.connected; clicked => { if Data.connected { root.chat = !root.chat; } else { root.open-ai(); } } } }
+                VerticalLayout { alignment: center; ChatToggle { text: Data.connected || Data.finding ? "チャット" : "AIをつなぐ"; on: root.chat && (Data.connected || Data.finding); clicked => { if Data.connected || Data.finding { root.chat = !root.chat; } else { root.open-ai(); } } } }
             }
         }
         Line { }
@@ -252,8 +252,8 @@ export component AppWindow inherits Window {
                 if root.page == 4: ImportPage { }
                 if root.page == 5: SettingsPage { tab <=> root.tab; }
             }
-            if Data.complete && root.chat && Data.connected: Rectangle { width: 1px; background: Theme.line; }
-            if Data.complete && root.chat && Data.connected: ChatPanel { width: 340px; connect => { root.open-ai(); } open-review => { root.page = 0; } }
+            if root.chat && Data.connected: Rectangle { width: 1px; background: Theme.line; }
+            if root.chat && Data.connected: ChatPanel { width: 340px; connect => { root.open-ai(); } open-review => { root.page = 0; } }
         }
     }
     if root.tip >= 0: Rectangle {

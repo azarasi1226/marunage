@@ -127,6 +127,15 @@ async fn talk() {
         assert!(ok, "{text}");
         assert_eq!(ledger.pending().unwrap()[0].drafts[0].draft.problem(), None);
         assert_eq!(c.read("entry_history", json!({"no": 1})).await[0]["action"], "作成");
+        // 名前を頼みごとに付けてくるAIもある
+        let meta = json!({
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientInfo": {"name": "codex-mcp-client", "version": "1"},
+            "io.modelcontextprotocol/clientCapabilities": {},
+        });
+        let set = json!({"year": 2027, "title": "電気代 5月", "changes": [power("2027-05-13")]});
+        c.ask("tools/call", json!({"name": "propose_changes", "arguments": set, "_meta": meta})).await;
+        assert_eq!(ledger.pending().unwrap()[1].created_by, "Codex");
         // 両方の端を閉じると、相手も終わる
     };
     tokio::join!(serving, talking);

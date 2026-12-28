@@ -5,14 +5,14 @@ SQL = "".join(p.read_text("utf-8") for p in sorted((ROOT / "crates/infrastructur
 e = html.escape
 # 図での置き場所。表を足したらここにも足す(足し忘れるとエラーになる)
 GROUPS = [
-    ("集める", ["sources", "source_items", "recurring_rules", "recurring_rule_lines"]),
+    ("集める", ["sources", "source_items"]),
     ("下書き", ["change_sets", "drafts", "draft_lines"]),
     ("帳簿", ["entries", "entry_revisions", "entry_lines"]),
     ("科目と決算書", ["statement_lines", "accounts", "business_ratios", "closings", "closing_balances"]),
 ]
-ALONE = ["chats", "chat_messages", "watches", "watch_skips", "stocks", "setting_log", "preferences", "saved_searches"]
+ALONE = ["chats", "chat_messages", "watches", "watch_skips", "stocks", "setting_log", "preferences"]
 # 線が重なるので図では省き、欄の「→」だけで示す関係
-SKIP = {("recurring_rule_lines", "accounts"), ("draft_lines", "accounts"), ("closing_balances", "accounts")}
+SKIP = {("draft_lines", "accounts"), ("closing_balances", "accounts")}
 
 title = dict(re.findall(r"^-- @ (\w+) (.+)$", SQL, re.M))
 notes = {}
@@ -20,6 +20,8 @@ for name, body in re.findall(r"CREATE TABLE (\w+) \((.*?)\n\) STRICT;", SQL, re.
     notes[name] = dict(re.findall(r"^  (\w+)\s+(?:TEXT|INTEGER)\b.*?-- (.+)$", body, re.M))
 for name, col, note in re.findall(r"^ALTER TABLE (\w+) ADD COLUMN (\w+) .*?; -- (.+)$", SQL, re.M):
     notes[name][col] = note
+for old, new in re.findall(r"^ALTER TABLE (\w+) RENAME TO (\w+);$", SQL, re.M):  # 作り直した表
+    notes[new] = notes.pop(old)
 db = sqlite3.connect(":memory:"); db.executescript(SQL)
 tables = [r[0] for r in db.execute("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%'")]
 placed = [t for _, g in GROUPS for t in g] + ALONE
@@ -96,7 +98,7 @@ svg .col,svg .tn{{font-family:"Cascadia Code",Consolas,monospace}}svg .pk{{font-
 <h1>ER図</h1></header>
 <div class="er" tabindex="0" role="region" aria-label="ER図"><svg viewBox="0 0 {width} {height}" role="img" aria-label="表の関係。内容は下の表の定義と同じ">{"".join(s)}</svg></div>
 <main>
-<p>枝分かれは「多」、短い棒は「1」。緑の太枠は追記だけできる表。<code>draft_lines</code>、<code>recurring_rule_lines</code>、<code>closing_balances</code>から<code>accounts</code>への線は省略。</p>
+<p>枝分かれは「多」、短い棒は「1」。緑の太枠は追記だけできる表。<code>draft_lines</code>、<code>closing_balances</code>から<code>accounts</code>への線は省略。</p>
 <p><code>crates/infrastructure/migrations/</code>から<code>python3 tools/gen_er.py</code>で生成。</p>
 {defs}
 </main></body></html>

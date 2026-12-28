@@ -127,7 +127,6 @@ impl BackupStore for SqliteLedger {
         if version == 0 || !ours || !is_sound(&db).map_err(bad)? {
             return Err(Error::BadBackup);
         }
-        db.pragma_update(None, "foreign_keys", true).map_err(storage)?;
         migrate(&mut db)?;
         copy(&db, &mut self.db).map_err(storage)
     }

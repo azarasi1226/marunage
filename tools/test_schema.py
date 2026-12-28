@@ -27,8 +27,8 @@ class Schema(unittest.TestCase):
         except Exception:
             c.execute("ROLLBACK"); raise
 
-    def draft(self, id, action, no=None, base=None, rule=None, month=None):
-        self.c.execute("INSERT INTO drafts(id,change_set_id,action,entry_no,base_rev,reason,recurring_rule_id,recurring_month) VALUES (?,1,?,?,?,'r',?,?)", (id, action, no, base, rule, month))
+    def draft(self, id, action, no=None, base=None):
+        self.c.execute("INSERT INTO drafts(id,change_set_id,action,entry_no,base_rev,reason) VALUES (?,1,?,?,?,'r')", (id, action, no, base))
 
     def ng(self, msg, f, *a, **k):
         with self.assertRaisesRegex(sqlite3.IntegrityError, msg): f(*a, **k)
@@ -84,12 +84,5 @@ class Schema(unittest.TestCase):
         self.ng("書き換え", c.execute, "INSERT OR REPLACE INTO closing_balances VALUES (1,2,900)")
         self.ng("消せません", c.execute, "DELETE FROM closing_balances")
         self.ng("消せません", c.execute, "DELETE FROM closings")
-
-    def test_monthly_once(self):
-        self.c.execute("INSERT INTO recurring_rules(id,name,day_of_month,summary,start_month) VALUES (1,'家賃',27,'家賃','2027-01')")
-        self.draft(1, "create", rule=1, month="2027-06")
-        self.ng("UNIQUE", self.draft, 2, "create", rule=1, month="2027-06")
-        self.c.execute("UPDATE drafts SET status='rejected',decided_at='x' WHERE id=1")
-        self.draft(2, "create", rule=1, month="2027-06")
 
 if __name__ == "__main__": unittest.main()

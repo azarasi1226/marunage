@@ -94,7 +94,7 @@ pub(in crate::sqlite) fn write_revision(tx: &Connection, new: &Revision, draft: 
     tx.execute(
         "INSERT INTO entry_revisions (entry_no, rev, action, date, summary, partner, reason, draft_id, origin, recorded_by)
          VALUES (?1,?2,?3,?4,?5,?6,?7,?8, COALESCE(
-           (SELECT iif(recurring_rule_id IS NULL, 'ai', 'rule') FROM drafts WHERE id=?8), 'human'), '本人')",
+           (SELECT 'ai' FROM drafts WHERE id=?8), 'human'), '本人')",
         params![
             no,
             rev,

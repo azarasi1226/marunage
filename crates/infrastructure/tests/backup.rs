@@ -157,3 +157,52 @@ fn keeps_the_file_as_it_was_before_updating_it() {
     put(&mut l, "x");
     assert_eq!(version("ledger.v1.db"), 1);
 }
+
+#[test]
+fn drafts_and_books_survive_the_rebuilding() {
+    let dir = Folder::new("rebuild");
+    let path = dir.0.join("ledger.db");
+    let db = rusqlite::Connection::open(&path).unwrap();
+    let mut files: Vec<_> = std::fs::read_dir("migrations").unwrap().map(|f| f.unwrap().path()).collect();
+    files.sort();
+    files.iter().take(16).for_each(|f| db.execute_batch(&std::fs::read_to_string(f).unwrap()).unwrap());
+    db.execute_batch(
+        "PRAGMA user_version=16; PRAGMA foreign_keys=ON;
+         INSERT INTO change_sets (id, title, created_by) VALUES (1,'6月分','AI');
+         INSERT INTO drafts (id, change_set_id, action, date, summary, reason, settled) VALUES
+           (1,1,'create','2027-06-13','電気代','',0), (2,1,'create','2027-06-14','ガス代','',1), (3,1,'create','2027-06-15','水道代','',0);
+         INSERT INTO draft_lines SELECT d.id, 1, 'debit', (SELECT id FROM accounts WHERE name='水道光熱費'), 500 FROM drafts d;
+         INSERT INTO draft_lines SELECT d.id, 2, 'credit', (SELECT id FROM accounts WHERE name='普通預金'), 500 FROM drafts d;
+         BEGIN;
+         INSERT INTO entries (no) VALUES (1);
+         INSERT INTO entry_lines SELECT 1, 1, l.line_no, l.side, l.account_id, a.name, l.amount
+           FROM draft_lines l JOIN accounts a ON a.id = l.account_id WHERE l.draft_id = 1;
+         INSERT INTO entry_revisions (entry_no, rev, action, date, summary, origin, recorded_by, draft_id)
+           VALUES (1,1,'create','2027-06-13','電気代','ai','本人',1);
+         UPDATE drafts SET status='approved', decided_at='x' WHERE id=1;
+         UPDATE drafts SET status='rejected', decided_at='x' WHERE id=3;
+         COMMIT;",
+    )
+    .unwrap();
+    let all = |db: &rusqlite::Connection, sql: &str| -> Vec<String> {
+        db.prepare(sql).unwrap().query_map([], |r| r.get(0)).unwrap().map(|r| r.unwrap()).collect()
+    };
+    let drafts = "SELECT concat_ws('|', id, date, summary, status, decided_at, settled) FROM drafts ORDER BY id";
+    let lines = "SELECT concat_ws('|', draft_id, line_no, side, account_id, amount) FROM draft_lines ORDER BY 1";
+    let before = (all(&db, drafts), all(&db, lines));
+    drop(db);
+
+    let mut l = open(&dir.0);
+    let waiting = l.pending().unwrap().remove(0).drafts;
+    assert_eq!(waiting.len(), 1);
+    assert_eq!(l.entries(2027).unwrap().len(), 1);
+    // 残っている下書きも、これまでどおり承認できる
+    l.approve(&[&waiting[0].draft]).unwrap();
+    assert_eq!(l.entries(2027).unwrap().len(), 2);
+    let db = rusqlite::Connection::open(&path).unwrap();
+    assert_eq!(all(&db, lines), before.1);
+    assert_eq!(all(&db, drafts)[0], before.0[0]);
+    assert_eq!(all(&db, drafts)[2], before.0[2]);
+    assert!(db.execute("DELETE FROM drafts WHERE id=1", []).is_err());
+    assert!(all(&db, "SELECT name FROM sqlite_schema WHERE name LIKE '%recurring%' OR name LIKE 'saved%'").is_empty());
+}

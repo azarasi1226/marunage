@@ -21,7 +21,7 @@ mod stock;
 mod sync;
 mod theme;
 
-const MIGRATIONS: [&str; 16] = [
+const MIGRATIONS: [&str; 17] = [
     include_str!("../../migrations/0001_init.sql"),
     include_str!("../../migrations/0002_accounts.sql"),
     include_str!("../../migrations/0003_opening.sql"),
@@ -38,6 +38,7 @@ const MIGRATIONS: [&str; 16] = [
     include_str!("../../migrations/0014_receipt_twins.sql"),
     include_str!("../../migrations/0015_bills.sql"),
     include_str!("../../migrations/0016_doubts.sql"),
+    include_str!("../../migrations/0017_drop_unused.sql"),
 ];
 
 pub struct SqliteLedger {
@@ -81,7 +82,6 @@ impl SqliteLedger {
     }
     fn setup(mut db: Connection, backup_folder: PathBuf) -> Result<Self> {
         db.busy_timeout(Duration::from_secs(5)).map_err(storage)?;
-        db.pragma_update(None, "foreign_keys", true).map_err(storage)?;
         migrate(&mut db)?;
         Ok(Self { opened_at: db.total_changes(), db, backup_folder })
     }
@@ -94,6 +94,14 @@ fn version(db: &Connection) -> Result<usize> {
 
 /// 済んだ番号を user_version に残し、続きだけを実行する
 fn migrate(db: &mut Connection) -> Result<()> {
+    // 表を作り直す間に、つながった行まで消えないように、その間だけ外す。外すのは、まとまりの外でしかできない
+    db.pragma_update(None, "foreign_keys", false).map_err(storage)?;
+    let done = update(db);
+    db.pragma_update(None, "foreign_keys", true).map_err(storage)?;
+    done
+}
+
+fn update(db: &mut Connection) -> Result<()> {
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate).map_err(storage)?;
     let done = version(&tx)?;
     if done > MIGRATIONS.len() {
@@ -101,6 +109,12 @@ fn migrate(db: &mut Connection) -> Result<()> {
     }
     for sql in &MIGRATIONS[done..] {
         tx.execute_batch(sql).map_err(storage)?;
+    }
+    if done < MIGRATIONS.len() {
+        let loose = tx.prepare("PRAGMA foreign_key_check").and_then(|mut q| q.exists([])).map_err(storage)?;
+        if loose {
+            return Err(Error::Storage("帳簿を新しい形にできませんでした。元の帳簿は変えていません".into()));
+        }
     }
     tx.pragma_update(None, "user_version", MIGRATIONS.len() as i64).map_err(storage)?;
     tx.commit().map_err(storage)

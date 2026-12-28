@@ -136,11 +136,11 @@ pub fn show(app: &App, data: &Data) -> Result<()> {
         info: info(app, s).into(),
         note: match s.kind {
             SourceKind::Receipt => (&s.text).into(),
-            SourceKind::Csv if s.unread == 0 => "".into(),
-            SourceKind::Csv => format!("日付か金額の読めない{}行を除きました", s.unread).into(),
+            _ => left_out(s).into(),
         },
         state: 0,
         receipt: s.kind == SourceKind::Receipt,
+        own: s.kind != SourceKind::Csv,
         wallet: if app.index(s.account_id) == private { PRIVATE } else { "口座を選ぶ" }.into(),
         account: Some(app.index(s.account_id)).filter(|i| *i != private).unwrap_or(-1),
     });
@@ -153,11 +153,18 @@ pub fn show(app: &App, data: &Data) -> Result<()> {
     Ok(())
 }
 
+/// 除いた行の知らせ
+fn left_out(s: &SourceView) -> String {
+    let say = |n: usize, why: &str| (n > 0).then(|| format!("{why}{n}行を除きました"));
+    let all = [say(s.old, "締めた年か使い始める前の"), say(s.unread, "日付か金額の読めない")];
+    all.into_iter().flatten().collect::<Vec<_>>().join("。")
+}
+
 fn info(app: &App, s: &SourceView) -> String {
     let day = |d: &str| if d.is_empty() { "日付が不明".into() } else { review::date(app, d) };
     let total = if s.total == 0 { "金額が不明".into() } else { format!("{}円", yen(s.total)) };
     match s.kind {
-        SourceKind::Csv => format!("{}件  {}〜{}", s.count, day(&s.from), day(&s.to)),
+        SourceKind::Csv | SourceKind::Bill => format!("{}件  {}〜{}", s.count, day(&s.from), day(&s.to)),
         SourceKind::Receipt if s.count > 1 => format!("{}枚  {total}", s.count),
         SourceKind::Receipt => format!("{total}  {}", day(&s.from)),
     }

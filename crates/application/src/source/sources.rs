@@ -17,6 +17,8 @@ pub struct SourceView {
     pub from: String,
     pub to: String,
     pub unread: usize,
+    /// 締めた年か、使い始めより前なので除いた行の数
+    pub old: usize,
 }
 
 pub trait SourcesQueryService {

@@ -24,7 +24,7 @@ td ul{margin:0;padding-left:1.2em}
 <tr><td>年末の在庫<br><code>Stock</code></td><td><ul><li>0円以上。0円と、まだ入れていないことは別</li></ul></td></tr>
 <tr><td>年の締め<br><code>Closings</code></td><td><ul><li>古い年から順に締める</li><li>締めを外すと、後の年の締めも外れる</li><li>締めた年の仕訳、開始残高、家事按分、年末の在庫は変えられない</li></ul></td></tr>
 <tr><td>見張り<br><code>Watch</code></td><td><ul><li>来なかった月は、抜けにしない</li><li>見張るのをやめた月から後は、抜けにしない</li><li>どちらも、抜けに戻せる</li></ul></td></tr>
-<tr><td>明細と領収書<br><code>Source</code></td><td><ul><li>行(<code>SourceItem</code>)が1つ以上ある。明細は、日付と金額がそろっている。領収書は、読めなければ空でもよい</li><li>領収書の日付は、今日より後か、一昨年より前の年なら空ける</li><li>口座は、資産か負債の科目。領収書は、個人のお金(事業主借)でもよい。決めるまで仕分けられない</li><li>1行が下書き1件になる。日付と金額は変えない</li><li>一度だけ仕分けられる。下書きを全部却下すれば、もう一度できる</li></ul></td></tr>
+<tr><td>明細と領収書<br><code>Source</code></td><td><ul><li>行(<code>SourceItem</code>)が1つ以上ある。明細は、日付と金額がそろっている。領収書は、読めなければ空でもよい</li><li>領収書の日付は、今日より後か、一昨年より前の年なら空ける</li><li>口座は、資産か負債の科目。領収書と料金の一覧は、個人のお金(事業主借)でもよい。決めるまで仕分けられない</li><li>1行が下書き1件になる。日付と金額は変えない</li><li>締めた年と、使い始める前の年の行は除く</li><li>一度だけ仕分けられる。下書きを全部却下すれば、もう一度できる</li></ul></td></tr>
 <tr><td>チャット<br><code>Chat</code></td><td><ul><li>最初に頼んだことの1行目が、題名になる。題名は変えられる</li><li>言葉は足すだけで、直したり消したりしない</li></ul></td></tr>
 </tbody></table></div>
 <h2>値</h2>
@@ -41,9 +41,9 @@ td ul{margin:0;padding-left:1.2em}
 <tr><td>操作 <code>Action</code></td><td>作成、変更、削除、復元</td></tr>
 <tr><td>決まって来るものの印 <code>RecurringKey</code></td><td>数字や記号を除いた名前と、借方と貸方の科目</td></tr>
 <tr><td>月の状態 <code>MonthState</code></td><td>来た、承認待ち、抜け、なくてよい、来ない月</td></tr>
-<tr><td>取り込んだものの種類 <code>SourceKind</code></td><td>明細、領収書</td></tr>
+<tr><td>取り込んだものの種類 <code>SourceKind</code></td><td>明細、料金の一覧、領収書</td></tr>
 <tr><td>明細の状態 <code>SourceState</code></td><td>これから、仕分け済み、却下済み</td></tr>
-<tr><td>明細の列 <code>Layout</code></td><td>日付、内容、金額がどの列か。金額(<code>MoneyColumns</code>)は、出金と入金が別の列、出金がマイナス、使った金額、別の列に向きがあるもの、の4通り</td></tr>
+<tr><td>明細の列 <code>Layout</code></td><td>表が何行目から何行目までか、何の料金か、日付、内容、金額がどの列か。金額(<code>MoneyColumns</code>)は、出金と入金が別の列、出金がマイナス、使った金額、別の列に向きがあるもの、の4通り</td></tr>
 <tr><td>科目の決め方 <code>Sorting</code></td><td>相手ごとの科目、摘要、理由。科目は分からなくてもよい</td></tr>
 <tr><td>チャットの言葉 <code>Message</code></td><td>頼んだこと、AIの返事、AIの作業、AIが出した下書き</td></tr>
 <tr><td>残高 <code>Balances</code></td><td>科目ごとの、借方の合計 − 貸方の合計</td></tr>

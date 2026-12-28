@@ -56,6 +56,8 @@ pub enum Error {
     NothingAsked,
     /// 日付と金額のそろった行が、1つもなかった
     NotStatement,
+    /// 締めた年か、使い始めより前の行しかなかった
+    OldRows,
     /// 写真に領収書がなかった
     NoReceipt,
     /// 読めない形式の写真
@@ -114,6 +116,7 @@ impl fmt::Display for Error {
             Self::ManyAccounts => write!(f, "科目が3つ以上あるので、仕訳の画面で入れてください"),
             Self::NothingAsked => write!(f, "頼みたいことを入れてください"),
             Self::NotStatement => write!(f, "明細として読めませんでした"),
+            Self::OldRows => write!(f, "締めた年か、使い始める前の行しかありません"),
             Self::NoReceipt => write!(f, "領収書が見つかりませんでした"),
             Self::BadPhoto => write!(f, "この写真は開けません。JPGかPNGにして入れてください"),
             Self::SameFile => write!(f, "取り込み済みのファイルです"),

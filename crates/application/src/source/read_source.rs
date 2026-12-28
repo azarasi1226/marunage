@@ -1,8 +1,9 @@
 use super::{DATA, ask, read_receipt::ReceiptJob};
 use crate::{
-    Account, AccountRepository, Ai, Date, Error, HappenedQueryService, Kind, Paper, Result, Role, SourceRepository,
+    Account, AccountRepository, Ai, ClosingRepository, Date, HappenedQueryService, Kind, OpeningRepository, Paper,
+    Result, Role, SourceKind, SourceRepository,
 };
-use domain::{Layout, MoneyColumns, Source, role_id};
+use domain::{Layout, MoneyColumns, Source, find_account, role_id};
 use serde::Deserialize;
 use std::{fmt::Write, path::Path, sync::atomic::AtomicBool};
 
@@ -31,21 +32,28 @@ pub trait SourceFiles: Send + Sync {
     fn show(&self, path: &Path) -> Result<()>;
 }
 
-const GUIDE: &str = r#"銀行かカードの明細のCSVの、はじめの部分を見せます。どの列に何があるかを、JSONだけで答えてください。
-{"date": [列], "text": [列], "money": {...}, "account": "科目"}
+const GUIDE: &str = r#"お金の動きが載っているCSVの、一部の行を見せます。どの列に何があるかを、JSONだけで答えてください。
+{"kind": "statement", "tables": [{"from": 行, "to": 行, "label": null, "date": [列], "text": [列], "money": {...}}], "account": "科目"}
+- kind は、銀行やカードの明細なら statement、電気、ガス、水道、電話などの会社が出した料金の一覧なら bill です。
+- tables は、支払いや入金の載っている表です。ふつうは1つ。違う表が縦に並んでいれば、表ごとに分けます。使用量だけの表のように、お金の載っていない表は入れません。
+- from と to は、その表の最初と最後の行の番号。最後の行が分からなければ、to は null にします。
+- label は、表の全部が同じものの料金のときの、摘要になる短い言葉(例: 電気代)。銀行やカードの明細なら null です。
 - 列は、[ ]の中の番号です。
-- date は、取引や利用の日。年、月、日が別の列なら、その順に3つ。
-- text は、相手や内容が分かる列。残高や番号の列は入れません。
-- money は、次のどれか1つ。残高の列を選ばないでください。
+- date は、取引や利用の日。年、月、日が別の列なら、その順に3つ。料金の一覧なら、請求か支払いの日です。
+- text は、相手や内容が分かる列。残高や番号の列は入れません。料金の一覧なら、何月分か分かる使用期間などの列です。
+- money は、次のどれか1つ。残高や使用量の列を選ばないでください。
   - 出金と入金が別の列: {"kind": "split", "out": 列, "in": 列}
   - 1つの列で、出金がマイナス: {"kind": "signed", "column": 列}
-  - 1つの列で、使った金額(カードの利用明細など): {"kind": "spent", "column": 列}
+  - 1つの列で、使った金額(カードの利用明細や、料金の一覧など): {"kind": "spent", "column": 列}
   - 金額が1つの列で、出金か入金かが別の列に言葉で書いてある: {"kind": "marked", "column": 列, "mark": 列, "out": ["出金を表す言葉"], "in": ["入金を表す言葉"]}
-- account は、この明細の口座やカードに当たる科目。下の一覧の名前をそのまま使います。カードなら、多くは未払金です。迷うときは null にします。
-- 銀行やカードの明細でなければ {} と答えてください。"#;
+- account は、この明細の口座やカードに当たる科目。下の一覧の名前をそのまま使います。カードなら、多くは未払金です。料金の一覧や、迷うときは null にします。
+- お金の動きが載っていなければ {"tables": []} と答えてください。"#;
 
-/// AIに見せる行と、1つのマスの長さ
+/// AIに見せる行。はじめと、表が変わったところ
 const ROWS: usize = 20;
+const AROUND: usize = 4;
+const MOST: usize = 100;
+/// 1つのマスの長さ
 const CELL: usize = 40;
 
 /// AIに読んでもらうところ。時間がかかるので、保存先とは切り離して動かせる
@@ -60,14 +68,17 @@ pub struct CsvJob {
     digest: String,
     rows: Vec<Vec<String>>,
     wallets: Vec<Account>,
+    /// 料金の一覧で、払ったところとして選んでおく科目
+    own: Account,
+    /// これより前の年は、もう仕訳を入れられない
+    first_year: Option<u16>,
 }
 
 /// 同じファイルを取り込んでいれば断る。前の下書きを全部却下していれば、もう一度仕分けられるようにして `None` を返す
-pub fn start_reading(
-    store: &mut (impl SourceRepository + AccountRepository + HappenedQueryService + ?Sized),
-    file: SourceFile,
-    today: Date,
-) -> Result<Option<ReadJob>> {
+pub fn start_reading<S>(store: &mut S, file: SourceFile, today: Date) -> Result<Option<ReadJob>>
+where
+    S: SourceRepository + AccountRepository + HappenedQueryService + OpeningRepository + ClosingRepository + ?Sized,
+{
     if let Some(mut same) = store.same_source(&file.digest)? {
         same.reopen()?;
         store.save_source(&same)?;
@@ -77,8 +88,11 @@ pub fn start_reading(
     let mut accounts = store.accounts()?;
     Ok(Some(match content {
         SourceContent::Rows(rows) => {
+            let opened = store.opening()?.filter(|e| !e.deleted).map(|e| e.body.date().year());
+            let first_year = opened.max(store.closed_through()?.map(|y| y + 1));
+            let own = find_account(&accounts, role_id(&accounts, Role::OwnerLoan)?)?.clone();
             accounts.retain(|a| a.shown && a.role.is_none() && matches!(a.kind, Kind::Asset | Kind::Liability));
-            ReadJob::Csv(CsvJob { name, digest, rows, wallets: accounts })
+            ReadJob::Csv(CsvJob { name, digest, rows, wallets: accounts, own, first_year })
         }
         SourceContent::Paper(paper) => {
             let own = role_id(&accounts, Role::OwnerLoan)?;
@@ -107,11 +121,21 @@ pub fn save_read(sources: &mut dyn SourceRepository, source: &Source) -> Result<
 
 #[derive(Deserialize)]
 struct Answer {
-    date: Option<Vec<usize>>,
+    kind: Option<String>,
+    #[serde(default)]
+    tables: Vec<Table>,
+    account: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct Table {
+    from: Option<usize>,
+    to: Option<usize>,
+    label: Option<String>,
+    date: Vec<usize>,
     #[serde(default)]
     text: Vec<usize>,
-    money: Option<Money>,
-    account: Option<String>,
+    money: Money,
 }
 
 #[derive(Deserialize)]
@@ -142,30 +166,55 @@ impl CsvJob {
         let names: Vec<_> = self.wallets.iter().map(|a| a.name.as_str()).collect();
         let guide = format!("{GUIDE}\n- {DATA}\n\n科目: {}", names.join("、"));
         let answer: Answer = ask(ai, guide, self.sample(), None, stop)?;
-        let date = answer.date.filter(|d| !d.is_empty()).ok_or(Error::NotStatement)?;
-        let money = match answer.money.ok_or(Error::NotStatement)? {
-            Money::Split { out, into } => MoneyColumns::Split { out, into },
-            Money::Signed { column } => MoneyColumns::Signed(column),
-            Money::Spent { column } => MoneyColumns::Spent(column),
-            Money::Marked { column, mark, out, into } => MoneyColumns::Marked { amount: column, mark, out, into },
-        };
-        let layout = Layout { date, text: answer.text, money };
-        let mut source = Source::new(&self.name, &self.digest, &layout, &self.rows)?;
+        let kind = if answer.kind.as_deref() == Some("bill") { SourceKind::Bill } else { SourceKind::Csv };
+        let tables: Vec<_> = answer.tables.into_iter().map(|t| t.layout(self.rows.len())).collect();
+        let mut source = Source::from_tables(kind, &self.name, &self.digest, &tables, &self.rows)?;
+        if let Some(year) = self.first_year {
+            source.drop_before(year)?;
+        }
+        if kind == SourceKind::Bill {
+            source.choose_account(&self.own)?;
+        }
         if let Some(account) = self.wallets.iter().find(|a| answer.account.as_deref() == Some(a.name.as_str())) {
             source.choose_account(account)?;
         }
         Ok(source)
     }
 
+    /// 表が変わると列の数も変わるので、その前後も見せる
     fn sample(&self) -> String {
-        let mut text = format!("ファイル名: {}\n", self.name);
-        for row in self.rows.iter().take(ROWS) {
-            for (i, cell) in row.iter().enumerate() {
+        let width = |i: usize| self.rows.get(i).map(Vec::len);
+        let turns: Vec<_> = (1..self.rows.len()).filter(|i| width(*i) != width(i - 1)).collect();
+        let near = |i: &usize| {
+            *i < ROWS || i + 1 == self.rows.len() || turns.iter().any(|t| (t.saturating_sub(1)..t + AROUND).contains(i))
+        };
+        let mut text = format!("ファイル名: {}\n全部で{}行\n", self.name, self.rows.len());
+        for i in (0..self.rows.len()).filter(near).take(MOST) {
+            let _ = write!(text, "{}行目: ", i + 1);
+            for (n, cell) in self.rows[i].iter().enumerate() {
                 let cell: String = cell.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(CELL).collect();
-                let _ = write!(text, "[{i}]{cell} ");
+                let _ = write!(text, "[{n}]{cell} ");
             }
             text.push('\n');
         }
         text
+    }
+}
+
+impl Table {
+    fn layout(self, last: usize) -> Layout {
+        let money = match self.money {
+            Money::Split { out, into } => MoneyColumns::Split { out, into },
+            Money::Signed { column } => MoneyColumns::Signed(column),
+            Money::Spent { column } => MoneyColumns::Spent(column),
+            Money::Marked { column, mark, out, into } => MoneyColumns::Marked { amount: column, mark, out, into },
+        };
+        Layout {
+            rows: (self.from.unwrap_or(1), self.to.unwrap_or(last)),
+            label: self.label.unwrap_or_default(),
+            date: self.date,
+            text: self.text,
+            money,
+        }
     }
 }

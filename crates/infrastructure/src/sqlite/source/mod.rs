@@ -6,8 +6,12 @@ mod past_items;
 mod repository;
 mod sources;
 
-fn read_kind(r: &Row, i: usize) -> rusqlite::Result<SourceKind> {
-    Ok(if r.get_ref(i)?.as_str()? == "receipt" { SourceKind::Receipt } else { SourceKind::Csv })
+fn read_kind(r: &Row, kind: usize, bill: usize) -> rusqlite::Result<SourceKind> {
+    Ok(match (r.get_ref(kind)?.as_str()?, r.get(bill)?) {
+        ("receipt", _) => SourceKind::Receipt,
+        (_, true) => SourceKind::Bill,
+        (_, false) => SourceKind::Csv,
+    })
 }
 
 /// 仕分けたか、下書きが残っているかから決める。[`STATE`] と組で使う

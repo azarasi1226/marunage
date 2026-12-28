@@ -1,9 +1,13 @@
 use super::SourceItem;
 use crate::{Amount, Date, text::half_width};
 
-/// 明細のどの列に何があるか。列は0から数える
+/// 明細の1つの表の、どの列に何があるか。列は0から数える
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Layout {
+    /// ファイルの何行目から何行目までか。1から数える
+    pub rows: (usize, usize),
+    /// 表の全部が同じものの料金なら、その名前。例: ガス代
+    pub label: String,
     /// 年、月、日が別の列のこともある
     pub date: Vec<usize>,
     pub text: Vec<usize>,
@@ -27,7 +31,8 @@ impl Layout {
     /// 見出しや、日付も金額もない行は数えない
     pub(super) fn read(&self, rows: &[Vec<String>]) -> (Vec<SourceItem>, usize) {
         let (mut items, mut unread) = (vec![], 0);
-        for (i, row) in rows.iter().enumerate() {
+        let (from, to) = self.rows;
+        for (i, row) in rows.iter().enumerate().take(to).skip(from.saturating_sub(1)) {
             let date = read_date(&join(row, &self.date, "/"));
             match (date, self.money.read(row)) {
                 (Some(date), Some((amount, out))) => items.push(SourceItem {
@@ -36,7 +41,7 @@ impl Layout {
                     date: Some(date),
                     amount: Some(amount),
                     out,
-                    text: join(row, &self.text, " "),
+                    text: format!("{} {}", self.label, join(row, &self.text, " ")).trim().into(),
                 }),
                 (None, None) => {}
                 _ => unread += 1,
@@ -161,7 +166,8 @@ mod tests {
 
     fn read(money: MoneyColumns, rows: &[[&str; 4]]) -> (Vec<(i64, bool)>, usize) {
         let rows: Vec<Vec<String>> = rows.iter().map(|r| r.iter().map(|c| (*c).into()).collect()).collect();
-        let (items, unread) = Layout { date: vec![0], text: vec![1], money }.read(&rows);
+        let (items, unread) =
+            Layout { rows: (1, rows.len()), label: String::new(), date: vec![0], text: vec![1], money }.read(&rows);
         (items.iter().map(|i| (i.amount.unwrap().yen(), i.out)).collect(), unread)
     }
 

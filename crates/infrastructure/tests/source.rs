@@ -1,6 +1,7 @@
 //! 明細のファイルを読み、AIの答えから下書きを作るまでを確かめる
 use application::{
-    Ai, Date, EntryInput, Error, Heard, Ledger, LineInput, Message, Prompt, Result, Side, SourceFiles, SourceView,
+    Ai, Date, EntryInput, Error, Heard, Ledger, LineInput, Message, Opening, Prompt, Result, Side, SourceFiles,
+    SourceKind, SourceView,
 };
 use infrastructure::{LocalFiles, SqliteLedger};
 use std::{
@@ -57,7 +58,8 @@ const BANK: &str = "\
 合計,,10500,30000,
 ";
 const LAYOUT: &str = r#"```json
-{"date": [0], "text": [1], "money": {"kind": "split", "out": 2, "in": 3}, "account": "普通預金"}
+{"kind": "statement", "tables": [{"from": 2, "to": null, "label": null, "date": [0], "text": [1],
+  "money": {"kind": "split", "out": 2, "in": 3}}], "account": "普通預金"}
 ```"#;
 const SORTED: &str = r#"{"items": [
     {"no": 1, "account": "水道光熱費", "summary": "電気代", "reason": "電力会社"},
@@ -172,7 +174,8 @@ fn bad_files_and_answers_change_nothing() {
     assert!(d.ledger.sources().unwrap().is_empty());
 
     // 口座が分からなければ、選ぶまで仕分けない
-    let no_wallet = r#"{"date": [0], "text": [1], "money": {"kind": "split", "out": 2, "in": 3}, "account": null}"#;
+    let no_wallet =
+        r#"{"tables": [{"date": [0], "text": [1], "money": {"kind": "split", "out": 2, "in": 3}}], "account": null}"#;
     let id = d.read("a.csv", BANK, &ai(no_wallet)).unwrap().unwrap();
     assert_eq!(d.sort(id, &ai(SORTED)), Err(Error::NoWallet));
     let find = |d: &Desk, name: &str| d.ledger.accounts().unwrap().into_iter().find(|a| a.name == name).unwrap().id;
@@ -300,4 +303,34 @@ fn a_receipt_and_its_statement_are_twins() {
     d.ledger.choose_wallet(c, Some(cash)).unwrap();
     d.sort(c, &ai(sorted)).unwrap();
     assert!(all(&d).last().unwrap().draft.twin.is_none());
+}
+
+/// ガスと電気の料金と、使用量の表が、縦に並んだファイル
+#[test]
+fn bills_with_many_tables_are_read() {
+    let mut d = Desk::new("bill");
+    let mut text = String::from("# ガス\n番号,請求日,期間,料金,使用量\n");
+    let month = |m: u8| format!("1,2026/{m}/20,{m}月分,{}", 4000 + u32::from(m));
+    (1..=12).for_each(|m| text += &format!("{},24\n", month(m)));
+    text +=
+        "1,2027/1/20,1月分,5000,24\n\n# 電気\n番号,契約,請求日,期間,料金,使用量\n1,A,2027/1/20,12月分,9000,191.00\n";
+    text += "\n# 日ごとの使用量\n番号,日,使用量\n1,2027/1/1,14\n1,2027/1/2,15\n1,2027/1/3,15\n";
+    let tables = ai(r#"{"kind": "bill", "account": null, "tables": [
+        {"from": 2, "to": 15, "label": "ガス代", "date": [1], "text": [2], "money": {"kind": "spent", "column": 3}},
+        {"from": 17, "to": 18, "label": "電気代", "date": [2], "text": [3], "money": {"kind": "spent", "column": 4}}]}"#);
+    let bank = d.ledger.accounts().unwrap().into_iter().find(|a| a.name == "普通預金").unwrap().id;
+    d.ledger.set_opening(&Opening { rev: 0, year: 2027, items: vec![(bank, "1000".into())] }).unwrap();
+    let id = d.read("bill.csv", &text, &tables).unwrap().unwrap();
+    let asked = &tables.asked.lock().unwrap()[0].text;
+    assert!(asked.contains("17行目: [0]番号 [1]契約") && asked.contains("20行目: [0]番号 [1]日"), "{asked}");
+    // 使い始める前の年は除く
+    let s = d.first();
+    assert_eq!((s.kind, s.count, s.old, s.total, s.text.as_str()), (SourceKind::Bill, 2, 12, 14000, "ガス代 1月分"));
+    let sorted = r#"{"items": [{"no": 1, "account": "水道光熱費", "summary": "ガス代"}, {"no": 2, "account": "水道光熱費", "summary": "電気代"}]}"#;
+    d.sort(id, &ai(sorted)).unwrap();
+    let set = d.ledger.pending().unwrap().remove(0);
+    assert_eq!(set.title, "ガス代・電気代");
+    assert!(set.drafts[1].draft.reason.starts_with("料金「電気代"));
+    let credit = |i: usize| set.drafts[i].lines[1].account_name.as_str();
+    assert_eq!((credit(0), credit(1)), ("事業主借", "事業主借"));
 }

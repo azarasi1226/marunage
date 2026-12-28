@@ -21,7 +21,7 @@ component FileRow inherits Row {
         if root.waiting && !Data.sorting && !Data.complete: AccountSelect {
             account: root.file.account;
             hint: root.file.wallet;
-            extra: root.file.receipt ? "個人のお金" : "";
+            extra: root.file.own ? "個人のお金" : "";
             scope: 1;
             chosen(i) => { Data.choose-wallet(root.file.id, i); }
         }
@@ -100,7 +100,7 @@ export component ImportPage inherits VerticalLayout {
         HorizontalLayout {
             spacing: 14px;
             Inlet { title: "領収書・レシート"; kinds: "写真かPDFをここに入れる"; receipt: true; }
-            Inlet { title: "銀行・カードの明細"; kinds: "CSVをここに入れる"; }
+            Inlet { title: "銀行・カード・料金の明細"; kinds: "CSVをここに入れる"; }
         }
         ScrollView {
             vertical-stretch: 1;
@@ -108,7 +108,7 @@ export component ImportPage inherits VerticalLayout {
                 alignment: start;
                 spacing: Data.papers.length > 0 ? 18px : 0px;
                 FileTable { files: Data.papers; title: "領収書・レシート"; info: "金額と日付"; wallet: "払ったところ"; }
-                FileTable { files: Data.files; title: "銀行・カードの明細"; info: "件数と期間"; wallet: "口座"; }
+                FileTable { files: Data.files; title: "銀行・カード・料金の明細"; info: "件数と期間"; wallet: "口座"; }
             }
         }
         HorizontalLayout {

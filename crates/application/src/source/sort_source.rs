@@ -77,7 +77,7 @@ where
     let mut accounts = store.accounts()?;
     accounts.retain(|a| (a.shown && !a.is_auto()) || sources.iter().any(|s| s.account_id == a.id));
     // 領収書は、同じ店でも買ったものが違うので、前の科目をそのまま使わない
-    let past_items = if kind == SourceKind::Csv { store.past_items()? } else { vec![] };
+    let past_items = if kind == SourceKind::Receipt { vec![] } else { store.past_items()? };
     Ok(SortJob { kind, sources, accounts, past_items, past })
 }
 
@@ -126,7 +126,7 @@ impl SortJob {
             drafts.extend(source.drafts(&sortings)?);
             sortings = rest;
         }
-        Ok(Sorted { by: ai.name().into(), set: NewDraftSet::new(&self.title(), drafts)? })
+        Ok(Sorted { by: ai.name().into(), set: NewDraftSet::new(&self.title(&drafts), drafts)? })
     }
 
     /// 同じ相手をいつも同じ科目にしてきたものだけ
@@ -161,6 +161,7 @@ impl SortJob {
         };
         let (what, rule) = match self.kind {
             SourceKind::Csv => ("銀行かカードの明細を、相手ごとに1行にまとめて見せます", ""),
+            SourceKind::Bill => ("電気やガスなどの料金の一覧を、種類ごとに1行にまとめて見せます", ""),
             SourceKind::Receipt => ("領収書の、店の名前と買ったものを見せます", RECEIPT),
         };
         let guide = GUIDE.replace("{what}", what).replace("{rule}", rule);
@@ -194,8 +195,8 @@ impl SortJob {
         find_account(&self.accounts, id).map_or("(使っていない科目)", |a| a.name.as_str())
     }
 
-    /// 「普通預金の明細 1/5〜12/28」か「領収書 12枚」の形
-    fn title(&self) -> String {
+    /// 「普通預金の明細 1/5〜12/28」か「ガス代・電気代」か「領収書 12枚」の形
+    fn title(&self, drafts: &[NewDraft]) -> String {
         match (self.kind, &self.sources[..]) {
             (SourceKind::Csv, [source]) => {
                 let wallet = self.account_name(source.account_id);
@@ -204,19 +205,38 @@ impl SortJob {
                     .map(|(from, to)| format!(" {}/{}〜{}/{}", from.month(), from.day(), to.month(), to.day()));
                 format!("{wallet}の明細{}", days.unwrap_or_default())
             }
+            (SourceKind::Bill, _) => {
+                let mut names: Vec<&str> = vec![];
+                for body in drafts.iter().filter_map(NewDraft::body) {
+                    if !names.contains(&body.summary.as_str()) {
+                        names.push(&body.summary);
+                    }
+                }
+                names.truncate(3);
+                names.join("・")
+            }
             _ => format!("領収書 {}枚", self.sources.iter().map(|s| s.items.len()).sum::<usize>()),
         }
     }
 
     /// 承認するときに、もとの文章も読めるようにする
     fn reason(&self, group: &SourceGroup, why: &str) -> String {
-        let what = if self.kind == SourceKind::Csv { "明細" } else { "領収書" };
-        format!("{what}「{}」 {why}", group.items[0].text).trim_end().into()
+        let text = &group.items[0].text;
+        // 料金の一覧は、使用期間が月ごとに違うので出さない
+        let text = if self.kind == SourceKind::Bill { name(text) } else { text.clone() };
+        format!("{}「{text}」 {why}", self.what()).trim_end().into()
     }
 
     fn question(&self, groups: &[(usize, &SourceGroup)]) -> String {
-        let what = if self.kind == SourceKind::Csv { "明細" } else { "領収書" };
-        question(what, groups)
+        question(self.what(), groups)
+    }
+
+    fn what(&self) -> &'static str {
+        match self.kind {
+            SourceKind::Csv => "明細",
+            SourceKind::Bill => "料金",
+            SourceKind::Receipt => "領収書",
+        }
     }
 }
 

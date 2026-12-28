@@ -31,6 +31,8 @@ pub struct SourceItem {
 pub enum SourceKind {
     /// 銀行やカードの明細
     Csv,
+    /// 電気やガスなどの、料金の一覧
+    Bill,
     /// 領収書かレシート
     Receipt,
 }
@@ -69,6 +71,8 @@ pub struct Source {
     pub items: Vec<SourceItem>,
     /// 日付か金額の、片方しか読めなかった行の数
     pub unread: usize,
+    /// 締めた年か、使い始めより前なので除いた行の数
+    pub old: usize,
     pub state: SourceState,
 }
 
@@ -89,12 +93,35 @@ pub struct Sorting {
 }
 
 impl Source {
-    pub fn new(name: &str, digest: &str, layout: &Layout, rows: &[Vec<String>]) -> Result<Self> {
-        let (items, unread) = layout.read(rows);
+    /// 1つのファイルに、表がいくつ並んでいてもよい
+    pub fn from_tables(
+        kind: SourceKind,
+        name: &str,
+        digest: &str,
+        tables: &[Layout],
+        rows: &[Vec<String>],
+    ) -> Result<Self> {
+        let (mut items, mut unread) = (vec![], 0);
+        for table in tables {
+            let (read, bad) = table.read(rows);
+            items.extend(read);
+            unread += bad;
+        }
+        // 表の範囲が重なっていても、同じ行を2回数えない
+        items.sort_by_key(|i: &SourceItem| i.row);
+        items.dedup_by_key(|i| i.row);
         if items.is_empty() {
             return Err(Error::NotStatement);
         }
-        Ok(Self { unread, ..Self::waiting(SourceKind::Csv, name, digest, items) })
+        Ok(Self { unread, ..Self::waiting(kind, name, digest, items) })
+    }
+
+    /// その年より前の行を除く。締めた年や、使い始める前の分は、下書きにしても承認できない
+    pub fn drop_before(&mut self, year: u16) -> Result<()> {
+        let all = self.items.len();
+        self.items.retain(|i| i.date.is_none_or(|d| d.year() >= year));
+        self.old += all - self.items.len();
+        if self.items.is_empty() { Err(Error::OldRows) } else { Ok(()) }
     }
 
     /// 何年も前や先の日付は、読み違いかもしれないので空ける。紙の日付は内容に残す
@@ -127,16 +154,17 @@ impl Source {
             account_id: 0,
             items,
             unread: 0,
+            old: 0,
             state: SourceState::Waiting,
         }
     }
 
-    /// どの口座の明細かを決める。領収書は、個人のお金(事業主借)で払ったことにもできる
+    /// どの口座の明細かを決める。領収書と料金の一覧は、個人のお金(事業主借)で払ったことにもできる
     pub fn choose_account(&mut self, account: &Account) -> Result<()> {
         if self.state != SourceState::Waiting {
             return Err(Error::SameFile);
         }
-        let own = self.kind == SourceKind::Receipt && account.role == Some(Role::OwnerLoan);
+        let own = self.kind != SourceKind::Csv && account.role == Some(Role::OwnerLoan);
         if !own && !matches!(account.kind, Kind::Asset | Kind::Liability) {
             return Err(Error::NotWallet);
         }
@@ -164,7 +192,7 @@ impl Source {
         let mut groups: Vec<SourceGroup> = vec![];
         for item in &self.items {
             let key = item.key();
-            let same = |g: &SourceGroup| self.kind == SourceKind::Csv && g.key == key && g.items[0].out == item.out;
+            let same = |g: &SourceGroup| self.kind != SourceKind::Receipt && g.key == key && g.items[0].out == item.out;
             match groups.iter_mut().find(|g| same(g)) {
                 Some(group) => group.items.push(item),
                 None => groups.push(SourceGroup { key, items: vec![item] }),
@@ -234,8 +262,14 @@ mod tests {
             ["2027/1/7", "ｾﾌﾞﾝ 002", "300", ""],
         ];
         let rows: Vec<Vec<String>> = rows.iter().map(|r| r.iter().map(|c| (*c).into()).collect()).collect();
-        let layout = Layout { date: vec![0], text: vec![1], money: MoneyColumns::Split { out: 2, into: 3 } };
-        Source::new("a.csv", "x", &layout, &rows).unwrap()
+        let layout = Layout {
+            rows: (1, 3),
+            label: String::new(),
+            date: vec![0],
+            text: vec![1],
+            money: MoneyColumns::Split { out: 2, into: 3 },
+        };
+        Source::from_tables(SourceKind::Csv, "a.csv", "x", &[layout], &rows).unwrap()
     }
 
     #[test]

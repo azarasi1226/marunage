@@ -25,6 +25,6 @@ impl Assistant {
             Proposal::Delete { no, rev } => NewDraft::delete(*no, *rev, &i.reason),
         };
         let drafts = inputs.iter().map(draft).collect::<Result<_>>()?;
-        self.repo.add_drafts(&self.name, &NewDraftSet::new(title, drafts)?)
+        self.store.add_drafts(&self.name, &NewDraftSet::new(title, drafts)?)
     }
 }

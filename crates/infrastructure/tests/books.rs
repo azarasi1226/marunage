@@ -252,10 +252,10 @@ fn draft_for_a_closed_year_is_refused() {
     ai.propose(2027, "消す", &[application::DraftInput { proposal, reason: "二重".into() }]).unwrap();
     l.close(2027).unwrap();
     let sets = l.pending().unwrap();
-    assert!(matches!(l.approve(&[&sets[0].drafts[0]]), Err(Error::Closed(2027))));
+    assert!(matches!(l.approve(&[&sets[0].drafts[0].draft]), Err(Error::Closed(2027))));
     assert_eq!((l.entries(2027).unwrap().len(), l.pending().unwrap().len()), (1, 1));
     l.reopen(2027).unwrap();
-    l.approve(&[&sets[0].drafts[0]]).unwrap();
+    l.approve(&[&sets[0].drafts[0].draft]).unwrap();
     drop((l, ai));
     std::fs::remove_dir_all(dir).unwrap();
 }

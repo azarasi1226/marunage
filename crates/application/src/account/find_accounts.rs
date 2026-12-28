@@ -6,7 +6,7 @@ impl Ledger {
     /// 空なら、選ぶときに出す科目だけを返す
     pub fn find_accounts(&self, text: &str) -> Result<Vec<Account>> {
         let text = hiragana(&half_width(text));
-        let mut hits = self.repo.accounts()?;
+        let mut hits = self.store.accounts()?;
         hits.retain(|a| {
             if text.is_empty() { a.shown } else { hiragana(&a.name).contains(&text) || a.reading.contains(&text) }
         });

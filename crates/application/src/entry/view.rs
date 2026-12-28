@@ -1,18 +1,17 @@
-use super::{Action, Side};
-use crate::{Date, Result};
+use crate::{Action, Side};
 
-/// 帳簿に入っている仕訳の1行。科目の名前は、登録したときか今のもの
+/// 画面に出す仕訳の1行。科目の名前は、登録したときか今のもの
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct EntryLine {
+pub struct LineView {
     pub side: Side,
     pub account_id: i64,
     pub account_name: String,
     pub amount: i64,
 }
 
-/// 仕訳の1つの版
+/// 画面に出す、仕訳の1つの版
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Entry {
+pub struct EntryView {
     pub no: i64,
     pub rev: i64,
     pub action: Action,
@@ -20,10 +19,10 @@ pub struct Entry {
     pub summary: String,
     pub partner: String,
     pub recorded_at: String,
-    pub lines: Vec<EntryLine>,
+    pub lines: Vec<LineView>,
 }
 
-impl Entry {
+impl EntryView {
     /// 「水道光熱費 / 普通預金」の形
     pub fn accounts_label(&self) -> String {
         let names = |side| {
@@ -37,8 +36,5 @@ impl Entry {
     }
     pub fn total(&self) -> i64 {
         self.lines.iter().filter(|l| l.side == Side::Debit).map(|l| l.amount).sum()
-    }
-    pub fn year(&self) -> Result<u16> {
-        Ok(self.date.parse::<Date>()?.year())
     }
 }

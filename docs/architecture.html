@@ -67,6 +67,7 @@
 <h2>規則</h2>
 <ul>
 <li>画面とMCPは機能を呼ぶだけ。計算、入力の読み取り、検査、SQLを書かない。</li>
+<li><code>Repository</code>(domain)は、保存と、直すための取り出しだけ。画面に出すための読み出しは<code>QueryService</code>(application)に、機能ごとに分けて書く。</li>
 <li>検査と計算は<code>domain</code>に書く。<code>application</code>には書かない。</li>
 <li><code>application</code>は、まとまりごとにフォルダを分け、1つの機能を1つのファイルに書く。ファイル名は機能の名前と同じにする。</li>
 <li>部品のフォルダ名に技術名を使わない。</li>

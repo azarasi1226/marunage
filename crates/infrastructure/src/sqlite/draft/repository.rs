@@ -1,13 +1,11 @@
-//! 下書きの保存と承認。
-use super::{
-    SqliteLedger, broken,
-    entry::{COLUMNS, action_text, read_action, read_side, side_text, views, write_revision},
+use super::read_draft;
+use crate::sqlite::{
+    SqliteLedger,
+    entry::{action_text, side_text, write_revision},
     storage,
 };
-use domain::{
-    Action, Amount, Date, Draft, DraftBody, DraftLine, DraftRepository, DraftSet, Error, NewDraftSet, Result, Revision,
-};
-use rusqlite::{Connection, OptionalExtension, Row, Transaction, TransactionBehavior, params};
+use domain::{Amount, Draft, DraftBody, DraftRepository, Error, NewDraftSet, Result, Revision};
+use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 
 const NOW: &str = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
 
@@ -40,38 +38,10 @@ impl DraftRepository for SqliteLedger {
         Ok(set)
     }
 
-    fn pending(&self) -> Result<Vec<DraftSet>> {
-        // 途中でほかから変更されても、1つの時点の内容を返す
-        let tx = self.db.unchecked_transaction().map_err(storage)?;
-        let mut sets = tx
-            .prepare_cached(
-                "SELECT id, title, created_by, created_at FROM change_sets
-                  WHERE id IN (SELECT change_set_id FROM drafts WHERE status='pending') ORDER BY id",
-            )
-            .and_then(|mut st| {
-                st.query_map([], |r| {
-                    let (id, title, created_by, created_at) = (r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?);
-                    Ok(DraftSet { id, title, created_by, created_at, drafts: vec![] })
-                })?
-                .collect::<rusqlite::Result<Vec<_>>>()
-            })
-            .map_err(storage)?;
-        for set in &mut sets {
-            let ids = tx
-                .prepare_cached("SELECT id FROM drafts WHERE change_set_id=? AND status='pending' ORDER BY id")
-                .and_then(|mut st| st.query_map([set.id], |r| r.get(0))?.collect::<rusqlite::Result<Vec<i64>>>())
-                .map_err(storage)?;
-            for id in ids {
-                set.drafts.extend(read_draft(&tx, id)?);
-            }
-        }
-        Ok(sets)
-    }
-
     fn edit_draft(&mut self, seen: &Draft, body: &DraftBody) -> Result<()> {
         let tx = self.begin()?;
         check_seen(&tx, seen)?;
-        if seen.after.is_none() {
+        if seen.body.is_none() {
             return Err(Error::Storage("削除の案は直せません".into()));
         }
         tx.execute("DELETE FROM draft_lines WHERE draft_id=?", [seen.id]).map_err(storage)?;
@@ -145,48 +115,4 @@ fn write_body(db: &Connection, id: i64, body: &DraftBody) -> Result<()> {
         .map_err(storage)?;
     }
     Ok(())
-}
-
-/// 承認待ちでなければ `None`
-fn read_draft(db: &Connection, id: i64) -> Result<Option<Draft>> {
-    read(db, id).optional().map_err(storage)
-}
-
-fn read(db: &Connection, id: i64) -> rusqlite::Result<Draft> {
-    let (action, target, date, summary, partner, reason, latest) = db
-        .prepare_cached(
-            "SELECT action, entry_no, base_rev, date, summary, partner, reason,
-                    (SELECT rev FROM current_entries c WHERE c.entry_no = d.entry_no)
-               FROM drafts d WHERE id=? AND status='pending'",
-        )?
-        .query_row([id], |r| {
-            let target = r.get::<_, Option<i64>>(1)?.zip(r.get::<_, Option<i64>>(2)?);
-            let text = |i| Ok::<_, rusqlite::Error>(r.get::<_, Option<String>>(i)?.unwrap_or_default());
-            let latest: Option<i64> = r.get(7)?;
-            Ok((read_action(r, 0)?, target, read_date(r, 3)?, text(4)?, text(5)?, r.get(6)?, latest))
-        })?;
-    let before = match target {
-        Some((no, rev)) => {
-            let sql = format!("SELECT {COLUMNS} FROM entry_revisions WHERE entry_no=? AND rev=?");
-            views(db, &sql, [no, rev])?.pop()
-        }
-        None => None,
-    };
-    let after = if action == Action::Delete {
-        None
-    } else {
-        let lines = db
-            .prepare_cached("SELECT side, account_id, amount FROM draft_lines WHERE draft_id=? ORDER BY line_no")?
-            .query_map([id], |r| {
-                let amount = r.get::<_, Option<i64>>(2)?.map(Amount::new).transpose().map_err(broken)?;
-                Ok(DraftLine { side: read_side(r, 0)?, account_id: r.get(1)?, amount })
-            })?
-            .collect::<rusqlite::Result<_>>()?;
-        Some(DraftBody { date, summary, partner, lines })
-    };
-    Ok(Draft { id, action, before, after, reason, outdated: latest != target.map(|t| t.1) })
-}
-
-fn read_date(r: &Row, i: usize) -> rusqlite::Result<Option<Date>> {
-    r.get::<_, Option<String>>(i)?.map(|s| s.parse().map_err(broken)).transpose()
 }

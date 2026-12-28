@@ -20,45 +20,53 @@ pub use account::AccountInput;
 pub use assistant::Assistant;
 pub use closing::Change;
 pub use domain::{
-    Account, AccountRepository, Action, AutoEntry, AutoKind, ClosingRepository, Draft, DraftBody, DraftLine,
-    DraftRepository, DraftSet, Entry, EntryLine, EntryRepository, Error, Kind, OpeningRepository, Place, Ratio,
-    RatioRepository, Result, Role, Side, Statement,
+    Account, AccountRepository, Action, AutoKind, ClosingRepository, Draft, DraftBody, DraftLine, DraftRepository,
+    EntryRepository, Error, Kind, OpeningRepository, Place, Ratio, RatioRepository, Result, Role, Side, Statement,
 };
-pub use draft::{DraftInput, Proposal};
-pub use entry::{EntryInput, Filter, LineInput};
-pub use opening::Opening;
-pub use report::{Balance, BalanceSheet, Books, Item, Posting, Profit, ReportRepository, Section};
+pub use draft::{DraftInput, DraftSet, DraftView, PendingQueryService, Proposal};
+pub use entry::{EntriesQueryService, EntryInput, EntryView, Filter, HistoryQueryService, LineInput, LineView};
+pub use opening::{FirstYearQueryService, Opening};
+pub use report::{AutoEntryView, Balance, BalanceSheet, Books, Item, Posting, Profit, Section, TotalsQueryService};
 pub use text::{format_yen, read_yen};
 
-/// 保存先に求めることの全部。SQLiteの実装は `infrastructure` にある
-pub trait Repository:
+/// 保存先に求めることの全部。SQLiteの実装は `infrastructure` にある。
+/// 集約を保存し、直すために取り出すのが `〜Repository`、画面に出すために読むのが `〜QueryService`
+pub trait Store:
     EntryRepository
     + DraftRepository
     + AccountRepository
     + OpeningRepository
     + RatioRepository
     + ClosingRepository
-    + ReportRepository
+    + EntriesQueryService
+    + HistoryQueryService
+    + PendingQueryService
+    + TotalsQueryService
+    + FirstYearQueryService
 {
 }
-impl<T> Repository for T where
+impl<T> Store for T where
     T: EntryRepository
         + DraftRepository
         + AccountRepository
         + OpeningRepository
         + RatioRepository
         + ClosingRepository
-        + ReportRepository
+        + EntriesQueryService
+        + HistoryQueryService
+        + PendingQueryService
+        + TotalsQueryService
+        + FirstYearQueryService
 {
 }
 
 /// 人が使う機能の入り口。下書きの承認はここにだけある
 pub struct Ledger {
-    repo: Box<dyn Repository>,
+    store: Box<dyn Store>,
 }
 
 impl Ledger {
-    pub fn new(repo: Box<dyn Repository>) -> Self {
-        Self { repo }
+    pub fn new(store: Box<dyn Store>) -> Self {
+        Self { store }
     }
 }

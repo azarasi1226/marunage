@@ -1,5 +1,4 @@
-use super::{Entry, EntryBody, Line};
-use crate::{Amount, Error, Result};
+use super::EntryBody;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
@@ -20,8 +19,8 @@ impl Action {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
 /// 帳簿に足す1つの版
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Revision {
     /// 使い始めの残高か。ふつうの仕訳とは互いに直せない
     pub opening: bool,
@@ -46,16 +45,8 @@ impl Revision {
         Self::change(no, rev, Action::Delete, None, reason)
     }
 
-    /// 消した仕訳を、消す前の内容で戻す。`history` は古い版から順
-    pub fn restore(history: &[Entry]) -> Result<Self> {
-        let [.., last, deleted] = history else { return Err(Error::NotFound) };
-        if deleted.action != Action::Delete {
-            return Err(Error::Conflict);
-        }
-        let line = |l: &super::EntryLine| Line::new(l.side, l.account_id, Amount::new(l.amount)?);
-        let lines = last.lines.iter().map(line).collect::<Result<_>>()?;
-        let body = EntryBody::new(last.date.parse()?, &last.summary, &last.partner, lines)?;
-        Ok(Self::change(deleted.no, deleted.rev, Action::Restore, Some(body), ""))
+    pub fn restore(no: i64, rev: i64, body: EntryBody) -> Self {
+        Self::change(no, rev, Action::Restore, Some(body), "")
     }
 
     fn change(no: i64, rev: i64, action: Action, body: Option<EntryBody>, reason: &str) -> Self {

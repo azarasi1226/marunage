@@ -1,5 +1,5 @@
 //! AIが案を出し、人が承認するまでを確かめる
-use application::{Action, Assistant, Draft, DraftInput, EntryInput, Error, Ledger, LineInput, Proposal, Side};
+use application::{Action, Assistant, DraftInput, DraftView, EntryInput, Error, Ledger, LineInput, Proposal, Side};
 use infrastructure::SqliteLedger;
 use std::path::PathBuf;
 
@@ -40,7 +40,7 @@ impl Desk {
             proposals.into_iter().map(|proposal| DraftInput { proposal, reason: "明細から".into() }).collect();
         self.ai.propose(2027, "6月分", &inputs)
     }
-    fn drafts(&self) -> Vec<Draft> {
+    fn drafts(&self) -> Vec<DraftView> {
         self.ledger.pending().unwrap().into_iter().flat_map(|s| s.drafts).collect()
     }
     fn summaries(&self) -> Vec<String> {
@@ -66,17 +66,20 @@ fn approve_create_update_delete() {
     let set = &d.ledger.pending().unwrap()[0];
     assert_eq!((set.title.as_str(), set.created_by.as_str()), ("6月分", "Claude"));
     let drafts = d.drafts();
-    assert_eq!(drafts.iter().map(|x| x.action).collect::<Vec<_>>(), [Action::Create, Action::Update, Action::Delete]);
+    assert_eq!(
+        drafts.iter().map(|x| x.draft.action).collect::<Vec<_>>(),
+        [Action::Create, Action::Update, Action::Delete]
+    );
     assert_eq!(drafts[1].before.as_ref().unwrap().total(), 5000);
-    assert!(drafts.iter().all(|x| x.problem().is_none()));
+    assert!(drafts.iter().all(|x| x.draft.problem().is_none()));
 
-    let numbers = d.ledger.approve(&drafts.iter().collect::<Vec<_>>()).unwrap();
+    let numbers = d.ledger.approve(&drafts.iter().map(|x| &x.draft).collect::<Vec<_>>()).unwrap();
     assert_eq!(numbers, [3, a, b]);
     assert_eq!(d.summaries(), ["電気代 6月分", "ガス代"]);
     assert_eq!(d.ledger.history(b).unwrap().len(), 2);
     assert!(d.ledger.pending().unwrap().is_empty());
     // 同じ案は2回承認できない
-    assert!(matches!(d.ledger.approve(&[&drafts[0]]), Err(Error::Conflict)));
+    assert!(matches!(d.ledger.approve(&[&drafts[0].draft]), Err(Error::Conflict)));
     assert_eq!(d.summaries().len(), 2);
 
     let db = rusqlite::Connection::open(d.dir.join("ledger.db")).unwrap();
@@ -96,24 +99,24 @@ fn blank_amount_is_filled_before_approval() {
     let (blank, good) = (d.entry("ガス代", "", ""), d.entry("水道代", "2000", "2000"));
     d.propose(vec![Proposal::Create(blank), Proposal::Create(good)]).unwrap();
     let old = d.drafts();
-    assert!(matches!(old[0].problem(), Some(Error::BadAmount)));
+    assert!(matches!(old[0].draft.problem(), Some(Error::BadAmount)));
     // 1件でもだめなら、ほかの1件も入らない
-    assert!(d.ledger.approve(&[&old[1], &old[0]]).is_err());
+    assert!(d.ledger.approve(&[&old[1].draft, &old[0].draft]).is_err());
     assert!(d.summaries().is_empty());
 
-    d.ledger.edit_draft(&old[0], 2027, &d.entry("ガス代", "3,000", "2,000")).unwrap();
-    assert!(d.drafts()[0].problem().is_some());
-    d.ledger.edit_draft(&d.drafts()[0], 2027, &d.entry("ガス代", "3,000", "3,000")).unwrap();
+    d.ledger.edit_draft(&old[0].draft, 2027, &d.entry("ガス代", "3,000", "2,000")).unwrap();
+    assert!(d.drafts()[0].draft.problem().is_some());
+    d.ledger.edit_draft(&d.drafts()[0].draft, 2027, &d.entry("ガス代", "3,000", "3,000")).unwrap();
     // 直す前の画面からは操作できない
-    assert!(matches!(d.ledger.edit_draft(&old[0], 2027, &d.entry("x", "1", "1")), Err(Error::Conflict)));
+    assert!(matches!(d.ledger.edit_draft(&old[0].draft, 2027, &d.entry("x", "1", "1")), Err(Error::Conflict)));
     let now = d.drafts();
-    d.ledger.approve(&[&now[0]]).unwrap();
+    d.ledger.approve(&[&now[0].draft]).unwrap();
     assert_eq!(d.ledger.entries(2027).unwrap()[0].total(), 3000);
 
     // 残りを却下すると、もう承認できない
-    d.ledger.reject(&[now[1].id]).unwrap();
-    assert!(matches!(d.ledger.approve(&[&now[1]]), Err(Error::Conflict)));
-    assert!(matches!(d.ledger.reject(&[now[1].id]), Err(Error::Conflict)));
+    d.ledger.reject(&[now[1].draft.id]).unwrap();
+    assert!(matches!(d.ledger.approve(&[&now[1].draft]), Err(Error::Conflict)));
+    assert!(matches!(d.ledger.reject(&[now[1].draft.id]), Err(Error::Conflict)));
     assert_eq!(d.summaries(), ["ガス代"]);
 }
 
@@ -126,9 +129,9 @@ fn stops_when_entry_changed_after_proposal() {
     let seen = d.drafts();
     d.ledger.revise(no, 1, 2027, &d.entry("電気代", "5100", "5100"), "").unwrap();
 
-    assert!(d.drafts()[1].outdated);
+    assert!(d.drafts()[1].draft.outdated);
     // 古い画面のまま承認しても止まり、いっしょに選んだ追加も入らない
-    assert!(matches!(d.ledger.approve(&[&seen[0], &seen[1]]), Err(Error::Conflict)));
+    assert!(matches!(d.ledger.approve(&[&seen[0].draft, &seen[1].draft]), Err(Error::Conflict)));
     assert_eq!(d.summaries(), ["電気代"]);
     assert_eq!(d.drafts().len(), 2);
 }
@@ -157,7 +160,7 @@ fn refuses_bad_proposals() {
     // 同じ仕訳への案は、片方だけ選べる
     d.propose(vec![Proposal::Delete { no, rev: 1 }, Proposal::Update { no, rev: 1, after: good }]).unwrap();
     let both = d.drafts();
-    assert!(matches!(d.ledger.approve(&[&both[0], &both[1]]), Err(Error::SameEntry(n)) if n == no));
-    d.ledger.approve(&[&both[1]]).unwrap();
-    assert!(d.drafts()[0].outdated);
+    assert!(matches!(d.ledger.approve(&[&both[0].draft, &both[1].draft]), Err(Error::SameEntry(n)) if n == no));
+    d.ledger.approve(&[&both[1].draft]).unwrap();
+    assert!(d.drafts()[0].draft.outdated);
 }

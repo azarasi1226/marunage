@@ -42,7 +42,7 @@ impl OpeningBalance {
 
     /// 保存する版。`old` は今ある版。変えるものがなければ `None`
     pub fn revision(self, old: Option<&Entry>) -> Result<Option<Revision>> {
-        let deleted = old.is_some_and(|e| e.action == Action::Delete);
+        let deleted = old.is_some_and(|e| e.deleted);
         let body = self.body()?;
         let action = match (old, &body) {
             (None, None) => return Ok(None),

@@ -11,6 +11,6 @@ pub use closing_changes::Change;
 
 impl Ledger {
     fn closings(&self) -> Result<Closings> {
-        Ok(Closings { start: self.start_year()?, through: self.repo.closed_through()? })
+        Ok(Closings { start: self.start_year()?, through: self.store.closed_through()? })
     }
 }

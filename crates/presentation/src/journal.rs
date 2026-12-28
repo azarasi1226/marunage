@@ -1,16 +1,16 @@
 //! 仕訳の一覧と入力。
 use super::{App, day, list, sync, yen};
 use crate::ui::{Data, Entry, Leg, Version};
-use application::{Action, AutoEntry, AutoKind, EntryInput, EntryLine, Filter, LineInput, Result, Side};
+use application::{Action, AutoEntryView, AutoKind, EntryInput, EntryView, Filter, LineInput, LineView, Result, Side};
 use slint::{Model, ModelRc, VecModel};
 use std::rc::Rc;
 
-fn legs(app: &App, lines: &[EntryLine], side: Side) -> ModelRc<Leg> {
-    let leg = |l: &EntryLine| Leg { account: app.index(l.account_id), amount: yen(l.amount) };
+fn legs(app: &App, lines: &[LineView], side: Side) -> ModelRc<Leg> {
+    let leg = |l: &LineView| Leg { account: app.index(l.account_id), amount: yen(l.amount) };
     list(lines.iter().filter(|l| l.side == side).map(leg))
 }
 
-fn row(app: &App, e: &application::Entry) -> Entry {
+fn row(app: &App, e: &EntryView) -> Entry {
     Entry {
         no: e.no as i32,
         rev: e.rev as i32,
@@ -26,7 +26,7 @@ fn row(app: &App, e: &application::Entry) -> Entry {
 }
 
 /// 自動の仕訳の、画面での名前と種類
-pub fn auto_name(e: &AutoEntry) -> (String, i32) {
+pub fn auto_name(e: &AutoEntryView) -> (String, i32) {
     match e.kind {
         AutoKind::Share => {
             let cost = e.lines.iter().find(|l| l.account_name != "事業主貸").map_or("", |l| &l.account_name);
@@ -38,7 +38,7 @@ pub fn auto_name(e: &AutoEntry) -> (String, i32) {
 }
 
 /// 自動の仕訳は、番号をマイナスにして区別する
-fn auto_row(app: &App, i: usize, e: &AutoEntry) -> Entry {
+fn auto_row(app: &App, i: usize, e: &AutoEntryView) -> Entry {
     let (summary, auto) = auto_name(e);
     let note = e.share.map(|(total, ratio)| format!("{}円の{}%", yen(total), ratio.rest()));
     let total = e.lines.iter().filter(|l| l.side == Side::Debit).map(|l| l.amount).sum();
@@ -62,7 +62,7 @@ pub fn show(app: &App, data: &Data) -> Result<()> {
     let filter = Filter { text: data.get_query().into(), month, account_id };
     let entries = app.ledger.borrow().find_entries(app.year.get(), &filter)?;
     let auto = app.auto.borrow();
-    let hit = |e: &AutoEntry| {
+    let hit = |e: &AutoEntryView| {
         data.get_show_auto()
             && filter.text.trim().is_empty()
             && month.is_none_or(|m| m == if e.kind == AutoKind::Share { 12 } else { 1 })
@@ -92,7 +92,7 @@ pub fn show(app: &App, data: &Data) -> Result<()> {
 }
 
 fn history(app: &App, no: i64) -> Result<Vec<Version>> {
-    let version = |e: application::Entry| Version {
+    let version = |e: EntryView| Version {
         title: format!("{}版 {}", e.rev, e.action.label()).into(),
         made: (&e.recorded_at).into(),
         detail: if e.action == Action::Delete {

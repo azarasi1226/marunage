@@ -12,8 +12,8 @@ pub struct Change {
 impl Ledger {
     /// 前に締めたときから、翌年に移す残高がどう変わったか。一度も締めていなければ空
     pub fn closing_changes(&self, year: u16) -> Result<Vec<Change>> {
-        let Some(old) = self.repo.last_closing(year)? else { return Ok(vec![]) };
-        let y = load_year(&*self.repo, year)?.0;
+        let Some(old) = self.store.last_closing(year)? else { return Ok(vec![]) };
+        let y = load_year(&*self.store, year)?.0;
         let new = y.next()?;
         let get = |from: &Balances, a: &Account| a.kind.sign() * from.get(&a.id).copied().unwrap_or(0);
         let change = |a: &Account| Change { before: get(&old, a), after: get(&new, a), account: a.clone() };

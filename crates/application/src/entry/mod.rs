@@ -9,7 +9,11 @@ mod register;
 mod remove;
 mod restore;
 mod revise;
+mod view;
+pub use entries::EntriesQueryService;
 pub use find_entries::Filter;
+pub use history::HistoryQueryService;
+pub use view::{EntryView, LineView};
 
 /// 打ったままの1行
 #[derive(Debug, Clone, PartialEq, Eq)]

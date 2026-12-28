@@ -1,6 +1,6 @@
 //! 画面(Slint)。入力を渡して機能を呼び、返ってきたものを表示するだけ。
 //! 決まりや計算をここに書かない。
-use application::{Account, AutoEntry, Ledger, Place, Result, format_yen};
+use application::{Account, AutoEntryView, Ledger, Place, Result, format_yen};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
 use std::{
     cell::{Cell, RefCell},
@@ -34,7 +34,7 @@ struct App {
     accounts: RefCell<Vec<Account>>,
     places: Vec<Place>,
     /// 今の年の自動の仕訳
-    auto: RefCell<Vec<AutoEntry>>,
+    auto: RefCell<Vec<AutoEntryView>>,
     /// 直前に消した仕訳
     deleted: Cell<Option<i64>>,
     /// 設定で開いている科目に選べる場所

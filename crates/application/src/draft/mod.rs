@@ -7,7 +7,10 @@ mod edit_draft;
 mod pending;
 mod propose;
 mod reject;
+mod view;
+pub use pending::PendingQueryService;
 pub use propose::{DraftInput, Proposal};
+pub use view::{DraftSet, DraftView};
 
 /// 空欄は空欄のまま残し、入っているものだけを読む
 fn read_draft(year: u16, input: &EntryInput) -> Result<DraftBody> {

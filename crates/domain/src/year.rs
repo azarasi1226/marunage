@@ -1,7 +1,7 @@
 //! 1年分の計算。年初の残高と、その年の仕訳の合計から、年末の残高と自動の仕訳を作る。
 //!
 //! 残高は「借方の合計 − 貸方の合計」で持つ。資産と費用はプラス、負債・資本・収益はマイナスになる。
-use crate::{Account, BusinessRatio, EntryLine, Ratio, Result, Role, Side, carry_over, find_account, role_id};
+use crate::{Account, BusinessRatio, Ratio, Result, Role, Side, carry_over, role_id};
 use std::collections::BTreeMap;
 
 /// 科目の番号ごとの残高
@@ -17,12 +17,19 @@ pub enum AutoKind {
     CarryOver,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AutoLine {
+    pub side: Side,
+    pub account_id: i64,
+    pub amount: i64,
+}
+
 /// 自動で計算した仕訳。保存しない
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AutoEntry {
     pub kind: AutoKind,
     pub date: String,
-    pub lines: Vec<EntryLine>,
+    pub lines: Vec<AutoLine>,
     /// 家事按分のもとにした、1年の合計と、仕事で使う割合
     pub share: Option<(i64, BusinessRatio)>,
 }
@@ -41,6 +48,10 @@ pub struct Year {
     first: bool,
     totals: Balances,
     shares: Vec<Share>,
+}
+
+fn line(account_id: i64, net: i64) -> AutoLine {
+    AutoLine { side: if net > 0 { Side::Debit } else { Side::Credit }, account_id, amount: net.abs() }
 }
 
 impl Year {
@@ -77,23 +88,13 @@ impl Year {
         Ok(closing)
     }
 
-    fn line(&self, id: i64, net: i64) -> Result<EntryLine> {
-        let account = find_account(&self.accounts, id)?;
-        Ok(EntryLine {
-            side: if net > 0 { Side::Debit } else { Side::Credit },
-            account_id: id,
-            account_name: account.name.to_string(),
-            amount: net.abs(),
-        })
-    }
-
     pub fn auto(&self, year: u16) -> Result<Vec<AutoEntry>> {
         let mut list = vec![];
         if !self.opening.is_empty() {
             let mut lines = vec![];
             for a in &self.accounts {
                 if let Some(net) = self.opening.get(&a.id).filter(|n| **n != 0) {
-                    lines.push(self.line(a.id, *net)?);
+                    lines.push(line(a.id, *net));
                 }
             }
             lines.sort_by_key(|l| l.side == Side::Credit);
@@ -102,7 +103,7 @@ impl Year {
         }
         let draw = self.role(Role::OwnerDraw)?;
         for s in &self.shares {
-            let mut lines = vec![self.line(draw, s.private)?, self.line(s.account_id, -s.private)?];
+            let mut lines = vec![line(draw, s.private), line(s.account_id, -s.private)];
             lines.sort_by_key(|l| l.side == Side::Credit);
             let share = Some((s.total, s.ratio));
             list.push(AutoEntry { kind: AutoKind::Share, date: format!("{year}-12-31"), lines, share });

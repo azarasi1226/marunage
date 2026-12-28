@@ -6,6 +6,7 @@ mod opening_capital;
 mod saved_opening;
 mod set_opening;
 mod start_year;
+pub use start_year::FirstYearQueryService;
 
 /// 使い始めの残高。まだ入れていなければ `rev` は0で、`items` は空
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

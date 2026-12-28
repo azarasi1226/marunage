@@ -1,10 +1,10 @@
-use super::{Balance, Books, load_year};
+use super::{Balance, Books, auto_entries, load_year};
 use crate::{Account, Ledger, Result};
 use domain::Balances;
 
 impl Ledger {
     pub fn books(&self, year: u16) -> Result<Books> {
-        let (y, provisional) = load_year(&*self.repo, year)?;
+        let (y, provisional) = load_year(&*self.store, year)?;
         let closing = y.closing()?;
         let get = |from: &Balances, a: &Account| a.kind.sign() * from.get(&a.id).copied().unwrap_or(0);
         let balances: Vec<_> = y
@@ -18,6 +18,6 @@ impl Ledger {
             .filter(|(id, _)| y.accounts.iter().any(|a| a.id == **id && a.kind.in_profit()))
             .map(|(_, n)| -n)
             .sum();
-        Ok(Books { balances, profit, provisional, auto: y.auto(year)? })
+        Ok(Books { balances, profit, provisional, auto: auto_entries(&y, year)? })
     }
 }

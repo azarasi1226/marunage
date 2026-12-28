@@ -22,6 +22,6 @@ pub struct AccountInput {
 }
 impl Ledger {
     fn chart(&self) -> Result<Chart> {
-        Ok(Chart { accounts: self.repo.accounts()?, places: self.repo.places()? })
+        Ok(Chart { accounts: self.store.accounts()?, places: self.store.places()? })
     }
 }

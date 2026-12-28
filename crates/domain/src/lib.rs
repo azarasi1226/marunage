@@ -21,9 +21,9 @@ pub use account::{
 pub use amount::Amount;
 pub use closing::{ClosingRepository, Closings, carry_over};
 pub use date::Date;
-pub use draft::{Draft, DraftBody, DraftLine, DraftRepository, DraftSet, NewDraft, NewDraftSet, approve_all};
-pub use entry::{Action, Entry, EntryBody, EntryLine, EntryRepository, Line, Revision, Side};
+pub use draft::{Draft, DraftBody, DraftLine, DraftRepository, NewDraft, NewDraftSet, approve_all};
+pub use entry::{Action, Entry, EntryBody, EntryRepository, Line, Revision, Side};
 pub use error::{Error, Result};
 pub use opening::{OpeningBalance, OpeningRepository};
 pub use ratio::{BusinessRatio, Ratio, RatioRepository};
-pub use year::{AutoEntry, AutoKind, Balances, Year};
+pub use year::{AutoEntry, AutoKind, AutoLine, Balances, Year};

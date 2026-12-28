@@ -1,5 +1,5 @@
 //! 下書き。AIが案を作り、人が承認すると仕訳になる。
-use crate::{Action, Amount, Date, Entry, EntryBody, Error, Line, Result, Revision, Side};
+use crate::{Action, Amount, Date, EntryBody, Error, Line, Result, Revision, Side};
 use std::collections::HashSet;
 
 mod repository;
@@ -111,10 +111,10 @@ impl NewDraftSet {
 pub struct Draft {
     pub id: i64,
     pub action: Action,
-    /// 変更前の仕訳。追加なら `None`
-    pub before: Option<Entry>,
+    /// 直す仕訳の番号と版。追加なら `None`
+    pub target: Option<(i64, i64)>,
     /// 変更後の内容。削除なら `None`
-    pub after: Option<DraftBody>,
+    pub body: Option<DraftBody>,
     pub reason: String,
     /// 案のあとに、元の仕訳が変わった
     pub outdated: bool,
@@ -132,9 +132,9 @@ impl Draft {
         }
         Ok(Revision {
             opening: false,
-            target: self.before.as_ref().map(|e| (e.no, e.rev)),
+            target: self.target,
             action: self.action,
-            body: self.after.as_ref().map(DraftBody::complete).transpose()?,
+            body: self.body.as_ref().map(DraftBody::complete).transpose()?,
             reason: Some(self.reason.clone()),
         })
     }
@@ -146,20 +146,10 @@ pub fn approve_all<'a>(seen: &[&'a Draft]) -> Result<Vec<(&'a Draft, Revision)>>
         return Err(Error::Empty);
     }
     let mut targets = HashSet::new();
-    for e in seen.iter().filter_map(|d| d.before.as_ref()) {
-        if !targets.insert(e.no) {
-            return Err(Error::SameEntry(e.no));
+    for (no, _) in seen.iter().filter_map(|d| d.target) {
+        if !targets.insert(no) {
+            return Err(Error::SameEntry(no));
         }
     }
     seen.iter().map(|d| Ok((*d, d.revision()?))).collect()
-}
-
-/// 1回の依頼で作られた下書きのまとまり
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DraftSet {
-    pub id: i64,
-    pub title: String,
-    pub created_by: String,
-    pub created_at: String,
-    pub drafts: Vec<Draft>,
 }

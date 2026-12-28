@@ -9,6 +9,6 @@ impl Ledger {
         if a.shown {
             return Ok(());
         }
-        self.repo.save_account(&chart.change(id, &a.name, a.place, true)?).map(|_| ())
+        self.store.save_account(&chart.change(id, &a.name, a.place, true)?).map(|_| ())
     }
 }

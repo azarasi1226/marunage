@@ -5,6 +5,6 @@ impl Ledger {
         if ids.is_empty() {
             return Err(Error::Empty);
         }
-        self.repo.reject(ids)
+        self.store.reject(ids)
     }
 }

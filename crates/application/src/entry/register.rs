@@ -4,6 +4,6 @@ use domain::Revision;
 
 impl Ledger {
     pub fn register(&mut self, year: u16, input: &EntryInput) -> Result<i64> {
-        self.repo.append(Revision::create(input.read(year)?))
+        self.store.append(Revision::create(input.read(year)?))
     }
 }

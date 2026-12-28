@@ -1,17 +1,29 @@
 //! 帳簿と決算書。金額は保存せず、毎回仕訳から計算する。
-use crate::{Account, AutoEntry, Place};
+use crate::{Account, AutoKind, LineView, Place};
+use domain::BusinessRatio;
 
+mod auto_entries;
 mod balance_sheet;
 mod books;
 mod load_year;
 mod postings;
 mod profit_statement;
-mod repository;
+pub(crate) use auto_entries::auto_entries;
 pub use balance_sheet::BalanceSheet;
+pub use load_year::TotalsQueryService;
 pub(crate) use load_year::load_year;
 pub use postings::Posting;
 pub use profit_statement::Profit;
-pub use repository::ReportRepository;
+
+/// 画面に出す、自動で計算した仕訳
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AutoEntryView {
+    pub kind: AutoKind,
+    pub date: String,
+    pub lines: Vec<LineView>,
+    /// 家事按分のもとにした、1年の合計と、仕事で使う割合
+    pub share: Option<(i64, BusinessRatio)>,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Balance {
@@ -31,7 +43,7 @@ pub struct Books {
     /// 前の年を締めていないので、年初の残高がまだ変わるかもしれない
     pub provisional: bool,
     /// 日付の古い順
-    pub auto: Vec<AutoEntry>,
+    pub auto: Vec<AutoEntryView>,
 }
 
 /// まとめの1行。1つの科目に当たる

@@ -35,8 +35,9 @@ impl PendingQueryService for SqliteLedger {
             for id in ids {
                 if let Some(draft) = read_draft(&tx, id)? {
                     let mut before = before(&tx, draft.target).map_err(storage)?;
+                    let mut twin = twin(&tx, draft.twin).map_err(storage)?;
                     // 科目の名前が変わっただけのときに、変更に見えないようにする
-                    for l in before.iter_mut().flat_map(|b| &mut b.lines) {
+                    for l in before.iter_mut().chain(&mut twin).flat_map(|b| &mut b.lines) {
                         if let Some(name) = names.get(&l.account_id) {
                             l.account_name.clone_from(name);
                         }
@@ -55,12 +56,18 @@ impl PendingQueryService for SqliteLedger {
                         (None, Some(before)) => before.lines.clone(),
                         _ => vec![],
                     };
-                    set.drafts.push(DraftView { draft, before, lines });
+                    set.drafts.push(DraftView { draft, before, twin, lines });
                 }
             }
         }
         Ok(sets)
     }
+}
+
+/// 二重かもしれない仕訳の、今の内容
+fn twin(db: &Connection, no: Option<i64>) -> rusqlite::Result<Option<EntryView>> {
+    let Some(no) = no else { return Ok(None) };
+    Ok(views(db, &format!("SELECT {COLUMNS} FROM current_entries WHERE entry_no=?"), [no])?.pop())
 }
 
 /// 案を作るときに見ていた、変更前の版

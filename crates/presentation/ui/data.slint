@@ -9,6 +9,7 @@ export struct Card {
     kind: int, // 0=確認が必要 1=追加 2=変更 3=削除
     need: int, // 0=なし 1=科目が不明 2=二重かも 3=金額が不明か、抜けている月 4=直す 5=却下するだけ
     alert: string,
+    twin: string, // 二重かもしれない、帳簿にある仕訳
     name: string, date: string, amount: string,
     debit: CardSide, credit: CardSide,
     checked: bool,
@@ -16,7 +17,7 @@ export struct Card {
 // 同じ名前のカードの並び。lines=科目が3つ以上のときに増える行の数
 export struct Bundle { first: int, name: string, count: int, total: string, reason: string, need: int, lines: int, all-checked: bool, cards: [Card] }
 // 種類ごとの並び。0=確認が必要 1=追加 2=変更 3=削除
-export struct Group { bundles: [Bundle], count: int, all-checked: bool }
+export struct Group { bundles: [Bundle], count: int, twins: int, all-checked: bool } // twins=二重かもしれないものの数
 // 1回の依頼
 export struct Request { title: string, made: string, count: int, asking: int } // asking=確認が必要な残りの件数
 // 明細のファイル。note=読めなかった理由など account=どの口座か。accounts の番号
@@ -82,7 +83,9 @@ export global Data {
     callback choose-bundle(int, string);
     // 「確認が必要」を片付ける
     callback choose-account(int, string);
-    callback settle(int);
+    callback settle(int); // 二重ではないと決める
+    callback settle-bundle(int);
+    callback reject-twins();
     callback fill(int, string);
 
     // 直しているカード。なければ -1

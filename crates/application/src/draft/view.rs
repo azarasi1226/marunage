@@ -7,6 +7,8 @@ pub struct DraftView {
     pub draft: Draft,
     /// 変更前の仕訳。追加なら `None`
     pub before: Option<EntryView>,
+    /// 二重かもしれない、帳簿にある仕訳
+    pub twin: Option<EntryView>,
     /// 承認したあとの行。科目の名前は、今のもの。削除なら、消す仕訳の行
     pub lines: Vec<LineView>,
 }

@@ -108,6 +108,7 @@ impl Draft {
             id: self.id,
             kind: self.group() as i32,
             need: self.need as i32,
+            twin: if self.need == Need::Duplicate { "6/10 SUICA".into() } else { "".into() },
             alert: self.alert.into(),
             name: self.name.as_str().into(),
             date: self.date.trim_start_matches('0').replace("-0", "/").replace('-', "/").into(),
@@ -996,6 +997,7 @@ fn group<'a>(drafts: impl Iterator<Item = &'a Draft>) -> Group {
     let bundles: Vec<_> = rows.iter_mut().map(bundle).collect();
     Group {
         count: bundles.iter().map(|b| b.count).sum(),
+        twins: bundles.iter().filter(|b| b.need == Need::Duplicate as i32).map(|b| b.count).sum(),
         all_checked: bundles.iter().all(|b| b.all_checked),
         bundles: ModelRc::new(VecModel::from(bundles)),
     }

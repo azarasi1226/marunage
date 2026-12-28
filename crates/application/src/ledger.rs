@@ -156,6 +156,10 @@ impl Ledger {
         draft::reject(&mut *self.store, ids)
     }
 
+    pub fn settle(&mut self, seen: &[&Draft]) -> Result<()> {
+        draft::settle(&mut *self.store, seen)
+    }
+
     pub fn pending(&self) -> Result<Vec<DraftSet>> {
         draft::pending(&*self.store)
     }

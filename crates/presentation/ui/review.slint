@@ -97,6 +97,7 @@ component CardView inherits Rectangle {
             Label { text: root.card.name; font-weight: 700; horizontal-stretch: 1; min-width: 0px; }
             Sub { text: root.card.date; }
         }
+        if root.card.twin != "": Text { text: "帳簿: " + root.card.twin; color: root.ink; font-size: 13px; overflow: elide; min-width: 0px; }
         if root.card.need != 3: Label { text: root.card.amount + "円"; font-size: 20px; min-width: 0px; }
         if root.card.need == 3: LineEdit { placeholder-text: "金額を入れる"; accepted(t) => { Data.fill(root.card.id, t); } }
         SideView { label: "借方"; side: root.card.debit; chosen(name) => { Data.choose-account(root.card.id, name); } }
@@ -117,7 +118,7 @@ component BundleView inherits VerticalLayout {
     in property <int> kind;
     in property <length> space;
     property <length> gap: 10px;
-    property <length> card-height: (kind == 2 ? 220px : bundle.need == 1 || bundle.need == 3 ? 204px : 186px) + bundle.lines * 18px;
+    property <length> card-height: (kind == 2 ? 220px : bundle.need == 2 ? 222px : bundle.need == 1 || bundle.need == 3 ? 204px : 186px) + bundle.lines * 18px;
     property <int> columns: max(1, floor((space + gap) / (200px + gap)));
     property <length> card-width: min(260px, (space + gap) / columns - gap);
     spacing: 6px;
@@ -135,6 +136,7 @@ component BundleView inherits VerticalLayout {
                 chosen(id) => { Data.choose-bundle(root.bundle.first, id < 0 ? self.extra : Data.accounts[id].name); }
             }
         }
+        if root.bundle.need == 2 && root.bundle.count > 1: Center { Button { text: "二重ではない"; clicked => { Data.settle-bundle(root.bundle.first); } } }
         if root.bundle.count > 1: Center { Button { text: "まとめて却下"; clicked => { Data.reject-bundle(root.bundle.first); } } }
         if root.bundle.need == 0: Center {
             Check {
@@ -233,6 +235,7 @@ component Section inherits VerticalLayout {
                 vertical-alignment: center;
                 horizontal-stretch: 1;
             }
+            if root.group.twins > 1: Center { Button { text: "二重の" + root.group.twins + "件を却下"; clicked => { Data.reject-twins(); } } }
             if root.index > 0: Check {
                 text: "すべて選ぶ";
                 ink: Kind.inks[root.index];

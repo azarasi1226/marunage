@@ -67,6 +67,10 @@ impl DraftBody {
     }
 }
 
+/// 日付がこの日数まで離れていても、二重かもしれないとみなす。
+/// 明細の日付は、買った日や引き落とし日より少し遅れることがある
+pub const TWIN_DAYS: i64 = 3;
+
 /// 保存する下書き
 pub struct NewDraft {
     action: Action,
@@ -161,6 +165,8 @@ pub struct Draft {
     pub reason: String,
     /// 案のあとに、元の仕訳が変わった
     pub outdated: bool,
+    /// 二重かもしれない仕訳の番号。追加の案だけにある。違うと本人が決めれば `None`
+    pub twin: Option<i64>,
 }
 
 impl Draft {
@@ -177,6 +183,9 @@ impl Draft {
     fn revision(&self) -> Result<Revision> {
         if self.outdated {
             return Err(Error::Conflict);
+        }
+        if let Some(no) = self.twin {
+            return Err(Error::Twin(no));
         }
         Ok(Revision {
             opening: false,

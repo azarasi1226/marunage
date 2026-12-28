@@ -60,6 +60,15 @@ impl DraftRepository for SqliteLedger {
         tx.commit().map_err(storage)
     }
 
+    fn settle(&mut self, items: &[&Draft]) -> Result<()> {
+        let tx = self.begin()?;
+        for seen in items {
+            check_seen(&tx, seen)?;
+            tx.execute("UPDATE drafts SET settled=1 WHERE id=?", [seen.id]).map_err(storage)?;
+        }
+        tx.commit().map_err(storage)
+    }
+
     fn approve(&mut self, items: &[(&Draft, Revision)]) -> Result<Vec<i64>> {
         let tx = self.begin()?;
         let mut numbers = vec![];

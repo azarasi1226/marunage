@@ -1,5 +1,8 @@
 //! 明細のファイルを読み、AIの答えから下書きを作るまでを確かめる
-use application::{Ai, Error, Heard, Ledger, Message, Prompt, Result, SourceFiles, SourceState, SourceView};
+use application::{
+    Ai, EntryInput, Error, Heard, Ledger, LineInput, Message, Prompt, Result, Side, SourceFiles, SourceState,
+    SourceView,
+};
 use infrastructure::{CsvFiles, SqliteLedger};
 use std::{
     path::PathBuf,
@@ -177,4 +180,42 @@ fn bad_files_and_answers_change_nothing() {
     assert!(d.ledger.pending().unwrap().is_empty() && d.first().state == SourceState::Waiting);
     d.ledger.remove_source(id).unwrap();
     assert!(d.ledger.sources().unwrap().is_empty());
+}
+
+#[test]
+fn the_same_payment_is_not_added_twice() {
+    let mut d = Desk::new("twin");
+    let id = |d: &Desk, name: &str| d.ledger.accounts().unwrap().into_iter().find(|a| a.name == name).unwrap().id;
+    // 手で入れた電気代。日付は2日違い、相手の科目も違う
+    let line = |side, account_id| LineInput { side, account_id, amount: "5000".into() };
+    let lines = vec![line(Side::Debit, id(&d, "消耗品費")), line(Side::Credit, id(&d, "普通預金"))];
+    let entry = EntryInput { date: "1/3".into(), summary: "電気代".into(), partner: "".into(), lines };
+    d.ledger.register(2027, &entry).unwrap();
+    let a = d.read("a.csv", BANK, &ai(LAYOUT)).unwrap().unwrap();
+    d.sort(a, &ai(SORTED)).unwrap();
+    let all = |d: &Desk| d.ledger.pending().unwrap().into_iter().flat_map(|s| s.drafts).collect::<Vec<_>>();
+    let twins = |d: &Desk| all(d).iter().map(|x| x.draft.twin.is_some()).collect::<Vec<_>>();
+    assert_eq!(twins(&d), [true, false, false, false]);
+    let seen = all(&d);
+    assert_eq!(
+        (seen[0].draft.problem(), &seen[0].twin.as_ref().unwrap().date[..]),
+        (Some(Error::Twin(1)), "2027-01-03")
+    );
+    assert_eq!(d.ledger.approve(&[&seen[0].draft]), Err(Error::Twin(1)));
+    d.ledger.settle(&[&seen[0].draft]).unwrap();
+    assert_eq!(d.ledger.settle(&[&seen[0].draft]), Err(Error::Conflict));
+    let seen = all(&d);
+    d.ledger.approve(&[&seen[0].draft, &seen[3].draft]).unwrap();
+
+    // 期間が重なる別のファイル。同じ日の同じ金額が2つあるのは、同じファイルの中なら二重とみなさない
+    let more =
+        "日付,内容,出金,入金\n2027/2/5,ﾄｳｷﾖｳﾃﾞﾝﾘﾖｸ 02,5200,\n2027/3/5,ﾄｳｷﾖｳﾃﾞﾝﾘﾖｸ 03,700,\n2027/3/5,ﾄｳｷﾖｳﾃﾞﾝﾘﾖｸ 03,700,\n";
+    let b = d.read("b.csv", more, &ai(LAYOUT)).unwrap().unwrap();
+    d.sort(b, &ai("")).unwrap();
+    assert_eq!(twins(&d), [false, false, true, false, false]);
+    let seen = all(&d);
+    d.ledger.approve(&[&seen[3].draft]).unwrap();
+    assert_eq!(twins(&d), [false, false, true, false]);
+    let seen = all(&d);
+    d.ledger.approve(&[&seen[3].draft]).unwrap();
 }

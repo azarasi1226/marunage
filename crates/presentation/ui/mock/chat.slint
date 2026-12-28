@@ -50,9 +50,9 @@ component Step inherits Rectangle {
         padding-left: 22px;
         padding-bottom: 14px;
         spacing: 2px;
-        if root.message.kind == 1: Text { text: root.message.text; color: Theme.ink; wrap: word-wrap; }
+        if root.message.kind == 1: Text { text: root.message.text; min-width: 0px; color: Theme.ink; wrap: word-wrap; }
         if root.message.kind == 2: Text { text: root.message.text; color: Theme.ink; font-weight: 700; }
-        if root.message.kind == 2: Text { text: root.message.detail; color: Theme.sub; font-size: 13px; wrap: word-wrap; }
+        if root.message.kind == 2: Text { text: root.message.detail; min-width: 0px; color: Theme.sub; font-size: 13px; wrap: word-wrap; }
         if root.message.kind == 3: Rectangle {
             height: 48px;
             border-radius: 8px;
@@ -263,14 +263,20 @@ export component ChatPanel inherits Rectangle {
                     if m.kind == 0: VerticalLayout {
                         padding-top: i == 0 ? 0px : 6px;
                         padding-bottom: 16px;
-                        Rectangle {
-                            border-radius: 8px;
-                            border-width: 1px;
-                            border-color: Theme.line;
-                            background: Theme.page;
-                            VerticalLayout {
-                                padding: 10px;
-                                Text { text: m.text; color: Theme.ink; wrap: word-wrap; }
+                        // 自分の言葉は右に寄せる。幅は文の長さに合わせ、左は必ず空ける
+                        HorizontalLayout {
+                            padding-left: max(48px, scroll.visible-width - 32px - ceil(said.preferred-width / 1px) * 1px - 26px);
+                            Rectangle {
+                                border-radius: 8px;
+                                border-width: 1px;
+                                border-color: Theme.line;
+                                background: Theme.page;
+                                VerticalLayout {
+                                    padding: 10px;
+                                    padding-left: 12px;
+                                    padding-right: 12px;
+                                    said := Text { text: m.text; min-width: 0px; color: Theme.ink; wrap: word-wrap; }
+                                }
                             }
                         }
                     }

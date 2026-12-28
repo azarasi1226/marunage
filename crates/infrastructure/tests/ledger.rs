@@ -137,11 +137,16 @@ fn refuses_missing_or_same_accounts() {
 
 #[test]
 fn theme_is_remembered() {
-    use application::Theme;
+    use application::{Accent, Theme};
     let mut l = Ledger::new(Box::new(SqliteLedger::in_memory().unwrap()));
     assert_eq!(l.saved_theme().unwrap(), None);
     for theme in [Theme::Dark, Theme::Light] {
         l.set_theme(theme).unwrap();
         assert_eq!(l.saved_theme().unwrap(), Some(theme));
+    }
+    assert_eq!(l.saved_accent().unwrap(), Accent::Green);
+    for accent in Accent::ALL {
+        l.set_accent(accent).unwrap();
+        assert_eq!((l.saved_accent().unwrap(), l.saved_theme().unwrap()), (accent, Some(Theme::Light)));
     }
 }

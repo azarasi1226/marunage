@@ -1,5 +1,5 @@
 // 色と、画面で使い回す部品
-import { Palette } from "std-widgets.slint";
+import { Palette, LineEdit as PlainEdit } from "std-widgets.slint";
 
 export global Theme {
     // 0=PCの配色に合わせる 1=ライト 2=ダーク
@@ -15,8 +15,13 @@ export global Theme {
     out property <color> line: dark ? #38403d : #dbe2df;
     out property <color> ink: dark ? #eef2f0 : #17201d;
     out property <color> sub: dark ? #a9b5b0 : #5a6863;
-    out property <color> accent: dark ? #7ddcae : #00614f;
-    out property <color> accent-bg: dark ? #12352a : #dff0e9;
+    // ボタンや、選んでいるものに使う色。緑、青、紫、桃。赤と黄は、削除と確認の色なので入れない
+    in-out property <int> picked;
+    out property <[string]> accent-names: ["緑", "青", "紫", "桃"];
+    out property <[color]> accents: dark ? [#7ddcae, #8cc2ff, #c4adff, #f59ad8] : [#00614f, #1257a8, #5f3dab, #a82370];
+    out property <[color]> accent-bgs: dark ? [#12352a, #17304c, #2d2350, #451f36] : [#dff0e9, #e1ecfa, #ece6f9, #fbe5f0];
+    out property <color> accent: accents[picked];
+    out property <color> accent-bg: accent-bgs[picked];
     out property <color> add: dark ? #7ddcae : #0b6b43;
     out property <color> add-bg: dark ? #12352a : #e5f5ec;
     out property <color> change: dark ? #f0c36b : #7d5200;
@@ -84,6 +89,33 @@ export component Tag inherits Rectangle {
         padding-right: 8px;
         Text { text: root.text; color: root.ink; font-size: 13px; vertical-alignment: center; horizontal-alignment: center; }
     }
+}
+
+// 1行の入力欄。標準の欄の下線はOSの色なので、上から塗る
+export component LineEdit inherits Rectangle {
+    in-out property <string> text <=> edit.text;
+    in property <string> label <=> edit.accessible-label; // 読み上げに使う
+    in property <string> placeholder-text <=> edit.placeholder-text;
+    in property <TextHorizontalAlignment> horizontal-alignment <=> edit.horizontal-alignment;
+    in property <bool> enabled <=> edit.enabled;
+    out property <bool> has-focus <=> edit.has-focus;
+    callback edited(string);
+    callback accepted(string);
+    callback key-pressed(KeyEvent) -> EventResult;
+    public function select-all() { edit.select-all(); }
+    vertical-stretch: 0;
+    horizontal-stretch: 1;
+    min-width: edit.min-width;
+    min-height: edit.min-height;
+    forward-focus: edit;
+    edit := PlainEdit {
+        width: 100%;
+        height: 100%;
+        edited(t) => { root.edited(t); }
+        accepted(t) => { root.accepted(t); }
+        key-pressed(e) => { return root.key-pressed(e); }
+    }
+    if edit.has-focus: Rectangle { x: 4px; y: parent.height - 2px; width: parent.width - 8px; height: 2px; border-radius: 1px; background: Theme.accent; }
 }
 
 // 押すボタン。その場面でいちばん使うものを primary にする

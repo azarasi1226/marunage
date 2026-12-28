@@ -1,6 +1,6 @@
 // 仕訳の検索と入力。行を押すと、その場で開いて直せる
-import { LineEdit, ListView } from "std-widgets.slint";
-import { Theme, Label, Sub, Yen, Row, Bar, Center, Check, AutoTag, Button } from "parts.slint";
+import { ListView } from "std-widgets.slint";
+import { Theme, Label, Sub, Yen, Row, Bar, Center, AutoTag, Button, LineEdit } from "parts.slint";
 import { SplitEditor } from "split.slint";
 import { Data, Entry, Leg } from "data.slint";
 import { AccountSelect } from "accounts.slint";
@@ -87,6 +87,24 @@ component AutoMark inherits AutoTag {
     text: root.kind == 2 && Data.behind > 0 ? "仮" : "自動";
 }
 
+// 自動の行を一覧に混ぜる印。行に付く印と同じ形にする
+component AutoSwitch inherits Rectangle {
+    in property <bool> on;
+    callback clicked();
+    width: 50px;
+    height: 32px;
+    border-radius: 4px;
+    background: on ? Theme.accent-bg : area.has-hover ? Theme.line : transparent;
+    accessible-role: button;
+    accessible-label: "自動の仕訳も出す";
+    accessible-checkable: true;
+    accessible-checked: on;
+    accessible-action-default => { root.clicked(); }
+    Tooltip { text: @markdown("自動の仕訳も出す"); }
+    AutoTag { text: "自動"; opacity: root.on || area.has-hover ? 1 : 0.55; }
+    area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
 // 自動の行を開いたとき。金額は直せないので、もとの割合を変えに行く
 component AutoForm inherits Rectangle {
     in property <int> kind;
@@ -165,6 +183,13 @@ export component JournalPage inherits VerticalLayout {
         Center { horizontal-stretch: 1; LineEdit { placeholder-text: "摘要、取引先、金額で検索"; text <=> Data.query; edited => { root.filter(); } } }
         Center { MonthSelect { month: Data.month; months: Data.months; chosen(m) => { Data.month = m; root.filter(); } } }
         Center { AccountSelect { width: 140px; all: true; hint: "すべての科目"; extra: "すべての科目"; account: Data.filter; chosen(id) => { Data.filter = id; root.filter(); } } }
+        Center { AutoSwitch { on: Data.show-auto; clicked => {
+            if root.can-leave() {
+                root.selected = -1;
+                root.adding = false;
+                Data.switch-auto(!Data.show-auto);
+            }
+        } } }
         Center { Button { text: "仕訳を入れる"; primary: true; enabled: !Data.closed; clicked => { root.add(); } } }
     }
     VerticalLayout {
@@ -250,20 +275,9 @@ export component JournalPage inherits VerticalLayout {
                 }
             }
         }
-        HorizontalLayout {
+        if Data.entry-notice != "" || Data.can-undo: HorizontalLayout {
             height: 32px;
             spacing: 12px;
-            Check {
-                text: "自動の仕訳も出す";
-                checked: Data.show-auto;
-                clicked => {
-                    if root.can-leave() {
-                        root.selected = -1;
-                        root.adding = false;
-                        Data.switch-auto(!Data.show-auto);
-                    }
-                }
-            }
             Rectangle { horizontal-stretch: 1; }
             Label { text: Data.entry-notice; color: Theme.accent; }
             if Data.can-undo: Button { text: "元に戻す"; clicked => { Data.undo-delete(); } }

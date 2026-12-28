@@ -187,6 +187,7 @@ export component AppWindow inherits Window {
     in-out property <bool> adding;
     in-out property <int> selected: -1;
     in-out property <int> theme <=> Theme.chosen;
+    in-out property <int> accent <=> Theme.picked;
     changed theme => { Theme.apply(); }
     function move-year(to: int) {
         // 仕訳の入力の途中なら、切り替えずに知らせる

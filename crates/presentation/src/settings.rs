@@ -1,7 +1,7 @@
 //! 設定の、開始残高と家事按分。
 use super::{App, list};
 use crate::ui::{Data, Leg, Ratio};
-use application::{Opening, Result, Theme, format_yen, read_yen};
+use application::{Accent, Opening, Result, Theme, format_yen, read_yen};
 use slint::{Model, ModelRc, VecModel};
 use std::rc::Rc;
 
@@ -50,6 +50,14 @@ pub fn wire(app: &Rc<App>, data: &Data) {
     let a = app.clone();
     data.on_set_theme(move |dark| {
         let saved = a.ledger.borrow_mut().set_theme(if dark { Theme::Dark } else { Theme::Light });
+        if let Err(e) = saved {
+            a.with(|_, data| data.set_fault(e.to_string().into()));
+        }
+    });
+    let a = app.clone();
+    data.on_set_accent(move |i| {
+        let accent = Accent::ALL.get(i as usize).copied().unwrap_or_default();
+        let saved = a.ledger.borrow_mut().set_accent(accent);
         if let Err(e) = saved {
             a.with(|_, data| data.set_fault(e.to_string().into()));
         }

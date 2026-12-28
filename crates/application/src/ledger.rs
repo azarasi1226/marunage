@@ -1,10 +1,10 @@
 //! 画面から呼ぶ窓口。保存先をユースケースに渡すだけで、処理は書かない。
 //! 機能の説明は、同じ名前のファイルにある。
 use crate::{
-    Account, AccountInput, Backup, Books, Change, ChatSummary, ChatView, Date, Draft, DraftSet, EntryInput, EntryView,
-    Filter, Found, Kind, Message, Month, Opening, Place, Posting, Printout, Prompt, Ratio, ReadJob, Recurring,
-    Recurrings, Result, SortJob, Sorted, Source, SourceFile, SourceView, Store, Theme, account, backup, chat, closing,
-    draft, entry, opening, ratio, recurring, report, source, stock, sync, theme,
+    Accent, Account, AccountInput, Backup, Books, Change, ChatSummary, ChatView, Date, Draft, DraftSet, EntryInput,
+    EntryView, Filter, Found, Kind, Message, Month, Opening, Place, Posting, Printout, Prompt, Ratio, ReadJob,
+    Recurring, Recurrings, Result, SortJob, Sorted, Source, SourceFile, SourceView, Store, Theme, account, backup,
+    chat, closing, draft, entry, opening, ratio, recurring, report, source, stock, sync, theme,
 };
 use std::path::{Path, PathBuf};
 
@@ -312,5 +312,13 @@ impl Ledger {
 
     pub fn set_theme(&mut self, theme: Theme) -> Result<()> {
         theme::set_theme(&mut *self.store, theme)
+    }
+
+    pub fn saved_accent(&self) -> Result<Accent> {
+        theme::saved_accent(&*self.store)
+    }
+
+    pub fn set_accent(&mut self, accent: Accent) -> Result<()> {
+        theme::set_accent(&mut *self.store, accent)
     }
 }

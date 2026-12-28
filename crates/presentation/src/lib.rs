@@ -1,7 +1,8 @@
 //! 画面(Slint)。入力を渡して機能を呼び、返ってきたものを表示するだけ。
 //! 決まりや計算をここに書かない。
 use application::{
-    Account, Ai, AutoEntryView, Backup, Ledger, Place, Printer, RecurringView, Result, SourceFiles, Theme, format_yen,
+    Accent, Account, Ai, AutoEntryView, Backup, Ledger, Place, Printer, RecurringView, Result, SourceFiles, Theme,
+    format_yen,
 };
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
 use std::{
@@ -79,6 +80,8 @@ pub fn run(
     if let Some(theme) = ledger.saved_theme()? {
         window.set_theme(if theme == Theme::Dark { 2 } else { 1 });
     }
+    let accent = ledger.saved_accent()?;
+    window.set_accent(Accent::ALL.iter().position(|a| *a == accent).unwrap_or(0) as i32);
     // 申告が終わるころまでは、前の年から始める
     let last = today.year - 1;
     let year = if today.month <= 3 && ledger.start_year()?.is_some_and(|y| y <= last) { last } else { today.year };

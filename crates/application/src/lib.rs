@@ -57,7 +57,7 @@ pub use source::{
 };
 pub use sync::OutsideChangesQueryService;
 pub use text::{format_yen, read_yen};
-pub use theme::{Theme, ThemeRepository};
+pub use theme::{Accent, Theme, ThemeRepository};
 
 /// 保存先に求めることの全部。窓口([`Ledger`]と[`Assistant`])だけが持ち、ユースケースには渡さない。
 /// SQLiteの実装は `infrastructure` にある。

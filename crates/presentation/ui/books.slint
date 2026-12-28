@@ -1,6 +1,6 @@
 // 帳簿と決算書
-import { LineEdit, ScrollView } from "std-widgets.slint";
-import { Theme, Label, Sub, Yen, Row, Tabs, Line, Bar, Center, Button } from "parts.slint";
+import { ScrollView } from "std-widgets.slint";
+import { Theme, Label, Sub, Yen, Row, Tabs, Line, Bar, Center, Button, LineEdit } from "parts.slint";
 import { Data, Figure, Part, Posting } from "data.slint";
 import { AccountSelect } from "accounts.slint";
 import { MonthSelect } from "select.slint";
@@ -44,7 +44,7 @@ component StockInput inherits LineEdit {
     property <bool> focused: self.has-focus;
     text: root.saved;
     horizontal-alignment: right;
-    accessible-label: "年末の在庫";
+    label: "年末の在庫";
     accepted(t) => { Data.set-stock(t); }
     changed focused => { if !self.focused && self.text != root.saved { Data.set-stock(self.text); } }
 }

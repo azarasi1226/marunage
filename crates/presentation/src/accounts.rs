@@ -21,7 +21,7 @@ fn place_name(place: Option<&Place>) -> SharedString {
 fn note(account: &Account) -> &'static str {
     match account.role {
         Some(Role::OwnerLoan) => "個人の財布・口座・カード",
-        _ if account.name == "未払金" => "事業用のクレジットカードなど",
+        _ if account.name == "未払金" => "クレジットカード等の後払い決済",
         _ => "",
     }
 }

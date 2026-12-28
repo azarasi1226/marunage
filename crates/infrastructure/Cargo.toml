@@ -7,5 +7,8 @@ publish.workspace = true
 [dependencies]
 application.workspace = true
 domain.workspace = true
+csv.workspace = true
+encoding_rs.workspace = true
 rusqlite.workspace = true
 serde_json.workspace = true
+sha2.workspace = true

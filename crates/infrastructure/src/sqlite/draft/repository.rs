@@ -26,14 +26,20 @@ impl DraftRepository for SqliteLedger {
                 check_target(&tx, no, rev)?;
             }
             tx.execute(
-                "INSERT INTO drafts (change_set_id, action, entry_no, base_rev, reason) VALUES (?,?,?,?,?)",
-                params![set, action_text(d.action()), d.target().map(|t| t.0), d.target().map(|t| t.1), d.reason()],
+                "INSERT INTO drafts (change_set_id, action, entry_no, base_rev, reason, source_item_id) VALUES (?,?,?,?,?,?)",
+                params![set, action_text(d.action()), d.target().map(|t| t.0), d.target().map(|t| t.1), d.reason(), d.item()],
             )
             .map_err(storage)?;
             if let Some(body) = d.body() {
                 write_body(&tx, tx.last_insert_rowid(), body)?;
             }
         }
+        // 明細から作ったなら、そのファイルを仕分け済みにする
+        let sql = format!(
+            "UPDATE sources SET sorted_at={NOW} WHERE id IN
+               (SELECT source_id FROM source_items WHERE id IN (SELECT source_item_id FROM drafts WHERE change_set_id=?))"
+        );
+        tx.execute(&sql, [set]).map_err(storage)?;
         tx.commit().map_err(storage)?;
         Ok(set)
     }

@@ -1,7 +1,58 @@
 // 明細とレシートの取り込み
 import { Button, ScrollView, Spinner } from "std-widgets.slint";
-import { Theme, Label, Sub, Row, Tag } from "parts.slint";
-import { Data } from "data.slint";
+import { Theme, Label, Sub, Row, Tag, Center } from "parts.slint";
+import { AccountSelect } from "accounts.slint";
+import { Data, File } from "data.slint";
+
+component FileRow inherits Row {
+    in property <File> file;
+    property <bool> waiting: file.state == 0;
+    property <bool> failed: file.state == 2 || file.state == 4;
+    height: 52px;
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        Label { text: root.file.name; min-width: 0px; }
+        if root.file.note != "": Sub { text: root.file.note; font-size: 13px; min-width: 0px; }
+    }
+    Label { text: root.file.info; width: 215px; }
+    Center {
+        width: 170px;
+        if root.waiting && !Data.sorting && !Data.complete: AccountSelect {
+            account: root.file.account;
+            hint: "口座を選ぶ";
+            scope: 1;
+            chosen(i) => { Data.choose-wallet(root.file.id, i); }
+        }
+        if (!root.waiting || Data.sorting) && !Data.complete && root.file.account >= 0: Label { text: Data.accounts[root.file.account].name; min-width: 0px; }
+    }
+    Center {
+        width: 150px;
+        HorizontalLayout {
+            alignment: start;
+            spacing: 8px;
+            if root.file.state == 3: Spinner { width: 20px; height: 20px; indeterminate: true; }
+            Tag {
+                text: ["これから", "仕分け済み", "取り込み済み", "読んでいます", "読めません", "却下済み"][root.file.state];
+                ink: root.waiting ? Theme.change : root.file.state == 1 ? Theme.add : root.file.state == 4 ? Theme.remove : Theme.sub;
+                fill: root.waiting ? Theme.change-bg : root.file.state == 1 ? Theme.add-bg : root.file.state == 4 ? Theme.remove-bg : Theme.panel;
+            }
+        }
+    }
+    Center {
+        width: 28px;
+        if (root.waiting || root.failed) && !Data.sorting && !Data.complete: Rectangle {
+            width: 28px;
+            height: 28px;
+            border-radius: 5px;
+            background: area.has-hover ? Theme.line : transparent;
+            accessible-role: button;
+            accessible-label: "一覧から外す";
+            Path { width: 10px; height: 10px; viewbox-width: 10; viewbox-height: 10; commands: "M 1 1 L 9 9 M 9 1 L 1 9"; stroke: Theme.sub; stroke-width: 1.5px; }
+            area := TouchArea { mouse-cursor: pointer; clicked => { Data.remove-file(root.file.id); } }
+        }
+    }
+}
 
 export component ImportPage inherits VerticalLayout {
     VerticalLayout {
@@ -15,46 +66,33 @@ export component ImportPage inherits VerticalLayout {
             VerticalLayout {
                 alignment: center;
                 spacing: 8px;
-                Label { text: "銀行やカードの明細、レシートの画像をここに入れる"; horizontal-alignment: center; }
+                Label { text: Data.complete ? "銀行やカードの明細、レシートの画像をここに入れる" : "銀行やカードの明細のCSV"; horizontal-alignment: center; }
                 Sub { text: "1年分でも、何ファイルでもまとめて入れられます"; horizontal-alignment: center; }
-                HorizontalLayout { alignment: center; Button { text: "ファイルを選ぶ"; } }
+                HorizontalLayout { alignment: center; Button { text: "ファイルを選ぶ"; enabled: Data.connected && !Data.sorting; clicked => { Data.pick-files(); } } }
             }
         }
         ScrollView {
             vertical-stretch: 1;
             VerticalLayout {
                 alignment: start;
-                Row {
+                if Data.files.length > 0: Row {
                     head: true;
                     Sub { text: "ファイル"; horizontal-stretch: 1; min-width: 0px; }
-                    Sub { text: "中身"; width: 150px; }
-                    Sub { text: "状態"; width: 170px; }
+                    Sub { text: "中身"; width: 215px; }
+                    Sub { text: Data.complete ? "" : "口座"; width: 170px; }
+                    Sub { text: "状態"; width: 150px; }
+                    Rectangle { width: 28px; }
                 }
-                for f in Data.files: Row {
-                    height: 48px;
-                    Label { text: f.name; horizontal-stretch: 1; min-width: 0px; }
-                    Label { text: f.info; width: 150px; }
-                    VerticalLayout {
-                        width: 170px;
-                        alignment: center;
-                        HorizontalLayout {
-                            alignment: start;
-                            Tag {
-                                text: f.state == 0 ? "これから" : f.state == 1 ? "仕分け済み" : "同じファイルなので除外";
-                                ink: f.state == 0 ? Theme.change : f.state == 1 ? Theme.add : Theme.sub;
-                                fill: f.state == 0 ? Theme.change-bg : f.state == 1 ? Theme.add-bg : Theme.panel;
-                            }
-                        }
-                    }
-                }
+                for f in Data.files: FileRow { file: f; }
             }
         }
         HorizontalLayout {
             spacing: 12px;
-            Rectangle { horizontal-stretch: 1; }
+            Text { text: Data.file-error; color: Theme.remove; vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap; }
             if Data.sorting: Spinner { width: 24px; indeterminate: true; }
             if Data.sorting: Label { text: "仕分けています"; }
-            Button { text: "AIに仕分けてもらう"; primary: true; enabled: Data.can-sort && !Data.sorting; clicked => { Data.sort-files(); } }
+            if Data.sorting && !Data.complete: Button { text: "やめる"; clicked => { Data.stop-sorting(); } }
+            if Data.files.length > 0 && (!Data.sorting || Data.complete): Button { text: "AIに仕分けてもらう"; primary: true; enabled: Data.can-sort && Data.connected && !Data.sorting; clicked => { Data.sort-files(); } }
         }
     }
 }

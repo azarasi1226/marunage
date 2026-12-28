@@ -1,0 +1,180 @@
+//! 明細のファイルを読み、AIの答えから下書きを作るまでを確かめる
+use application::{Ai, Error, Heard, Ledger, Message, Prompt, Result, SourceFiles, SourceState, SourceView};
+use infrastructure::{CsvFiles, SqliteLedger};
+use std::{
+    path::PathBuf,
+    sync::{Mutex, atomic::AtomicBool},
+};
+
+/// 決めた返事をするAI。頼まれたことも覚えておく
+struct Script {
+    answer: &'static str,
+    asked: Mutex<Vec<Prompt>>,
+}
+
+impl Ai for Script {
+    fn name(&self) -> &'static str {
+        "Claude"
+    }
+    fn find(&self) -> bool {
+        true
+    }
+    fn ask(&self, prompt: &Prompt, _: &AtomicBool, hear: &mut dyn FnMut(Heard)) -> Result<()> {
+        self.asked.lock().unwrap().push(prompt.clone());
+        hear(Heard::Message(Message::Answered(self.answer.into())));
+        Ok(())
+    }
+}
+
+fn ai(answer: &'static str) -> Script {
+    Script { answer, asked: Mutex::default() }
+}
+
+struct Desk {
+    ledger: Ledger,
+    dir: PathBuf,
+}
+
+impl Drop for Desk {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+const BANK: &str = "\
+口座,1234567,,,
+日付,内容,出金,入金,残高
+2027/1/5,ﾄｳｷﾖｳﾃﾞﾝﾘﾖｸ 01,\"5,000\",,95000
+2027/1/8,ｾﾌﾞﾝ 001,300,,94700
+2027/1/20,ｶ)ヤマダ,,\"30,000\",124700
+2027/2/5,ﾄｳｷﾖｳﾃﾞﾝﾘﾖｸ 02,\"5,200\",,119500
+合計,,10500,30000,
+";
+const LAYOUT: &str = r#"```json
+{"date": [0], "text": [1], "money": {"kind": "split", "out": 2, "in": 3}, "account": "普通預金"}
+```"#;
+const SORTED: &str = r#"{"items": [
+    {"no": 1, "account": "水道光熱費", "summary": "電気代", "reason": "電力会社"},
+    {"no": 2, "account": null, "summary": "セブン", "reason": "買ったものが不明"},
+    {"no": 3, "account": "ない科目", "summary": "", "reason": ""}]}"#;
+
+impl Desk {
+    fn new(name: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!("marunage-source-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        Self { ledger: Ledger::new(Box::new(SqliteLedger::open(&dir.join("a.db")).unwrap())), dir }
+    }
+    fn read(&mut self, name: &str, text: &str, ai: &dyn Ai) -> Result<Option<i64>> {
+        let path = self.dir.join(name);
+        std::fs::write(&path, text).unwrap();
+        let Some(job) = self.ledger.start_reading(CsvFiles.open(&path)?)? else { return Ok(None) };
+        let read = job.run(ai, &AtomicBool::new(false))?;
+        self.ledger.save_read(&read).map(Some)
+    }
+    fn sort(&mut self, id: i64, ai: &dyn Ai) -> Result<i64> {
+        let sorted = self.ledger.start_sorting(id)?.run(ai, &AtomicBool::new(false))?;
+        self.ledger.save_sorted(&sorted)
+    }
+    fn first(&self) -> SourceView {
+        self.ledger.sources().unwrap().remove(0)
+    }
+}
+
+#[test]
+fn a_statement_becomes_drafts() {
+    let mut d = Desk::new("flow");
+    let id = d.read("bank.csv", BANK, &ai(LAYOUT)).unwrap().unwrap();
+    let s = d.first();
+    assert_eq!((s.count, s.from.as_str(), s.to.as_str(), s.unread), (4, "2027-01-05", "2027-02-05", 1));
+    assert_eq!((s.account_id != 0, s.state), (true, SourceState::Waiting));
+    assert_eq!(d.read("copy.csv", BANK, &ai(LAYOUT)), Err(Error::SameFile));
+
+    let script = ai(SORTED);
+    d.sort(id, &script).unwrap();
+    let asked = script.asked.lock().unwrap().remove(0);
+    assert!(!asked.books && asked.text.contains("1 | 出金 | 2件 | 5000〜5200円"), "{}", asked.text);
+    let set = d.ledger.pending().unwrap().remove(0);
+    assert_eq!((set.title.as_str(), set.created_by.as_str()), ("普通預金の明細 1/5〜2/5", "Claude"));
+    let shown: Vec<_> = set
+        .drafts
+        .iter()
+        .map(|x| (x.date(), x.name(), x.lines[0].account_name.clone(), x.lines[1].account_name.clone(), x.total()))
+        .collect();
+    let row = |date: &str, name: &str, debit: &str, credit: &str, yen| {
+        (date.into(), name.into(), debit.into(), credit.into(), yen)
+    };
+    assert_eq!(
+        shown,
+        [
+            row("2027-01-05", "電気代", "水道光熱費", "普通預金", 5000),
+            row("2027-01-08", "セブン", "", "普通預金", 300),
+            row("2027-01-20", "ｶ)ヤマダ", "普通預金", "", 30000),
+            row("2027-02-05", "電気代", "水道光熱費", "普通預金", 5200),
+        ]
+    );
+    assert!(set.drafts[0].draft.reason.contains("ﾄｳｷﾖｳ") && set.drafts[0].draft.problem().is_none());
+    assert_eq!(d.first().state, SourceState::Sorted);
+    assert_eq!(d.sort(id, &ai(SORTED)), Err(Error::SameFile));
+    assert_eq!(d.ledger.remove_source(id), Err(Error::Conflict));
+}
+
+#[test]
+fn approved_accounts_are_used_next_time() {
+    let mut d = Desk::new("again");
+    let id = d.read("a.csv", BANK, &ai(LAYOUT)).unwrap().unwrap();
+    d.sort(id, &ai(SORTED)).unwrap();
+    let set = d.ledger.pending().unwrap().remove(0);
+    let power: Vec<_> = set.drafts.iter().filter(|x| x.name() == "電気代").map(|x| &x.draft).collect();
+    d.ledger.approve(&power).unwrap();
+
+    let next = "日付,内容,出金,入金\n2027/3/5,ﾄｳｷﾖｳﾃﾞﾝﾘﾖｸ 03,5100,\n";
+    let id = d.read("b.csv", next, &ai(LAYOUT)).unwrap().unwrap();
+    let script = ai("");
+    d.sort(id, &script).unwrap();
+    // 前と同じ相手だけなら、AIに聞かない
+    assert!(script.asked.lock().unwrap().is_empty());
+    let set = d.ledger.pending().unwrap().pop().unwrap();
+    let power = &set.drafts[0];
+    assert_eq!((power.name().as_str(), power.lines[0].account_name.as_str()), ("電気代", "水道光熱費"));
+}
+
+#[test]
+fn a_rejected_file_can_be_sorted_again() {
+    let mut d = Desk::new("reject");
+    let id = d.read("a.csv", BANK, &ai(LAYOUT)).unwrap().unwrap();
+    d.sort(id, &ai(SORTED)).unwrap();
+    let ids: Vec<_> = d.ledger.pending().unwrap()[0].drafts.iter().map(|x| x.draft.id).collect();
+    d.ledger.reject(&ids).unwrap();
+    assert_eq!(d.first().state, SourceState::Rejected);
+    assert_eq!(d.read("a.csv", BANK, &ai("")), Ok(None));
+    assert_eq!(d.first().state, SourceState::Waiting);
+    // 前の下書きが行を指しているので、消さずに元の状態へ戻す
+    d.ledger.remove_source(id).unwrap();
+    assert_eq!(d.first().state, SourceState::Rejected);
+    d.read("a.csv", BANK, &ai("")).unwrap();
+    d.sort(id, &ai(SORTED)).unwrap();
+    assert_eq!(d.ledger.pending().unwrap()[0].drafts.len(), 4);
+}
+
+#[test]
+fn bad_files_and_answers_change_nothing() {
+    let mut d = Desk::new("bad");
+    assert_eq!(d.read("a.csv", BANK, &ai("{}")), Err(Error::NotStatement));
+    assert!(matches!(d.read("a.csv", BANK, &ai("分かりません")), Err(Error::Ai(_))));
+    assert_eq!(d.read("a.csv", "名前,住所\na,b\n", &ai(LAYOUT)), Err(Error::NotStatement));
+    assert!(matches!(CsvFiles.open(&d.dir.join("ない.csv")), Err(Error::File(_))));
+    assert!(d.ledger.sources().unwrap().is_empty());
+
+    // 口座が分からなければ、選ぶまで仕分けない
+    let no_wallet = r#"{"date": [0], "text": [1], "money": {"kind": "split", "out": 2, "in": 3}, "account": null}"#;
+    let id = d.read("a.csv", BANK, &ai(no_wallet)).unwrap().unwrap();
+    assert_eq!(d.sort(id, &ai(SORTED)), Err(Error::NoWallet));
+    let find = |d: &Desk, name: &str| d.ledger.accounts().unwrap().into_iter().find(|a| a.name == name).unwrap().id;
+    let (fee, card) = (find(&d, "通信費"), find(&d, "未払金"));
+    assert_eq!(d.ledger.choose_wallet(id, fee), Err(Error::NotWallet));
+    d.ledger.choose_wallet(id, card).unwrap();
+    assert!(d.sort(id, &ai("だめ")).is_err());
+    assert!(d.ledger.pending().unwrap().is_empty() && d.first().state == SourceState::Waiting);
+    d.ledger.remove_source(id).unwrap();
+    assert!(d.ledger.sources().unwrap().is_empty());
+}

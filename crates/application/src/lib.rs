@@ -21,6 +21,7 @@ mod opening;
 mod ratio;
 mod recurring;
 mod report;
+mod source;
 mod stock;
 mod sync;
 mod text;
@@ -34,7 +35,8 @@ pub use closing::Change;
 pub use domain::{
     Account, AccountRepository, Action, AutoKind, Chat, ChatRepository, ClosingRepository, Date, Draft, DraftBody,
     DraftLine, DraftRepository, EntryRepository, Error, Kind, Message, Month, MonthState, OpeningRepository, Place,
-    Ratio, RatioRepository, Recurring, Result, Role, Side, Statement, StockRepository, WatchRepository,
+    Ratio, RatioRepository, Recurring, Result, Role, Side, Source, SourceRepository, SourceState, Statement,
+    StockRepository, WatchRepository,
 };
 pub use draft::{DraftInput, DraftSet, DraftView, PendingQueryService, Proposal};
 pub use entry::{EntriesQueryService, EntryInput, EntryView, Filter, HistoryQueryService, LineInput, LineView};
@@ -42,6 +44,9 @@ pub use ledger::Ledger;
 pub use opening::{FirstYearQueryService, Opening};
 pub use recurring::{HappenedQueryService, MonthView, RecurringView, Recurrings};
 pub use report::{AutoEntryView, Balance, BalanceSheet, Books, Item, Posting, Profit, Section, TotalsQueryService};
+pub use source::{
+    PastItem, PastItemsQueryService, ReadJob, SortJob, Sorted, SourceFile, SourceFiles, SourceView, SourcesQueryService,
+};
 pub use sync::OutsideChangesQueryService;
 pub use text::{format_yen, read_yen};
 pub use theme::{Theme, ThemeRepository};
@@ -59,6 +64,7 @@ pub trait Store:
     + StockRepository
     + WatchRepository
     + ChatRepository
+    + SourceRepository
     + ThemeRepository
     + BackupStore
     + EntriesQueryService
@@ -70,6 +76,8 @@ pub trait Store:
     + OutsideChangesQueryService
     + ChatsQueryService
     + ChatQueryService
+    + SourcesQueryService
+    + PastItemsQueryService
 {
 }
 impl<T> Store for T where
@@ -82,6 +90,7 @@ impl<T> Store for T where
         + StockRepository
         + WatchRepository
         + ChatRepository
+        + SourceRepository
         + ThemeRepository
         + BackupStore
         + EntriesQueryService
@@ -93,5 +102,7 @@ impl<T> Store for T where
         + OutsideChangesQueryService
         + ChatsQueryService
         + ChatQueryService
+        + SourcesQueryService
+        + PastItemsQueryService
 {
 }

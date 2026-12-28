@@ -52,6 +52,17 @@ pub enum Error {
     ManyAccounts,
     /// 何も書かずに、AIに頼もうとした
     NothingAsked,
+    /// 日付と金額のそろった行が、1つもなかった
+    NotStatement,
+    /// 取り込み済みのファイル
+    SameFile,
+    /// どの口座の明細か決まっていない
+    NoWallet,
+    NotWallet,
+    /// ファイルを開けなかった理由
+    File(String),
+    /// 終わる前に、本人が止めた
+    Stopped,
     /// AIが動かなかった理由
     Ai(String),
     Storage(String),
@@ -95,6 +106,12 @@ impl fmt::Display for Error {
             Self::BadBackup => write!(f, "このソフトのバックアップではないか、壊れています"),
             Self::ManyAccounts => write!(f, "科目が3つ以上あるので、仕訳の画面で入れてください"),
             Self::NothingAsked => write!(f, "頼みたいことを入れてください"),
+            Self::NotStatement => write!(f, "明細として読めませんでした"),
+            Self::SameFile => write!(f, "取り込み済みのファイルです"),
+            Self::NoWallet => write!(f, "どの口座やカードの明細か選んでください"),
+            Self::NotWallet => write!(f, "口座に選べるのは、資産と負債の科目だけです"),
+            Self::File(e) => write!(f, "ファイルを開けませんでした: {e}"),
+            Self::Stopped => write!(f, "途中でやめました"),
             Self::Ai(e) => write!(f, "{e}"),
             Self::Storage(e) => write!(f, "保存でエラーが起きました: {e}"),
         }

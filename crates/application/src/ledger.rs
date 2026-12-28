@@ -2,8 +2,9 @@
 //! 機能の説明は、同じ名前のファイルにある。
 use crate::{
     Account, AccountInput, Backup, Books, Change, ChatSummary, ChatView, Date, Draft, DraftSet, EntryInput, EntryView,
-    Filter, Kind, Message, Month, Opening, Place, Posting, Prompt, Ratio, Recurring, Recurrings, Result, Store, Theme,
-    account, backup, chat, closing, draft, entry, opening, ratio, recurring, report, stock, sync, theme,
+    Filter, Kind, Message, Month, Opening, Place, Posting, Prompt, Ratio, ReadJob, Recurring, Recurrings, Result,
+    SortJob, Sorted, Source, SourceFile, SourceView, Store, Theme, account, backup, chat, closing, draft, entry,
+    opening, ratio, recurring, report, source, stock, sync, theme,
 };
 use std::path::{Path, PathBuf};
 
@@ -157,6 +158,36 @@ impl Ledger {
 
     pub fn pending(&self) -> Result<Vec<DraftSet>> {
         draft::pending(&*self.store)
+    }
+
+    // 明細の取り込み
+
+    pub fn sources(&self) -> Result<Vec<SourceView>> {
+        source::sources(&*self.store)
+    }
+
+    pub fn start_reading(&mut self, file: SourceFile) -> Result<Option<ReadJob>> {
+        source::start_reading(&mut *self.store, file)
+    }
+
+    pub fn save_read(&mut self, read: &Source) -> Result<i64> {
+        source::save_read(&mut *self.store, read)
+    }
+
+    pub fn choose_wallet(&mut self, id: i64, account_id: i64) -> Result<()> {
+        source::choose_wallet(&mut *self.store, id, account_id)
+    }
+
+    pub fn remove_source(&mut self, id: i64) -> Result<()> {
+        source::remove_source(&mut *self.store, id)
+    }
+
+    pub fn start_sorting(&self, id: i64) -> Result<SortJob> {
+        source::start_sorting(&*self.store, id)
+    }
+
+    pub fn save_sorted(&mut self, sorted: &Sorted) -> Result<i64> {
+        source::save_sorted(&mut *self.store, sorted)
     }
 
     // 仕訳

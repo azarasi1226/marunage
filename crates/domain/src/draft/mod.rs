@@ -75,6 +75,8 @@ pub struct NewDraft {
     /// 削除のときだけ `None`
     body: Option<DraftBody>,
     reason: String,
+    /// もとになった明細の行
+    item: Option<i64>,
 }
 
 impl NewDraft {
@@ -96,10 +98,18 @@ impl NewDraft {
         if reason.is_empty() {
             Err(Error::EmptyReason)
         } else {
-            Ok(Self { action, target, body, reason: reason.into() })
+            Ok(Self { action, target, body, reason: reason.into(), item: None })
         }
     }
 
+    /// 明細の行から作った案にする
+    pub(crate) fn of_item(self, item: i64) -> Self {
+        Self { item: Some(item), ..self }
+    }
+
+    pub fn item(&self) -> Option<i64> {
+        self.item
+    }
     pub fn action(&self) -> Action {
         self.action
     }

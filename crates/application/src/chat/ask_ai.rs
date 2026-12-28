@@ -30,7 +30,7 @@ pub fn ask_ai(
     };
     let id = chats.save_chat(&chat)?;
     let guide = format!("{GUIDE}\n\n{AI_GUIDE}\n\n今日は{today}です。画面では{year}年の帳簿を開いています。");
-    Ok((id, Prompt { guide, text: write(&chat.messages) }))
+    Ok((id, Prompt { guide, text: write(&chat.messages), books: true }))
 }
 
 fn write(messages: &[Message]) -> String {

@@ -75,25 +75,28 @@ impl ClaudeCode {
     }
 
     fn start(&self, place: &Place, prompt: &Prompt) -> std::io::Result<Child> {
-        std::fs::create_dir_all(&self.folder)?;
+        // チャットと明細の仕分けは、同時に動くことがある
+        let folder = if prompt.books { self.folder.clone() } else { self.folder.join("sort") };
+        std::fs::create_dir_all(&folder)?;
         let wsl = matches!(place, Place::Wsl);
         let server = if wsl { in_wsl(&self.server.to_string_lossy()) } else { self.server.to_string_lossy().into() };
-        let mcp = json!({"mcpServers": {"marunage": {"command": server, "args": [self.book]}}});
-        std::fs::write(self.folder.join("mcp.json"), mcp.to_string())?;
-        std::fs::write(self.folder.join("guide.txt"), &prompt.guide)?;
+        let books = json!({"marunage": {"command": server, "args": [self.book]}});
+        let mcp = json!({"mcpServers": if prompt.books { books } else { json!({}) }});
+        std::fs::write(folder.join("mcp.json"), mcp.to_string())?;
+        std::fs::write(folder.join("guide.txt"), &prompt.guide)?;
         let args = ARGS.iter().chain(&GUIDE);
         let mut command = match place {
             Place::Here(program) => {
                 let mut c = quiet(program);
-                c.args(args).current_dir(&self.folder);
+                c.args(args).current_dir(&folder);
                 c
             }
             Place::Wsl => {
                 let words: Vec<_> = args.map(|a| if a.is_empty() { "''" } else { a }).collect();
                 let run = format!("export PATH=\"$HOME/.local/bin:$PATH\"\nexec claude {}\n", words.join(" "));
-                std::fs::write(self.folder.join("run.sh"), run)?;
+                std::fs::write(folder.join("run.sh"), run)?;
                 let mut c = quiet("wsl.exe");
-                c.arg("--cd").arg(&self.folder).args(["-e", "bash", "-l", "run.sh"]);
+                c.arg("--cd").arg(&folder).args(["-e", "bash", "-l", "run.sh"]);
                 c
             }
         };
@@ -102,6 +105,10 @@ impl ClaudeCode {
 }
 
 impl Ai for ClaudeCode {
+    fn name(&self) -> &'static str {
+        "Claude"
+    }
+
     fn find(&self) -> bool {
         let found = native().map(Place::Here).or_else(|| in_wsl_found().then_some(Place::Wsl));
         let ready = found.is_some();

@@ -343,10 +343,13 @@ fn main() -> Result<(), slint::PlatformError> {
     let bank_count = bank().iter().flatten().count();
 
     let data = window.global::<Data>();
-    let file =
-        |name: &str, count: usize, state| File {
-            name: name.into(), info: format!("{count}件  1〜12月").into(), state
-        };
+    let file = |name: &str, count: usize, state| File {
+        name: name.into(),
+        info: format!("{count}件  1〜12月").into(),
+        state,
+        account: -1,
+        ..Default::default()
+    };
     data.set_files(ModelRc::new(VecModel::from(vec![
         file("bank_2027.csv", bank_count, 0),
         file("card_2027.csv", from_file, 1),

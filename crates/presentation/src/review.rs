@@ -173,7 +173,7 @@ fn amount(d: &DraftView) -> String {
 }
 
 /// 今の年でなければ、年も出す
-fn date(app: &App, date: &str) -> SharedString {
+pub(crate) fn date(app: &App, date: &str) -> SharedString {
     match date.split_once('-') {
         Some((year, _)) if year != app.year.get().to_string() => format!("{year}/{}", day(date)).into(),
         _ => day(date),

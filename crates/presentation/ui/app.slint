@@ -201,11 +201,11 @@ export component AppWindow inherits Window {
                 VerticalLayout {
                     padding: 12px;
                     spacing: 4px;
-                    for i in Data.complete ? [0, 1, 2, 3, 4] : [0, 1, 2, 3]: item := NavItem {
-                        text: ["承認待ち", "仕訳", "抜けチェック", "帳簿と決算書", "明細とレシート"][i];
+                    for i in 5: item := NavItem {
+                        text: ["承認待ち", "仕訳", "抜けチェック", "帳簿と決算書", Data.complete ? "明細とレシート" : "明細"][i];
                         icon: root.icons[i];
                         // 承認待ちは、下書きが残っている間はAIがなくても使える
-                        needs-ai: Data.complete && !Data.connected && (i == 4 || (i == 0 && Data.waiting == 0 && root.page != 0));
+                        needs-ai: !Data.connected && !Data.finding && (i == 4 || (Data.complete && i == 0 && Data.waiting == 0 && root.page != 0));
                         property <bool> tip: self.needs-ai && self.has-hover;
                         changed tip => {
                             if tip { root.tip-y = item.absolute-position.y; root.tip = i; } else if root.tip == i { root.tip = -1; }
@@ -268,7 +268,7 @@ export component AppWindow inherits Window {
         tip-box := VerticalLayout {
             padding: 12px;
             spacing: 4px;
-            Text { text: root.tip == 0 ? "AIが作った下書きを、まとめて承認できます。" : "1年分の明細やレシートを入れると、AIが科目まで選んで下書きにします。"; color: Theme.ink; wrap: word-wrap; }
+            Text { text: root.tip == 0 ? "AIが作った下書きを、まとめて承認できます。" : (Data.complete ? "1年分の明細やレシートを入れると、" : "1年分の明細を入れると、") + "AIが科目まで選んで下書きにします。"; color: Theme.ink; wrap: word-wrap; }
             Text { text: "AIをつなぐと使えます"; color: Theme.accent; font-size: 13px; font-weight: 700; }
         }
     }

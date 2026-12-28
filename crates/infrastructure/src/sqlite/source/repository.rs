@@ -1,0 +1,101 @@
+use super::{STATE, read_state};
+use crate::sqlite::{SqliteLedger, broken, storage};
+use domain::{Amount, Error, Result, Source, SourceItem, SourceRepository, SourceState};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+
+fn read(db: &Connection, column: &str, key: impl rusqlite::ToSql) -> Result<Option<Source>> {
+    let sql = format!(
+        "SELECT s.id, s.file_name, s.sha256, ifnull(s.account_id, 0), s.unread, {STATE} FROM sources s WHERE {column}=?"
+    );
+    let read = || {
+        let source = db
+            .query_row(&sql, [key], |r| {
+                Ok(Source {
+                    id: r.get(0)?,
+                    name: r.get(1)?,
+                    digest: r.get(2)?,
+                    account_id: r.get(3)?,
+                    items: vec![],
+                    unread: r.get::<_, i64>(4)? as usize,
+                    state: read_state(r, 5, 6)?,
+                })
+            })
+            .optional()?;
+        let Some(source) = source else { return Ok(None) };
+        let items = db
+            .prepare_cached(
+                "SELECT id, row_no, date, amount, description FROM source_items WHERE source_id=? ORDER BY row_no",
+            )?
+            .query_map([source.id], |r| {
+                let amount: i64 = r.get(3)?;
+                Ok(SourceItem {
+                    id: r.get(0)?,
+                    row: r.get(1)?,
+                    date: r.get::<_, String>(2)?.parse().map_err(broken)?,
+                    amount: Amount::new(amount.abs()).map_err(broken)?,
+                    out: amount < 0,
+                    text: r.get(4)?,
+                })
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(Some(Source { items, ..source }))
+    };
+    read().map_err(storage)
+}
+
+impl SourceRepository for SqliteLedger {
+    fn find_source(&self, id: i64) -> Result<Source> {
+        read(&self.db, "s.id", id)?.ok_or(Error::Conflict)
+    }
+
+    fn same_source(&self, digest: &str) -> Result<Option<Source>> {
+        read(&self.db, "s.sha256", digest)
+    }
+
+    /// 明細の行は、最初に保存したあとは変わらない
+    fn save_source(&mut self, s: &Source) -> Result<i64> {
+        let account = Some(s.account_id).filter(|id| *id != 0);
+        let tx = self.db.transaction_with_behavior(TransactionBehavior::Immediate).map_err(storage)?;
+        if s.id != 0 {
+            let waiting = s.state == SourceState::Waiting;
+            let sql = "UPDATE sources SET account_id=?, sorted_at=CASE WHEN ? THEN NULL ELSE sorted_at END WHERE id=?";
+            tx.execute(sql, params![account, waiting, s.id]).map_err(storage)?;
+            tx.commit().map_err(storage)?;
+            return Ok(s.id);
+        }
+        tx.execute(
+            "INSERT INTO sources (kind, file_name, sha256, account_id, unread) VALUES ('csv',?,?,?,?)",
+            params![s.name, s.digest, account, s.unread as i64],
+        )
+        .map_err(storage)?;
+        let id = tx.last_insert_rowid();
+        for i in &s.items {
+            let amount = if i.out { -i.amount.yen() } else { i.amount.yen() };
+            tx.execute(
+                "INSERT INTO source_items (source_id, row_no, date, amount, description) VALUES (?,?,?,?,?)",
+                params![id, i.row, i.date.to_string(), amount, i.text],
+            )
+            .map_err(storage)?;
+        }
+        tx.commit().map_err(storage)?;
+        Ok(id)
+    }
+
+    fn delete_source(&mut self, id: i64) -> Result<()> {
+        let tx = self.db.transaction_with_behavior(TransactionBehavior::Immediate).map_err(storage)?;
+        let source = read(&tx, "s.id", id)?.ok_or(Error::Conflict)?;
+        if source.state != SourceState::Waiting {
+            return Err(Error::Conflict);
+        }
+        // 前に却下した下書きが行を指していれば消せないので、却下したあとの状態に戻す
+        let used = "SELECT 1 FROM drafts d JOIN source_items i ON i.id = d.source_item_id WHERE i.source_id=?";
+        if tx.prepare(used).and_then(|mut st| st.exists([id])).map_err(storage)? {
+            tx.execute("UPDATE sources SET sorted_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?", [id])
+                .map_err(storage)?;
+        } else {
+            tx.execute("DELETE FROM source_items WHERE source_id=?", [id]).map_err(storage)?;
+            tx.execute("DELETE FROM sources WHERE id=?", [id]).map_err(storage)?;
+        }
+        tx.commit().map_err(storage)
+    }
+}

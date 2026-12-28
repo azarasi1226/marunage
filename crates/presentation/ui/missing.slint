@@ -1,6 +1,6 @@
 // 抜けている月を見つける
 import { ScrollView } from "std-widgets.slint";
-import { Theme, Label, Sub, Yen, Row, Bar, Center, Button, LineEdit } from "parts.slint";
+import { Theme, Label, Sub, Row, Bar, Center, Button, LineEdit } from "parts.slint";
 import { Data } from "data.slint";
 
 export component MissingPage inherits VerticalLayout {
@@ -40,10 +40,9 @@ export component MissingPage inherits VerticalLayout {
             Row {
                 head: true;
                 Sub { text: "名前"; horizontal-stretch: 1; min-width: 130px; }
-                Sub { text: "いつもの金額"; width: 90px; horizontal-alignment: right; }
                 HorizontalLayout {
                     spacing: 2px;
-                    for m in 12: Sub { text: m + 1; width: 29px; horizontal-alignment: center; }
+                    for m in 12: Sub { text: m + 1; width: 36px; horizontal-alignment: center; }
                 }
             }
             for r[i] in Data.rules: Row {
@@ -54,13 +53,12 @@ export component MissingPage inherits VerticalLayout {
                     Label { text: r.name; }
                     Sub { text: r.accounts; }
                 }
-                Yen { text: r.amount; width: 90px; }
                 HorizontalLayout {
                     spacing: 2px;
                     for s[m] in r.months: Center {
                         Rectangle {
                             property <bool> chosen: root.picked == i && root.month == m;
-                            width: 29px;
+                            width: 36px;
                             height: 36px;
                             border-radius: 4px;
                             border-width: chosen ? 2px : 0px;

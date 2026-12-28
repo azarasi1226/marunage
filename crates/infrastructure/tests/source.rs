@@ -100,7 +100,7 @@ fn a_statement_becomes_drafts() {
     let script = ai(SORTED);
     d.sort(id, &script).unwrap();
     let asked = script.asked.lock().unwrap().remove(0);
-    assert!(!asked.books && asked.text.contains("1 | 出金 | 2件 | 5000〜5200円"), "{}", asked.text);
+    assert!(!asked.books && asked.text.contains("1 | 出金 | 2件 | 5 | 5000〜5200円"), "{}", asked.text);
     let set = d.ledger.pending().unwrap().remove(0);
     assert_eq!((set.title.as_str(), set.created_by.as_str()), ("普通預金の明細 1/5〜2/5", "Claude"));
     let shown: Vec<_> = set
@@ -186,6 +186,26 @@ fn bad_files_and_answers_change_nothing() {
     assert!(d.ledger.pending().unwrap().is_empty() && d.first().id == id);
     d.ledger.remove_source(id).unwrap();
     assert!(d.ledger.sources().unwrap().is_empty());
+}
+
+/// 相手の名前だけでは分からない家賃などを、日にちと金額で見分けられるようにする
+#[test]
+fn regular_payments_are_shown_to_the_ai() {
+    let mut d = Desk::new("regular");
+    let id = |d: &Desk, name: &str| d.ledger.accounts().unwrap().into_iter().find(|a| a.name == name).unwrap().id;
+    let line = |side, account_id| LineInput { side, account_id, amount: "80000".into() };
+    let lines = vec![line(Side::Debit, id(&d, "地代家賃")), line(Side::Credit, id(&d, "普通預金"))];
+    for month in 10..=12 {
+        let summary = format!("事務所家賃 {month}月分");
+        let entry = EntryInput { date: format!("{month}/27"), summary, partner: "".into(), lines: lines.clone() };
+        d.ledger.register(2026, &entry).unwrap();
+    }
+    let id = d.read("bank.csv", BANK, &ai(LAYOUT)).unwrap().unwrap();
+    let script = ai(SORTED);
+    d.sort(id, &script).unwrap();
+    let asked = script.asked.lock().unwrap().remove(0);
+    let shown = format!("{}\n{}", asked.guide, asked.text);
+    assert!(shown.contains("\n事務所家賃: 地代家賃 / 普通預金、毎月、27日、80000円\n"), "{shown}");
 }
 
 #[test]

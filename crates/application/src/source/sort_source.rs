@@ -4,11 +4,12 @@ use crate::{
     SourceRepository,
 };
 use domain::{
-    Happened, NewDraft, NewDraftSet, Sorting, Source, SourceGroup, find_account, source_key, text::without_dates,
+    Happened, NewDraft, NewDraftSet, Sorting, Source, SourceGroup, find_account, find_recurring, source_key,
+    text::without_dates,
 };
 use serde::Deserialize;
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeSet, HashMap, HashSet},
     fmt::Write,
     sync::atomic::AtomicBool,
 };
@@ -32,6 +33,8 @@ const GUIDE: &str = r#"個人事業主の青色申告の帳簿です。{what}。
 {"items": [{"no": 1, "account": "科目", "summary": "摘要", "reason": "理由"}]}
 - 全部の no に答えます。
 - account は、下の科目の一覧の名前をそのまま使います。過去の仕訳に同じ支払いがあれば、科目と摘要をそろえます。
+- 相手の名前が会社名などで違っていても、中身が同じ支払いなら、過去の摘要を一字も変えずに使います。
+- 相手の名前だけでは何のお金か分からないとき、「決まって来るもの」に、日にちと金額がほぼ同じで、相手の名前とも合うものが1つだけあれば、それと同じ支払いとみます。
 {unsure}- 事業と関係ないことが明らかな出金は「事業主貸」、入金は「事業主借」です。預金の利息は「事業主借」です。
 - 国民年金、国民健康保険、所得税、住民税は「事業主貸」です。
 {rule}- 家事按分は年末に自動で計算されるので、考えなくて構いません。
@@ -55,6 +58,8 @@ const RECEIPT: &str = "- 食事や食料品は、仕事の相手とのものか�
 
 /// AIに見せる、過去の仕訳の種類の数
 const PAST: usize = 200;
+/// AIに見せる、支払いのあった日にちの数
+const DAYS: usize = 5;
 
 /// 科目を、AIに聞くところ。時間がかかるので、保存先とは切り離して動かせる
 pub struct SortJob {
@@ -196,12 +201,19 @@ impl SortJob {
         }
         text.push_str("\n過去の仕訳(摘要: 借方 / 貸方)\n");
         let mut seen = HashSet::new();
+        let names = |ids: &[i64]| ids.iter().map(|id| self.account_name(*id)).collect::<Vec<_>>().join("、");
         for h in &self.past {
-            let names = |ids: &[i64]| ids.iter().map(|id| self.account_name(*id)).collect::<Vec<_>>().join("、");
             let line = format!("{}: {} / {}", name(&h.summary), names(&h.debits), names(&h.credits));
             if seen.len() < PAST && seen.insert(line.clone()) {
                 let _ = writeln!(text, "{line}");
             }
+        }
+        // 相手の名前だけでは分からない家賃などを、日にちと金額で見分ける。摘要がそろうと、抜けチェックでも同じものになる
+        text.push_str("\n決まって来るもの(摘要: 借方 / 貸方、間隔、いつもの日、前回の金額)\n");
+        for r in find_recurring(self.past.clone()) {
+            let (debits, credits) = (names(&r.key.debits), names(&r.key.credits));
+            let every = if r.every == 1 { "毎月".into() } else { format!("{}か月ごと", r.every) };
+            let _ = writeln!(text, "{}: {debits} / {credits}、{every}、{}日、{}円", r.name, r.day, r.last.amount);
         }
         text
     }
@@ -268,7 +280,7 @@ impl SortJob {
 }
 
 fn question(what: &str, groups: &[(usize, &SourceGroup)]) -> String {
-    let mut text = format!("no | 向き | 件数 | 金額 | {what}\n");
+    let mut text = format!("no | 向き | 件数 | 日 | 金額 | {what}\n");
     for (i, g) in groups {
         let yen = || g.items.iter().filter_map(|i| i.amount).map(|a| a.yen());
         let amount = match (yen().min(), yen().max()) {
@@ -277,7 +289,10 @@ fn question(what: &str, groups: &[(usize, &SourceGroup)]) -> String {
             _ => "不明".into(),
         };
         let way = if g.items[0].out { "出金" } else { "入金" };
-        let _ = writeln!(text, "{} | {way} | {}件 | {amount} | {}", i + 1, g.items.len(), g.items[0].text);
+        let days: BTreeSet<u8> = g.items.iter().filter_map(|i| i.date).map(|d| d.day()).collect();
+        let days: Vec<_> = days.iter().take(DAYS).map(u8::to_string).collect();
+        let (days, count) = (days.join("、"), g.items.len());
+        let _ = writeln!(text, "{} | {way} | {count}件 | {days} | {amount} | {}", i + 1, g.items[0].text);
     }
     text
 }

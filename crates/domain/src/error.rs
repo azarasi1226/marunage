@@ -26,6 +26,7 @@ pub enum Error {
     SameEntry(i64),
     /// 同じお金の動きが、もう帳簿にあるかもしれない
     Twin(i64),
+    Private,
     /// 費用でない科目を按分しようとした
     NotExpense,
     BadPercent,
@@ -95,6 +96,7 @@ impl fmt::Display for Error {
             Self::EmptyReason => write!(f, "提案の理由を入れてください"),
             Self::Empty => write!(f, "下書きが1件もありません"),
             Self::SameEntry(no) => write!(f, "No.{no} への案が2件以上あります。1件だけ選んでください"),
+            Self::Private => write!(f, "個人のお金どうしの動きなので、帳簿には入れません"),
             Self::Twin(no) => write!(f, "No.{no} と二重かもしれません。違うものなら「二重ではない」を選んでください"),
             Self::NotExpense => write!(f, "家事按分は、費用の科目だけに使えます"),
             Self::BadPercent => write!(f, "割合は0から100までの数字で入れてください"),

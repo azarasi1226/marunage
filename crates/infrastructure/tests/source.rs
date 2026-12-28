@@ -276,6 +276,39 @@ fn receipts_are_sorted_together() {
     assert!(d.ledger.sources().unwrap().is_empty());
 }
 
+/// 個人の口座の明細は、私用の支払いを帳簿に入れずに分ける
+#[test]
+fn a_private_account_keeps_private_payments_out() {
+    let mut d = Desk::new("private");
+    let id = d.read("a.csv", BANK, &ai(LAYOUT)).unwrap().unwrap();
+    let own = d.ledger.accounts().unwrap().into_iter().find(|a| a.name == "事業主借").unwrap().id;
+    d.ledger.choose_wallet(id, own).unwrap();
+    let script = ai(r#"{"items": [
+        {"no": 1, "account": "水道光熱費", "summary": "電気代"},
+        {"no": 2, "account": "事業主貸", "summary": "セブン"},
+        {"no": 3, "account": "売上", "summary": "ヤマダ"}]}"#);
+    d.sort(id, &script).unwrap();
+    let guide = script.asked.lock().unwrap().remove(0).guide;
+    assert!(guide.contains("この明細の口座: 個人の口座") && guide.contains("私用の支払いが混ざ"));
+    let set = d.ledger.pending().unwrap().remove(0);
+    assert_eq!(set.title, "個人の口座の明細 1/5〜2/5");
+    let shown: Vec<_> = set
+        .drafts
+        .iter()
+        .map(|x| (x.name(), x.lines[0].account_name.as_str(), x.lines[1].account_name.as_str(), x.draft.problem()))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            ("電気代".into(), "水道光熱費", "事業主借", None),
+            ("セブン".into(), "事業主貸", "事業主借", Some(Error::Private)),
+            ("ヤマダ".into(), "事業主貸", "売上", None),
+            ("電気代".into(), "水道光熱費", "事業主借", None),
+        ]
+    );
+    assert_eq!(d.ledger.approve(&[&set.drafts[1].draft]), Err(Error::Private));
+}
+
 /// 通帳やカードの明細を、写真やPDFで入れる
 #[test]
 fn a_photo_of_a_statement_is_read_line_by_line() {

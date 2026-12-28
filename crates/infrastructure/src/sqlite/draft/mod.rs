@@ -44,7 +44,22 @@ fn read(db: &Connection, id: i64) -> rusqlite::Result<Draft> {
         Action::Create => twin(db, id)?.map_or_else(|| receipt_twin(db, id), |no| Ok(Some(no)))?,
         _ => None,
     };
-    Ok(Draft { id, action, target, body, reason, outdated: latest != target.map(|t| t.1), twin })
+    Ok(Draft {
+        id,
+        action,
+        target,
+        body,
+        reason,
+        outdated: latest != target.map(|t| t.1),
+        twin,
+        private: private(db, id)?,
+    })
+}
+
+fn private(db: &Connection, id: i64) -> rusqlite::Result<bool> {
+    let sql = "SELECT count(*) > 0 AND count(*) = sum(ifnull(a.system_code IN ('owner_draw','owner_loan'), 0))
+                 FROM draft_lines l LEFT JOIN accounts a ON a.id = l.account_id WHERE l.draft_id=?";
+    db.prepare_cached(sql)?.query_row([id], |r| Ok(r.get::<_, Option<bool>>(0)?.unwrap_or(false)))
 }
 
 /// 同じ口座から同じ向きに同じ金額が動き、日付の近い仕訳。

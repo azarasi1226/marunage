@@ -47,12 +47,13 @@ pub fn put_groups(data: &Data, groups: Vec<Group>) {
     }
 }
 
-/// 確認が必要な理由。0=なし 1=科目を選ぶ 2=二重か確かめる 3=金額を入れる 4=直す 5=却下するだけ
+/// 確認が必要な理由。0=なし 1=科目を選ぶ 2=二重か確かめる 3=金額を入れる 4=直す 5=却下するだけ 6=私用
 fn need(d: &DraftView) -> (i32, String) {
     let blank = d.lines.iter().filter(|l| l.account_id == 0).count();
     match d.draft.problem() {
         None => (0, String::new()),
         Some(Error::Conflict) => (5, "仕訳が変わっている".into()),
+        Some(Error::Private) => (6, "私用とみた".into()),
         Some(Error::Twin(_)) => (2, "二重かも".into()),
         Some(Error::NoAccount) => (if blank == 1 && d.lines.len() == 2 { 1 } else { 4 }, "科目が不明".into()),
         Some(Error::BadAmount) => (if d.lines.len() == 2 { 3 } else { 4 }, "金額が不明".into()),
@@ -142,6 +143,8 @@ impl Desk {
                 rows.push(self.row(d.draft.id));
             }
         }
+        // 却下するだけのものは、見てもらうものの後ろに置く
+        rows.sort_by_key(|r| need(r[0]).0 == 6);
         let bundle = |r: &mut Vec<&DraftView>| {
             r.sort_by_key(|d| d.date());
             let total: i64 = r.iter().map(|d| d.total()).sum();
@@ -168,6 +171,7 @@ impl Desk {
             let bundles: Vec<_> = bundles.into_iter().map(|mut r| bundle(&mut r)).collect();
             Group {
                 twins: bundles.iter().filter(|b| b.need == 2).map(|b| b.count).sum(),
+                privates: bundles.iter().filter(|b| b.need == 6).map(|b| b.count).sum(),
                 count: bundles.iter().map(|b| b.count).sum(),
                 all_checked: bundles.iter().all(|b| b.all_checked),
                 bundles: list(bundles),
@@ -310,13 +314,16 @@ pub(crate) fn wire(app: &Rc<App>, data: &Data) {
             ledger.reject(&ids).map(|()| format!("{}件を却下しました", ids.len()))
         });
     });
-    let a = app.clone();
-    data.on_reject_twins(move || {
-        act(&a, |ledger, desk| {
-            let ids: Vec<_> = desk.drafts().iter().filter(|d| need(d).0 == 2).map(|d| d.draft.id).collect();
+    let reject = |a: &Rc<App>, why: i32| {
+        act(a, |ledger, desk| {
+            let ids: Vec<_> = desk.drafts().iter().filter(|d| need(d).0 == why).map(|d| d.draft.id).collect();
             ledger.reject(&ids).map(|()| format!("{}件を却下しました", ids.len()))
         });
-    });
+    };
+    let a = app.clone();
+    data.on_reject_twins(move || reject(&a, 2));
+    let a = app.clone();
+    data.on_reject_privates(move || reject(&a, 6));
     let a = app.clone();
     data.on_settle(move |id| {
         act(&a, |ledger, desk| ledger.settle(&[&find(desk, id)?.draft]).map(|()| String::new()));

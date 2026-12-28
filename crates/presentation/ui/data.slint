@@ -7,7 +7,7 @@ export struct CardSide { names: string, amounts: string, before: string, unknown
 export struct Card {
     id: int,
     kind: int, // 0=確認が必要 1=追加 2=変更 3=削除
-    need: int, // 0=なし 1=科目が不明 2=二重かも 3=金額が不明か、抜けている月 4=直す 5=却下するだけ
+    need: int, // 0=なし 1=科目が不明 2=二重かも 3=金額が不明か、抜けている月 4=直す 5=却下するだけ 6=私用
     alert: string,
     twin: string, // 二重かもしれない、帳簿にある仕訳
     paper: bool, // もとの領収書を開けるか
@@ -18,11 +18,11 @@ export struct Card {
 // 同じ名前のカードの並び。lines=科目が3つ以上のときに増える行の数
 export struct Bundle { first: int, name: string, count: int, total: string, reason: string, need: int, lines: int, all-checked: bool, cards: [Card] }
 // 種類ごとの並び。0=確認が必要 1=追加 2=変更 3=削除
-export struct Group { bundles: [Bundle], count: int, twins: int, all-checked: bool } // twins=二重かもしれないものの数
+export struct Group { bundles: [Bundle], count: int, twins: int, privates: int, all-checked: bool } // twins=二重かもしれないものの数 privates=私用とみたものの数
 // 1回の依頼
 export struct Request { title: string, made: string, count: int, asking: int } // asking=確認が必要な残りの件数
-// 明細か領収書のファイル。size=明細の件数か、領収書の金額 days=期間か日付 note=店の名前や、読めなかった理由など account=どの口座か。accounts の番号 receipt=領収書か own=事業主借も選べるか
-export struct File { id: int, name: string, size: string, days: string, note: string, state: int, account: int, receipt: bool, own: bool } // 0=これから仕分ける 1=同じファイル 2=読んでいる 3=読めない
+// 明細か領収書のファイル。size=明細の件数か、領収書の金額 days=期間か日付 note=店の名前や、読めなかった理由など account=どの口座か。accounts の番号 receipt=領収書か
+export struct File { id: int, name: string, size: string, days: string, note: string, state: int, account: int, receipt: bool } // 0=これから仕分ける 1=同じファイル 2=読んでいる 3=読めない
 // 仕訳の版。title=「1版 作成」など
 export struct Version { title: string, made: string, detail: string }
 // 科目。kind は kinds の番号。place=帳票の中の場所 shown=選ぶときに出すか fixed=計算に使うので変えられない own=自分で足した share=家事按分で仕事に使う割合(%)。按分しなければ空
@@ -87,6 +87,7 @@ export global Data {
     callback settle(int); // 二重ではないと決める
     callback settle-bundle(int);
     callback reject-twins();
+    callback reject-privates();
     callback fill(int, string);
     callback open-paper(int); // もとの領収書を開く
 
@@ -119,7 +120,7 @@ export global Data {
     in-out property <[AccountGroup]> charts; // 設定に出す全部
     in-out property <[AccountGroup]> hits; // 選ぶ欄に出す分
     in-out property <int> hit: -1; // Enterで決まる科目
-    // true なら、選ぶときに出さない科目も最初から並べる。最後は、並べる分類 0=すべて 1=資産と負債 2=費用 3=支払い方法 4=支払い方法と事業主借
+    // true なら、選ぶときに出さない科目も最初から並べる。最後は、並べる分類 0=すべて 1=資産と負債 2=費用 3=支払い方法
     callback search-account(string, bool, int);
     callback show-account(int); // 次から選ぶときに出す
     callback move-hit(int);

@@ -123,7 +123,7 @@ component CardView inherits Rectangle {
         Rectangle { vertical-stretch: 1; }
         HorizontalLayout {
             spacing: 6px;
-            if (root.card.need < 2 || root.card.need == 4) && root.card.kind != 3: Button { text: "直す"; horizontal-stretch: 1; clicked => { Data.edit(root.card.id); } }
+            if (root.card.need < 2 || root.card.need == 4 || root.card.need == 6) && root.card.kind != 3: Button { text: "直す"; horizontal-stretch: 1; clicked => { Data.edit(root.card.id); } }
             if root.card.need == 2: Button { text: "二重ではない"; horizontal-stretch: 1; clicked => { Data.settle(root.card.id); } }
             Button { text: "却下"; horizontal-stretch: 1; clicked => { Data.reject(root.card.id); } }
         }
@@ -254,6 +254,7 @@ component Section inherits VerticalLayout {
                 horizontal-stretch: 1;
             }
             if root.group.twins > 1: Center { Button { text: "二重の" + root.group.twins + "件を却下"; clicked => { Data.reject-twins(); } } }
+            if root.group.privates > 0: Center { Button { text: "私用の" + root.group.privates + "件を却下"; clicked => { Data.reject-privates(); } } }
             if root.index > 0: Check {
                 text: "すべて選ぶ";
                 ink: Kind.inks[root.index];

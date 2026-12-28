@@ -1,6 +1,6 @@
 use super::{DATA, ask};
 use crate::{
-    Account, AccountRepository, Ai, Date, DraftRepository, Error, HappenedQueryService, Kind, Result, SourceKind,
+    Account, AccountRepository, Ai, Date, DraftRepository, Error, HappenedQueryService, Kind, Result, Role, SourceKind,
     SourceRepository,
 };
 use domain::{
@@ -32,13 +32,24 @@ const GUIDE: &str = r#"個人事業主の青色申告の帳簿です。{what}。
 {"items": [{"no": 1, "account": "科目", "summary": "摘要", "reason": "理由"}]}
 - 全部の no に答えます。
 - account は、下の科目の一覧の名前をそのまま使います。過去の仕訳に同じ支払いがあれば、科目と摘要をそろえます。
-- 何を買ったか分からない店(通販、コンビニ、スーパーなど)や、迷うものは、推測せず account を null にします。本人が選びます。
-- 事業と関係ないことが明らかな出金は「事業主貸」、入金は「事業主借」です。預金の利息は「事業主借」です。
+{unsure}- 事業と関係ないことが明らかな出金は「事業主貸」、入金は「事業主借」です。預金の利息は「事業主借」です。
 - 国民年金、国民健康保険、所得税、住民税は「事業主貸」です。
-- 銀行の明細にあるカードの引き落としは、「未払金」です。カードの利用は、カードの明細で経費にします。
 {rule}- 家事按分は年末に自動で計算されるので、考えなくて構いません。
 - summary は、何のお金かが分かる短い言葉。例: 電気代。店の名前しか分からなければ、読みやすくした店の名前。日付、番号、金額は入れません。
 - reason は、そう考えた理由を20字くらいで。"#;
+
+const UNSURE: &str = "- 何を買ったか分からない店(通販、コンビニ、スーパーなど)や、迷うものは、推測せず account を null にします。本人が選びます。\n";
+
+const CARD: &str =
+    "- 銀行の明細にあるカードの引き落としは、「未払金」です。カードの利用は、カードの明細で経費にします。\n";
+
+/// 個人の口座やカードの明細には、私用の支払いが混ざる
+const OWN: &str = "- この明細は、本人の個人の口座かカードです。事業の支払いと私用の支払いが混ざっています。
+- スーパー、コンビニ、外食、娯楽、病院、服、現金の引き出し、自分の口座への振替など、ふつうは私用のものは「事業主貸」にします。給料、還付、自分の口座からの振替など、事業の売上ではない入金は「事業主借」にします。
+- 事業で使うことの多いもの(サーバー、ソフト、文具、家電、通販、交通、通信、電気、ガス、水道、家賃、駐車場、取引先らしい相手など)は、科目がはっきりすればその科目に、迷えば null にします。私用とは決めつけません。本人が選びます。
+- カードの引き落としは、過去の仕訳でカードの支払いを「未払金」にしていれば「未払金」、していなければ「事業主貸」です。
+- 取引先らしい相手からの入金は、過去の仕訳にそろえて「売上」か「売掛金」に、迷えば null にします。
+";
 
 const RECEIPT: &str = "- 食事や食料品は、仕事の相手とのものか分からないので、account を null にします。\n- 領収書の summary は、店の名前と買ったものを短く並べます。例: ヨドバシカメラ プリンターのインク。\n";
 
@@ -123,7 +134,7 @@ impl SortJob {
         let mut drafts: Vec<NewDraft> = vec![];
         for source in &self.sources {
             let rest = sortings.split_off(source.groups().len());
-            drafts.extend(source.drafts(&sortings)?);
+            drafts.extend(source.drafts(&sortings, &self.accounts)?);
             sortings = rest;
         }
         Ok(Sorted { by: ai.name().into(), set: NewDraftSet::new(&self.title(&drafts), drafts)? })
@@ -164,10 +175,14 @@ impl SortJob {
             SourceKind::Bill => ("電気やガスなどの料金の一覧を、種類ごとに1行にまとめて見せます", ""),
             SourceKind::Receipt => ("領収書の、店の名前と買ったものを見せます", RECEIPT),
         };
-        let guide = GUIDE.replace("{what}", what).replace("{rule}", rule);
+        let (unsure, rule) = match self.kind {
+            SourceKind::Csv if self.is_own() => ("", OWN.into()),
+            _ => (UNSURE, format!("{CARD}{rule}")),
+        };
+        let guide = GUIDE.replace("{what}", what).replace("{unsure}", unsure).replace("{rule}", &rule);
         let mut text = format!("{guide}\n- {DATA}\n\n科目\n");
         if let (SourceKind::Csv, [source]) = (self.kind, &self.sources[..]) {
-            text = format!("{guide}\n- {DATA}\n\nこの明細の口座: {}\n\n科目\n", self.account_name(source.account_id));
+            text = format!("{guide}\n- {DATA}\n\nこの明細の口座: {}\n\n科目\n", self.wallet_name(source));
         }
         let kinds = [
             ("収益", Kind::Revenue),
@@ -191,6 +206,16 @@ impl SortJob {
         text
     }
 
+    /// 個人の口座やカードの明細か
+    fn is_own(&self) -> bool {
+        let own = |a: &Account| a.role == Some(Role::OwnerLoan);
+        self.sources.iter().any(|s| find_account(&self.accounts, s.account_id).is_ok_and(own))
+    }
+
+    fn wallet_name(&self, source: &Source) -> &str {
+        if self.is_own() { "個人の口座" } else { self.account_name(source.account_id) }
+    }
+
     fn account_name(&self, id: i64) -> &str {
         find_account(&self.accounts, id).map_or("(使っていない科目)", |a| a.name.as_str())
     }
@@ -199,7 +224,7 @@ impl SortJob {
     fn title(&self, drafts: &[NewDraft]) -> String {
         match (self.kind, &self.sources[..]) {
             (SourceKind::Csv, [source]) => {
-                let wallet = self.account_name(source.account_id);
+                let wallet = self.wallet_name(source);
                 let days = source.period().map(|(from, to)| {
                     let year =
                         |d: Date| if from.year() == to.year() { String::new() } else { format!("{}/", d.year()) };

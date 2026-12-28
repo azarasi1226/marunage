@@ -23,7 +23,7 @@ component FileRow inherits Row {
         if root.waiting && !Data.sorting && !Data.complete: AccountSelect {
             account: root.file.account;
             hint: "選ぶ";
-            scope: root.file.own ? 4 : 3;
+            scope: 3;
             chosen(i) => { Data.choose-wallet(root.file.id, i); }
         }
         // 仕分けられないときは、代わりにその印を出す

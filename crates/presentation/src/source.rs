@@ -136,7 +136,6 @@ pub fn show(app: &App, data: &Data) -> Result<()> {
         },
         state: 0,
         receipt: s.kind == SourceKind::Receipt,
-        own: s.kind != SourceKind::Csv,
         account: app.index(s.account_id),
     });
     let (papers, files): (Vec<_>, Vec<_>) = passing.chain(saved).partition(|f| f.receipt);

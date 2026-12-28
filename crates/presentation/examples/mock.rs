@@ -1013,6 +1013,7 @@ fn group<'a>(drafts: impl Iterator<Item = &'a Draft>) -> Group {
     Group {
         count: bundles.iter().map(|b| b.count).sum(),
         twins: bundles.iter().filter(|b| b.need == Need::Duplicate as i32).map(|b| b.count).sum(),
+        privates: 0,
         all_checked: bundles.iter().all(|b| b.all_checked),
         bundles: ModelRc::new(VecModel::from(bundles)),
     }

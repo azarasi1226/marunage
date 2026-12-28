@@ -167,6 +167,8 @@ pub struct Draft {
     pub outdated: bool,
     /// 二重かもしれない仕訳の番号。追加の案だけにある。違うと本人が決めれば `None`
     pub twin: Option<i64>,
+    /// 事業主貸と事業主借だけの案。個人の口座の、私用の支払いなど
+    pub private: bool,
 }
 
 impl Draft {
@@ -183,6 +185,9 @@ impl Draft {
     fn revision(&self) -> Result<Revision> {
         if self.outdated {
             return Err(Error::Conflict);
+        }
+        if self.private {
+            return Err(Error::Private);
         }
         if let Some(no) = self.twin {
             return Err(Error::Twin(no));

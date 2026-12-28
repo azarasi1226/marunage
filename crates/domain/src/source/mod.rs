@@ -1,6 +1,7 @@
 //! 取り込んだ明細と領収書。明細の1行や領収書の1枚が、下書き1件のもとになる。
 use crate::{
-    Account, Amount, Date, DraftBody, DraftLine, Error, Kind, NewDraft, Result, Role, Side, text::without_dates,
+    Account, Amount, Date, DraftBody, DraftLine, Error, Kind, NewDraft, Result, Role, Side, role_id,
+    text::without_dates,
 };
 
 mod layout;
@@ -182,13 +183,12 @@ impl Source {
         }
     }
 
-    /// どの口座の明細かを決める。領収書と料金の一覧は、個人のお金(事業主借)で払ったことにもできる
+    /// 何で払ったかを決める。個人の財布、口座、カードなら事業主借
     pub fn choose_account(&mut self, account: &Account) -> Result<()> {
         if self.state != SourceState::Waiting {
             return Err(Error::SameFile);
         }
-        let own = self.kind != SourceKind::Csv && account.role == Some(Role::OwnerLoan);
-        if !own && !matches!(account.kind, Kind::Asset | Kind::Liability) {
+        if account.role != Some(Role::OwnerLoan) && !matches!(account.kind, Kind::Asset | Kind::Liability) {
             return Err(Error::NotWallet);
         }
         self.account_id = account.id;
@@ -225,13 +225,16 @@ impl Source {
     }
 
     /// 1行ずつ、追加の下書きにする。`sortings` は [`Self::groups`] と同じ並び
-    pub fn drafts(&self, sortings: &[Sorting]) -> Result<Vec<NewDraft>> {
+    pub fn drafts(&self, sortings: &[Sorting], accounts: &[Account]) -> Result<Vec<NewDraft>> {
         if self.state != SourceState::Waiting {
             return Err(Error::SameFile);
         }
         if self.account_id == 0 {
             return Err(Error::NoWallet);
         }
+        // 個人の口座に入ったお金は、事業主貸にする
+        let own = accounts.iter().any(|a| a.id == self.account_id && a.role == Some(Role::OwnerLoan));
+        let into = if own { role_id(accounts, Role::OwnerDraw)? } else { self.account_id };
         let groups = self.groups();
         if groups.len() != sortings.len() {
             return Err(Error::Conflict);
@@ -239,17 +242,18 @@ impl Source {
         let mut drafts = vec![];
         for (group, sorting) in groups.iter().zip(sortings) {
             for item in &group.items {
-                drafts.push((item.row, self.draft(item, sorting)?));
+                drafts.push((item.row, self.draft(item, sorting, into)?));
             }
         }
         drafts.sort_by_key(|(row, _)| *row);
         Ok(drafts.into_iter().map(|(_, d)| d).collect())
     }
 
-    fn draft(&self, item: &SourceItem, sorting: &Sorting) -> Result<NewDraft> {
+    fn draft(&self, item: &SourceItem, sorting: &Sorting, into: i64) -> Result<NewDraft> {
+        let wallet = if item.out { self.account_id } else { into };
         // 口座と同じ科目では仕訳にならないので、本人に選んでもらう
-        let other = if sorting.account_id == self.account_id { 0 } else { sorting.account_id };
-        let (debit, credit) = if item.out { (other, self.account_id) } else { (self.account_id, other) };
+        let other = if sorting.account_id == wallet { 0 } else { sorting.account_id };
+        let (debit, credit) = if item.out { (other, wallet) } else { (wallet, other) };
         let line = |side, account_id| DraftLine { side, account_id, amount: item.amount };
         let body = DraftBody {
             date: item.date,
@@ -302,9 +306,9 @@ mod tests {
         assert_eq!(groups, [2, 1]);
         let sorting = |account_id| Sorting { account_id, summary: "a".into(), reason: "r".into() };
         let all = [sorting(7), sorting(9)];
-        assert_eq!(s.drafts(&all).err(), Some(Error::NoWallet));
+        assert_eq!(s.drafts(&all, &[]).err(), Some(Error::NoWallet));
         s.account_id = 9;
-        let set = s.drafts(&all).unwrap();
+        let set = s.drafts(&all, &[]).unwrap();
         let sides: Vec<_> = set
             .iter()
             .map(|d| {
@@ -323,7 +327,7 @@ mod tests {
         s.state = SourceState::Rejected;
         s.reopen().unwrap();
         s.state = SourceState::Sorted;
-        assert_eq!((s.reopen(), s.drafts(&[]).err()), (Err(Error::SameFile), Some(Error::SameFile)));
+        assert_eq!((s.reopen(), s.drafts(&[], &[]).err()), (Err(Error::SameFile), Some(Error::SameFile)));
     }
 
     #[test]

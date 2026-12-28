@@ -12,7 +12,7 @@ impl Chart {
     pub fn places_for(&self, kind: Kind) -> Vec<Place> {
         let accounts = &self.accounts;
         let mut places = self.places.clone();
-        let fixed = |p: &Place| accounts.iter().any(|a| a.role.is_some() && a.place == p.id);
+        let fixed = |p: &Place| accounts.iter().any(|a| a.is_fixed() && a.place == p.id);
         let part = own_part(kind);
         // 用紙の行には、同じ分類の標準の科目が載る。収益に空欄はないので、売上に合計する
         let used = |p: &Place| accounts.iter().any(|a| !a.own && a.kind == kind && a.place == p.id);
@@ -73,7 +73,7 @@ impl Chart {
 
     fn changeable(&self, id: i64) -> Result<&Account> {
         let account = find_account(&self.accounts, id)?;
-        if account.role.is_some() { Err(Error::FixedAccount) } else { Ok(account) }
+        if account.is_fixed() { Err(Error::FixedAccount) } else { Ok(account) }
     }
 
     fn unused_name(&self, id: i64, name: &str) -> Result<AccountName> {

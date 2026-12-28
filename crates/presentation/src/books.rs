@@ -41,7 +41,10 @@ pub fn show(app: &App, data: &Data) -> Result<()> {
     data.set_cost(figure("経費", p.costs.amount));
     let cost = |i: &Item| Figure { formal: formal(i, &i.name), ..figure(&i.name, i.amount) };
     data.set_costs(list(p.costs.items.iter().map(cost)));
-    data.set_goods(figure("売上原価", p.goods.amount));
+    // 在庫のほうが多いと、引かずに足すことになる
+    data.set_goods(Figure { amount: yen(p.goods.amount.abs()), ..figure("売上原価", p.goods.amount) });
+    data.set_uses_stock(p.uses_stock);
+    let closed = ledger.closed_through()?.is_some_and(|y| year <= y);
     let goods = |i: &Item| {
         let name = match i.line.as_deref() {
             Some("期首商品棚卸高") => "年初の在庫",
@@ -51,7 +54,18 @@ pub fn show(app: &App, data: &Data) -> Result<()> {
         let sign = if i.amount < 0 { "−" } else { "+" };
         Figure { sign: sign.into(), formal: formal(i, name), ..figure(name, i.amount.abs()) }
     };
-    data.set_goods_parts(list(p.goods.items.iter().map(goods)));
+    let (last, parts): (Vec<_>, Vec<_>) =
+        p.goods.items.iter().partition(|i| i.line.as_deref() == Some("期末商品棚卸高"));
+    let mut parts: Vec<Figure> = parts.into_iter().map(goods).collect();
+    if p.uses_stock && (!closed || books.stock.is_some()) {
+        // 0円でも、まだ入れていなくても、入れる欄を出す
+        let amount = books.stock.map(|n| yen(n.yen())).unwrap_or_default();
+        let blank = Figure { name: "年末の在庫".into(), sign: "−".into(), amount, ..Default::default() };
+        let last = last.into_iter().map(goods).next();
+        parts.push(Figure { edit: !closed, formal: "期末商品棚卸高".into(), ..last.unwrap_or(blank) });
+    }
+    data.set_goods_parts(list(parts));
+    data.set_stock_error("".into());
     data.set_family(figure("専従者給与", p.family.amount));
     data.set_reserve(Figure { amount: yen(p.reserve.amount.abs()), ..figure("貸倒引当金", p.reserve.amount) });
     data.set_gain(figure("利益", books.profit));
@@ -73,7 +87,7 @@ pub fn show(app: &App, data: &Data) -> Result<()> {
     data.set_behind(behind.into());
     let today = (app.today.year, app.today.month, app.today.day);
     data.set_late(today > (behind + 1, 3, 15));
-    data.set_closed(ledger.closed_through()?.is_some_and(|y| year <= y));
+    data.set_closed(closed);
     data.set_closable(next == Some(year) && year < app.today.year);
 
     let first = ledger.start_year()?.unwrap_or(app.today.year).min(app.today.year - 1);
@@ -148,6 +162,16 @@ pub fn wire(app: &Rc<App>, data: &Data) {
         a.reload(true);
     });
     let a = app.clone();
+    data.on_set_stock(move |text| {
+        a.with(|_, data| {
+            let saved = a.ledger.borrow_mut().set_stock(a.year.get(), &text);
+            match saved {
+                Ok(()) => a.refresh(),
+                Err(e) => data.set_stock_error(e.to_string().into()),
+            }
+        });
+    });
+    let a = app.clone();
     data.on_ask_close(move |year| {
         a.with(|_, data| {
             let row = |c: application::Change| Change {
@@ -155,8 +179,12 @@ pub fn wire(app: &Rc<App>, data: &Data) {
                 before: yen(c.before),
                 after: yen(c.after),
             };
-            match a.ledger.borrow().closing_changes(year as u16) {
-                Ok(changes) => {
+            let ledger = a.ledger.borrow();
+            let left = || Ok((ledger.closing_changes(year as u16)?, ledger.stock_missing(year as u16)?));
+            let left: Result<_> = left();
+            match left {
+                Ok((changes, missing)) => {
+                    data.set_stock_missing(missing);
                     data.set_changes(list(changes.into_iter().map(row)));
                     data.set_closing(year);
                 }

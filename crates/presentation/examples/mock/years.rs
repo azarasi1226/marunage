@@ -83,6 +83,7 @@ impl Books {
         data.set_sales(b.sales);
         data.set_cost(b.cost);
         data.set_costs(b.costs);
+        data.set_uses_stock(b.goods.value > 0.0);
         data.set_goods(b.goods);
         data.set_goods_parts(b.goods_parts);
         data.set_family(b.family);

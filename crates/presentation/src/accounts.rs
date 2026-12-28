@@ -1,7 +1,7 @@
 //! 科目を選ぶ欄と、設定の科目。
 use super::{App, list};
 use crate::ui::{Account as Row, AccountGroup, Data};
-use application::{Account, AccountInput, Kind, Place, Result, Role, Statement};
+use application::{Account, AccountInput, Kind, Place, Result, Statement};
 use slint::{Model, SharedString};
 use std::rc::Rc;
 
@@ -26,7 +26,7 @@ pub fn show(app: &App, data: &Data) -> Result<()> {
         kind: kind_index(a.kind),
         place: place_name(app.places.iter().find(|p| p.id == a.place)),
         shown: a.shown,
-        fixed: a.role.is_some(),
+        fixed: a.is_fixed(),
         own: a.own,
         share: ratios.iter().find(|r| r.0 == a.id).map(|r| r.1.to_string().into()).unwrap_or_default(),
     };
@@ -70,7 +70,7 @@ pub fn wire(app: &Rc<App>, data: &Data) {
             let found =
                 if blank && all { Ok(a.accounts.borrow().clone()) } else { a.ledger.borrow().find_accounts(&text) };
             let keep = |a: &Account| match scope {
-                1 => matches!(a.kind, Kind::Asset | Kind::Liability) && a.role.is_none(),
+                1 => matches!(a.kind, Kind::Asset | Kind::Liability) && !a.is_fixed(),
                 2 => a.kind == Kind::Expense,
                 _ => true,
             };
@@ -173,8 +173,7 @@ fn open(app: &App, data: &Data, kind: i32, i: i32) {
     data.set_account_at(ids.iter().position(|id| id == i).map_or(-1, |at| at as i32));
     data.set_account_placed(account.is_some());
     data.set_account_shown(account.as_ref().is_none_or(|a| a.shown));
-    let fixed = |r| matches!(r, Role::OwnerDraw | Role::OwnerLoan | Role::Capital);
-    data.set_account_fixed(account.as_ref().and_then(|a| a.role).is_some_and(fixed));
+    data.set_account_fixed(account.as_ref().is_some_and(|a| a.is_fixed()));
     data.set_account_own(account.as_ref().is_some_and(|a| a.own));
     data.set_account_dirty(false);
     data.set_account_error("".into());

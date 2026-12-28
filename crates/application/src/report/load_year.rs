@@ -33,8 +33,11 @@ pub(crate) fn load_year(store: &dyn Store, year: u16) -> Result<(Year, bool)> {
     }
     let provisional = from < year;
     for y in from..year {
-        let past = Year::new(accounts.clone(), opening, false, store.totals(y)?, store.ratios(y)?);
+        let past = Year::new(accounts.clone(), opening, false, store.totals(y)?, store.ratios(y)?, store.stock(y)?);
         opening = past.next()?;
     }
-    Ok((Year::new(accounts, opening, year == start, store.totals(year)?, store.ratios(year)?), provisional))
+    Ok((
+        Year::new(accounts, opening, year == start, store.totals(year)?, store.ratios(year)?, store.stock(year)?),
+        provisional,
+    ))
 }

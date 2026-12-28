@@ -18,6 +18,7 @@ impl Ledger {
             .filter(|(id, _)| y.accounts.iter().any(|a| a.id == **id && a.kind.in_profit()))
             .map(|(_, n)| -n)
             .sum();
-        Ok(Books { balances, profit, provisional, auto: auto_entries(&y, year)? })
+        let stock = self.store.stock(year)?;
+        Ok(Books { balances, profit, provisional, stock, auto: auto_entries(&y, year)? })
     }
 }

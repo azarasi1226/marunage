@@ -14,6 +14,7 @@ mod entry;
 mod opening;
 mod ratio;
 mod report;
+mod stock;
 mod text;
 
 pub use account::AccountInput;
@@ -22,6 +23,7 @@ pub use closing::Change;
 pub use domain::{
     Account, AccountRepository, Action, AutoKind, ClosingRepository, Draft, DraftBody, DraftLine, DraftRepository,
     EntryRepository, Error, Kind, OpeningRepository, Place, Ratio, RatioRepository, Result, Role, Side, Statement,
+    StockRepository,
 };
 pub use draft::{DraftInput, DraftSet, DraftView, PendingQueryService, Proposal};
 pub use entry::{EntriesQueryService, EntryInput, EntryView, Filter, HistoryQueryService, LineInput, LineView};
@@ -38,6 +40,7 @@ pub trait Store:
     + OpeningRepository
     + RatioRepository
     + ClosingRepository
+    + StockRepository
     + EntriesQueryService
     + HistoryQueryService
     + PendingQueryService
@@ -52,6 +55,7 @@ impl<T> Store for T where
         + OpeningRepository
         + RatioRepository
         + ClosingRepository
+        + StockRepository
         + EntriesQueryService
         + HistoryQueryService
         + PendingQueryService

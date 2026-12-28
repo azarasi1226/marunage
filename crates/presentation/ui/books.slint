@@ -1,5 +1,5 @@
 // 帳簿と決算書
-import { Button, ComboBox, ScrollView } from "std-widgets.slint";
+import { Button, ComboBox, LineEdit, ScrollView } from "std-widgets.slint";
 import { Theme, Label, Sub, Yen, Row, Tabs, Line, Bar, Center } from "parts.slint";
 import { Data, Figure, Part, Posting } from "data.slint";
 import { AccountSelect } from "accounts.slint";
@@ -37,6 +37,17 @@ component Link inherits Rectangle {
     @children
 }
 
+// 年末の在庫を入れる欄。Enterを押すか、欄を離れたときに保存する
+component StockInput inherits LineEdit {
+    in property <string> saved;
+    property <bool> focused: self.has-focus;
+    text: root.saved;
+    horizontal-alignment: right;
+    accessible-label: "年末の在庫";
+    accepted(t) => { Data.set-stock(t); }
+    changed focused => { if !self.focused && self.text != root.saved { Data.set-stock(self.text); } }
+}
+
 // 損益計算書の1項目。符号、名前、金額、棒を大きく出し、すぐ下に内訳を並べる。棒が多いと読めないので、内訳は数字だけにする
 component Term inherits VerticalLayout {
     in property <string> sign;
@@ -64,7 +75,7 @@ component Term inherits VerticalLayout {
         }
     }
     for f in root.parts: Link {
-        height: 32px;
+        height: f.edit ? 40px : 32px;
         name: f.name;
         open(id) => { root.open(id); }
         HorizontalLayout {
@@ -73,8 +84,10 @@ component Term inherits VerticalLayout {
             spacing: 12px;
             Label { text: f.name; width: 90px; }
             if f.sign != "": Label { text: f.sign; width: 14px; horizontal-alignment: center; }
-            Yen { text: f.amount; width: f.sign == "" ? 152px : 126px; }
-            Sub { text: f.formal; horizontal-stretch: 1; min-width: 0px; }
+            if !f.edit: Yen { text: f.amount; width: f.sign == "" ? 152px : 126px; }
+            if f.edit: Rectangle { width: 126px; StockInput { x: 0px; width: 134px; height: 32px; saved: f.amount; } } // 数字の右端を上の行にそろえる
+            if f.edit && Data.stock-error != "": Label { text: Data.stock-error; color: Theme.remove; horizontal-stretch: 1; min-width: 0px; }
+            if !f.edit || Data.stock-error == "": Sub { text: f.formal; horizontal-stretch: 1; min-width: 0px; }
         }
     }
     if root.parts.length > 0: Rectangle { height: 12px; }
@@ -83,8 +96,9 @@ component Term inherits VerticalLayout {
 // 引く分を右から順に並べ、左に残った分が利益
 component Profit inherits VerticalLayout {
     callback open(int);
-    property <float> out: Data.goods.value + Data.cost.value + Data.family.value;
-    property <float> full: max(Data.sales.value, root.out, 1); // 赤字なら引く分のほうが長い
+    property <float> goods: max(Data.goods.value, 0);
+    property <float> out: root.goods + Data.cost.value + Data.family.value;
+    property <float> full: max(Data.sales.value, root.out, Data.gain.value, 1); // 赤字なら引く分のほうが長い
     vertical-stretch: 1;
     ScrollView {
         preferred-height: terms.preferred-height;
@@ -93,15 +107,15 @@ component Profit inherits VerticalLayout {
         terms := VerticalLayout {
             alignment: start;
             Term { sign: "+"; ink: Theme.add; full: root.full; figure: Data.sales; end: Data.sales.value / root.full; open(id) => { root.open(id); } }
-            if Data.goods.value > 0: Line { }
-            if Data.goods.value > 0: Term {
-                sign: "−";
-                ink: Theme.remove;
+            if Data.uses-stock: Line { }
+            if Data.uses-stock: Term {
+                sign: Data.goods.value < 0 ? "+" : "−";
+                ink: Data.goods.value < 0 ? Theme.add : Theme.remove;
                 full: root.full;
                 figure: Data.goods;
                 open(id) => { root.open(id); }
                 parts: Data.goods-parts;
-                start: 1 - Data.goods.value / root.full;
+                start: 1 - root.goods / root.full;
                 end: 1;
             }
             Line { }
@@ -112,8 +126,8 @@ component Profit inherits VerticalLayout {
                 figure: Data.cost;
                 open(id) => { root.open(id); }
                 parts: Data.costs;
-                start: 1 - (Data.goods.value + Data.cost.value) / root.full;
-                end: 1 - Data.goods.value / root.full;
+                start: 1 - (root.goods + Data.cost.value) / root.full;
+                end: 1 - root.goods / root.full;
             }
             if Data.family.value > 0: Line { }
             if Data.family.value > 0: Term {
@@ -123,7 +137,7 @@ component Profit inherits VerticalLayout {
                 figure: Data.family;
                 open(id) => { root.open(id); }
                 start: 1 - root.out / root.full;
-                end: 1 - (Data.goods.value + Data.cost.value) / root.full;
+                end: 1 - (root.goods + Data.cost.value) / root.full;
             }
             if Data.reserve.value != 0: Line { }
             if Data.reserve.value != 0: Term {

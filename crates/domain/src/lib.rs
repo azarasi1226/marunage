@@ -12,6 +12,7 @@ mod entry;
 mod error;
 mod opening;
 mod ratio;
+mod stock;
 pub mod text;
 mod year;
 
@@ -26,4 +27,5 @@ pub use entry::{Action, Entry, EntryBody, EntryRepository, Line, Revision, Side}
 pub use error::{Error, Result};
 pub use opening::{OpeningBalance, OpeningRepository};
 pub use ratio::{BusinessRatio, Ratio, RatioRepository};
+pub use stock::{Stock, StockRepository};
 pub use year::{AutoEntry, AutoKind, AutoLine, Balances, Year};

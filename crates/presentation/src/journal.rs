@@ -32,6 +32,8 @@ pub fn auto_name(e: &AutoEntryView) -> (String, i32) {
             let cost = e.lines.iter().find(|l| l.account_name != "事業主貸").map_or("", |l| &l.account_name);
             (format!("{cost}の私用分"), 1)
         }
+        AutoKind::OpeningStock => ("年初の在庫を費用へ".into(), 4),
+        AutoKind::ClosingStock => ("年末の在庫を費用から外す".into(), 4),
         AutoKind::CarryOver => ("前の年からの繰り越し".into(), 2),
         AutoKind::Opening => ("開始残高".into(), 3),
     }
@@ -65,11 +67,11 @@ pub fn show(app: &App, data: &Data) -> Result<()> {
     let hit = |e: &AutoEntryView| {
         data.get_show_auto()
             && filter.text.trim().is_empty()
-            && month.is_none_or(|m| m == if e.kind == AutoKind::Share { 12 } else { 1 })
+            && month.is_none_or(|m| m == if e.kind.at_year_end() { 12 } else { 1 })
             && account_id.is_none_or(|id| e.lines.iter().any(|l| l.account_id == id))
     };
     let shown: Vec<_> = auto.iter().enumerate().filter(|(_, e)| hit(e)).collect();
-    let (last, first): (Vec<_>, Vec<_>) = shown.into_iter().partition(|(_, e)| e.kind == AutoKind::Share);
+    let (last, first): (Vec<_>, Vec<_>) = shown.into_iter().partition(|(_, e)| e.kind.at_year_end());
     let rows = last.into_iter().map(|(i, e)| auto_row(app, i, e));
     let rows = rows.chain(entries.iter().rev().map(|e| row(app, e)));
     let rows: Vec<_> = rows.chain(first.into_iter().map(|(i, e)| auto_row(app, i, e))).collect();

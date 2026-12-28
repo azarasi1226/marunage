@@ -31,6 +31,16 @@ pub struct Account {
 }
 
 impl Account {
+    /// 計算だけで使い、人が変えられない科目か。商品は、開始残高や仕訳でも使う
+    pub fn is_fixed(&self) -> bool {
+        self.role.is_some_and(|r| r != Role::Stock)
+    }
+
+    /// 自動の仕訳だけが使う科目か。人やAIには選ばせない
+    pub fn is_auto(&self) -> bool {
+        matches!(self.role, Some(Role::OpeningStock | Role::ClosingStock))
+    }
+
     /// 家事按分を決められるのは、費用の科目だけ
     pub fn check_ratio(&self) -> Result<()> {
         if self.kind == Kind::Expense { Ok(()) } else { Err(Error::NotExpense) }

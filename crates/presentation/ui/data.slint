@@ -33,8 +33,8 @@ export struct Entry { no: int, rev: int, date: string, summary: string, partner:
 export struct Rule { name: string, accounts: string, amount: string, months: [int] } // 1=済み 2=承認待ち 3=抜け 4=来ない月
 // no=元の仕訳の番号
 export struct Posting { no: int, date: string, summary: string, other: string, debit: string, credit: string, balance: string }
-// 損益計算書の1行。value は棒の長さに使う金額。内訳には要らない。sign=内訳の中で足し引きがあるときの記号。formal=e-Taxでの名前。違うときだけ入れる
-export struct Figure { name: string, amount: string, value: float, sign: string, formal: string }
+// 損益計算書の1行。edit=金額をその場で入れる行。value は棒の長さに使う金額。内訳には要らない。sign=内訳の中で足し引きがあるときの記号。formal=e-Taxでの名前。違うときだけ入れる
+export struct Figure { name: string, amount: string, value: float, sign: string, formal: string, edit: bool }
 // 貸借対照表の1行。年初も今も0円の科目は入れない。formal=e-Taxでの名前。違うときだけ入れる
 export struct Holding { name: string, formal: string, opening: string, amount: string }
 // 締め直すときに見せる、変わった残高
@@ -209,12 +209,16 @@ export global Data {
         { name: "旅費交通費", amount: "36,000" },
         { name: "水道光熱費", amount: "21,700" },
     ];
-    // 売上原価と専従者給与。使っていなければ value は 0 で、画面に出さない
+    in property <bool> uses-stock: true; // 仕入れか在庫があるか。なければ売上原価を出さない
+    in-out property <string> stock-error;
+    in-out property <bool> stock-missing; // 締める年に、年末の在庫が入っていないか
+    callback set-stock(string);
+    // 専従者給与も、使っていなければ value は 0 で、画面に出さない
     in property <Figure> goods: { name: "売上原価", amount: "320,000", value: 320000 };
     in property <[Figure]> goods-parts: [
         { name: "年初の在庫", amount: "100,000", sign: "+", formal: "期首商品棚卸高" },
         { name: "仕入", amount: "300,000", sign: "+", formal: "仕入金額" },
-        { name: "年末の在庫", amount: "80,000", sign: "−", formal: "期末商品棚卸高" },
+        { name: "年末の在庫", amount: "80,000", sign: "−", formal: "期末商品棚卸高", edit: true },
     ];
     in property <Figure> family: { name: "専従者給与", amount: "600,000", value: 600000 };
     in property <Figure> reserve; // 貸倒引当金の繰入額 − 繰戻額。使っていなければ value は 0

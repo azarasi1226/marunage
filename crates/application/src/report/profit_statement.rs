@@ -1,5 +1,5 @@
 use super::{Balance, Books, Section, section};
-use crate::{Kind, Place};
+use crate::{Kind, Place, Role};
 
 /// 損益計算書。`sales − goods − costs − family − reserve` が利益になる
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -7,6 +7,8 @@ pub struct Profit {
     pub sales: Section,
     /// 売上原価。期末の在庫はマイナス
     pub goods: Section,
+    /// 仕入れか在庫があるか。なければ、売上原価は要らない
+    pub uses_stock: bool,
     pub costs: Section,
     /// 専従者給与
     pub family: Section,
@@ -34,6 +36,11 @@ impl Books {
         };
         let mut costs = of(2);
         costs.items.sort_by_key(|i| -i.amount);
-        Profit { sales: of(0), goods: of(1), costs, family: of(3), reserve: of(4) }
+        let mut goods = of(1);
+        // 用紙の順。年初の在庫、仕入れ、年末の在庫
+        goods.items.sort_by_key(|i| places.iter().position(|p| p.name == i.line));
+        let held = self.balances.iter().any(|b| b.account.role == Some(Role::Stock));
+        let uses_stock = !goods.items.is_empty() || held || self.stock.is_some();
+        Profit { sales: of(0), goods, uses_stock, costs, family: of(3), reserve: of(4) }
     }
 }

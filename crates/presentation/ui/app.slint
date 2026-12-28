@@ -236,7 +236,7 @@ export component AppWindow inherits Window {
                 if Data.closed && root.page != 5: ClosedStrip { }
                 if Data.behind > 0 && Data.late && root.page == 3: BehindStrip { }
                 if root.page == 0: ReviewPage { }
-                if root.page == 1: JournalPage { adding <=> root.adding; selected <=> root.selected; open-shares => { root.tab = 2; root.page = 5; } open-start => { root.tab = 0; root.page = 5; } }
+                if root.page == 1: JournalPage { adding <=> root.adding; selected <=> root.selected; open-shares => { root.tab = 2; root.page = 5; } open-stock => { root.tab = 0; root.page = 3; } open-start => { root.tab = 0; root.page = 5; } }
                 if root.page == 2: MissingPage { }
                 if root.page == 3: BooksPage {
                     tab <=> root.tab;

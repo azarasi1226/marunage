@@ -18,6 +18,9 @@ fn read_role(r: &Row, i: usize) -> rusqlite::Result<Option<Role>> {
         Some("owner_draw") => Some(Role::OwnerDraw),
         Some("owner_loan") => Some(Role::OwnerLoan),
         Some("capital") => Some(Role::Capital),
+        Some("stock") => Some(Role::Stock),
+        Some("opening_stock") => Some(Role::OpeningStock),
+        Some("closing_stock") => Some(Role::ClosingStock),
         _ => None,
     })
 }
@@ -108,7 +111,7 @@ impl AccountRepository for SqliteLedger {
                 // 同じ分類の最後に足す。事業主貸などは、その後ろのまま
                 tx.execute(
                     "INSERT INTO accounts (name, reading, kind, statement_line_id, is_active, is_own, sort_order)
-                     SELECT ?1, ?2, ?3, ?4, ?5, 1, MAX(sort_order) + 1 FROM accounts WHERE kind=?3 AND system_code IS NULL",
+                     SELECT ?1, ?2, ?3, ?4, ?5, 1, MAX(sort_order) + 1 FROM accounts WHERE kind=?3 AND (system_code IS NULL OR system_code <> 'owner_draw')",
                     params![a.name.as_str(), a.reading, kind_text(a.kind), a.place, a.shown],
                 )
                 .map_err(storage)?;

@@ -7,7 +7,7 @@ fn new() -> Ledger {
 }
 
 fn id(l: &Ledger, name: &str) -> i64 {
-    l.accounts().unwrap().into_iter().find(|a| a.name == name).unwrap().id
+    l.all_accounts().unwrap().into_iter().find(|a| a.name == name).unwrap().id
 }
 
 /// `借方 / 貸方` の仕訳を1つ入れる
@@ -265,8 +265,6 @@ fn statements_add_up_to_the_profit() {
     let mut l = sample();
     for (accounts, amount) in [
         ("仕入 / 未払金", 3000),
-        ("期首商品棚卸高 / 商品", 1000),
-        ("商品 / 期末商品棚卸高", 800),
         ("専従者給与 / 普通預金", 50_000),
         ("貸倒引当金繰入額 / 貸倒引当金", 700),
         ("貸倒引当金 / 貸倒引当金戻入額", 200),
@@ -280,10 +278,11 @@ fn statements_add_up_to_the_profit() {
         }
         put(&mut l, 2027, "12/20", accounts, amount);
     }
+    l.set_stock(2027, "800").unwrap();
     balanced(&l, 2027);
     let (books, places) = (l.books(2027).unwrap(), l.places().unwrap());
     let p = books.profit_statement(&places);
-    assert_eq!((p.sales.amount, p.goods.amount, p.family.amount, p.reserve.amount), (400_040, 3200, 50_000, 500));
+    assert_eq!((p.sales.amount, p.goods.amount, p.family.amount, p.reserve.amount), (400_040, 2200, 50_000, 500));
     assert_eq!(p.costs.amount, 28_000 + 1820 + 60);
     assert_eq!(p.costs.items.iter().map(|i| i.name.as_str()).collect::<Vec<_>>(), ["地代家賃", "水道光熱費", "諸会費"]);
     assert_eq!(p.costs.items[2].line, None);
@@ -293,4 +292,49 @@ fn statements_add_up_to_the_profit() {
     assert_eq!(b.assets.opening, b.debts.opening + b.capital.opening);
     let bank = b.assets.items.iter().find(|i| i.name == "普通預金").unwrap();
     assert_eq!(bank.line.as_deref(), Some("その他の預金"));
+}
+
+#[test]
+fn stock_moves_the_cost_of_unsold_goods_to_the_next_year() {
+    let mut l = new();
+    open(&mut l, 0, 2027, &[("普通預金", "500000"), ("商品", "100000")]).unwrap();
+    let goods = |l: &Ledger, year| {
+        let p = l.books(year).unwrap().profit_statement(&l.places().unwrap());
+        let items: Vec<_> = p.goods.items.iter().map(|i| (i.name.clone(), i.amount)).collect();
+        (items, p.goods.amount, l.books(year).unwrap().profit)
+    };
+    let row = |name: &str, n: i64| (name.to_string(), n);
+    // 数えるまでは、年初の在庫をそのまま持っている
+    put(&mut l, 2027, "6/1", "仕入 / 普通預金", 300_000);
+    assert_eq!(goods(&l, 2027), (vec![row("仕入", 300_000)], 300_000, -300_000));
+    assert_eq!(of(&l, 2027, "商品"), (100_000, 100_000));
+    assert!(l.stock_missing(2027).unwrap());
+    assert!(!l.stock_missing(2026).unwrap());
+
+    l.set_stock(2027, "80,000").unwrap();
+    assert!(!l.stock_missing(2027).unwrap());
+    let items = vec![row("期首商品棚卸高", 100_000), row("仕入", 300_000), row("期末商品棚卸高", -80_000)];
+    assert_eq!(goods(&l, 2027), (items, 320_000, -320_000));
+    assert_eq!(of(&l, 2027, "商品"), (100_000, 80_000));
+    let auto: Vec<_> = l.books(2027).unwrap().auto.iter().map(|a| (a.kind, a.lines[0].amount)).collect();
+    use AutoKind::*;
+    assert_eq!(auto, [(Opening, 500_000), (OpeningStock, 100_000), (ClosingStock, 80_000)]);
+    let last = l.postings(2027, id(&l, "商品")).unwrap();
+    assert_eq!(last.iter().map(|p| p.balance).collect::<Vec<_>>(), [100_000, 0, 80_000]);
+
+    // 年末の在庫は、次の年の年初の在庫になる。売り切れば0円
+    l.set_stock(2028, "0").unwrap();
+    assert_eq!(goods(&l, 2028), (vec![row("期首商品棚卸高", 80_000)], 80_000, -80_000));
+    assert_eq!(of(&l, 2028, "商品"), (80_000, 0));
+    balanced(&l, 2027);
+    balanced(&l, 2028);
+    balanced(&l, 2029);
+    assert!(!l.stock_missing(2029).unwrap());
+
+    assert!(matches!(l.set_stock(2027, "-1"), Err(Error::BadStock)));
+    l.close(2027).unwrap();
+    assert!(matches!(l.set_stock(2027, "1"), Err(Error::Closed(2027))));
+    l.set_stock(2028, "").unwrap();
+    assert_eq!(goods(&l, 2028), (vec![], 0, 0));
+    assert!(l.stock_missing(2028).unwrap());
 }

@@ -1,5 +1,5 @@
 use super::{AutoEntryView, auto_entries, load_year};
-use crate::{AutoKind, Error, Ledger, Result, Side};
+use crate::{Error, Ledger, Result, Side};
 
 /// 総勘定元帳の1行
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -22,9 +22,9 @@ impl Ledger {
     pub fn postings(&self, year: u16, account_id: i64) -> Result<Vec<Posting>> {
         let (y, _) = load_year(&*self.store, year)?;
         let sign = y.accounts.iter().find(|a| a.id == account_id).ok_or(Error::UnknownAccount)?.kind.sign();
-        // 年初の残高、人が入れた仕訳、年末の家事按分の順
+        // 年初の残高、人が入れた仕訳、年末の自動の仕訳の順
         let (first, last): (Vec<_>, Vec<_>) =
-            auto_entries(&y, year)?.into_iter().enumerate().partition(|(_, a)| a.kind != AutoKind::Share);
+            auto_entries(&y, year)?.into_iter().enumerate().partition(|(_, a)| !a.kind.at_year_end());
         let auto = |(i, a): (usize, AutoEntryView)| (None, Some(i), a.date, String::new(), a.lines);
         let entries = self.store.entries(year)?.into_iter().map(|e| (Some(e.no), None, e.date, e.summary, e.lines));
         let mut balance = 0;

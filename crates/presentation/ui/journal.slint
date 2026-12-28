@@ -95,6 +95,7 @@ component AutoMark inherits Rectangle {
 component AutoForm inherits Rectangle {
     in property <int> kind;
     callback open-shares();
+    callback open-stock();
     callback open-start();
     height: 56px;
     background: Theme.accent-bg;
@@ -103,8 +104,9 @@ component AutoForm inherits Rectangle {
         padding-right: 16px;
         spacing: 12px;
         Label {
-            text: root.kind == 1 ? "仕訳や割合が変わると、金額も自動で変わります" : root.kind == 3 ? "使い始めの残高です" : Data.behind > 0 ? Data.behind + "年を締めるまでは、" + Data.behind + "年を直すと変わります" : (Data.year - 1) + "年を締めたときの残高です";
+            text: root.kind == 4 ? "年末の在庫を変えると、自動で変わります" : root.kind == 1 ? "仕訳や割合が変わると、金額も自動で変わります" : root.kind == 3 ? "使い始めの残高です" : Data.behind > 0 ? Data.behind + "年を締めるまでは、" + Data.behind + "年を直すと変わります" : (Data.year - 1) + "年を締めたときの残高です";
             horizontal-stretch: 1; min-width: 0px; }
+        if root.kind == 4: Center { Button { text: "在庫を直す"; clicked => { root.open-stock(); } } }
         if root.kind == 1: Center { Button { text: "割合を変える"; clicked => { root.open-shares(); } } }
         if root.kind == 2 && Data.behind > 0: Center { Button { text: Data.behind + "年を締める"; clicked => { Data.ask-close(Data.behind); } } }
         if root.kind == 3: Center { Button { text: "開始残高を直す"; clicked => { root.open-start(); } } }
@@ -113,6 +115,7 @@ component AutoForm inherits Rectangle {
 
 export component JournalPage inherits VerticalLayout {
     callback open-shares();
+    callback open-stock();
     callback open-start();
     in-out property <bool> adding;
     in-out property <int> selected: -1;
@@ -218,9 +221,9 @@ export component JournalPage inherits VerticalLayout {
                             horizontal-stretch: 1;
                             min-width: 0px;
                             Label { text: e.summary; min-width: 0px; }
-                            if e.partner != "" || e.auto == 1 || e.auto == 2: HorizontalLayout {
+                            if e.partner != "" || (e.auto > 0 && e.auto != 3): HorizontalLayout {
                                 spacing: 6px;
-                                if e.auto == 1 || e.auto == 2: AutoMark { kind: e.auto; }
+                                if e.auto > 0 && e.auto != 3: AutoMark { kind: e.auto; }
                                 Sub { text: e.partner; horizontal-stretch: 1; min-width: 0px; }
                             }
                         }
@@ -228,7 +231,7 @@ export component JournalPage inherits VerticalLayout {
                         Accounts { legs: e.credits; auto: e.auto > 0; }
                         Yen { text: e.amount; width: 98px; }
                     }
-                    if i == root.selected && e.auto > 0: AutoForm { kind: e.auto; open-shares => { root.open-shares(); } open-start => { root.open-start(); } }
+                    if i == root.selected && e.auto > 0: AutoForm { kind: e.auto; open-shares => { root.open-shares(); } open-stock => { root.open-stock(); } open-start => { root.open-start(); } }
                     if i == root.selected && e.auto == 0: EntryForm {
                         property <bool> placed;
                         // 開いた行が下にはみ出したら、見える所まで送る

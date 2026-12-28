@@ -27,4 +27,10 @@ pub enum Role {
     OwnerLoan,
     /// 元入金
     Capital,
+    /// 商品。年末に、数えた在庫の金額になる
+    Stock,
+    /// 期首商品棚卸高
+    OpeningStock,
+    /// 期末商品棚卸高
+    ClosingStock,
 }

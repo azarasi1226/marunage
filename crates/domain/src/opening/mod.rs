@@ -21,9 +21,10 @@ impl OpeningBalance {
         let mut capital = 0;
         for (id, amount) in items {
             let account = find_account(accounts, *id)?;
-            let side = match (account.kind, account.role) {
-                (Kind::Asset, None) => Side::Debit,
-                (Kind::Liability, None) => Side::Credit,
+            let side = match account.kind {
+                _ if account.is_fixed() => return Err(Error::NotOpening),
+                Kind::Asset => Side::Debit,
+                Kind::Liability => Side::Credit,
                 _ => return Err(Error::NotOpening),
             };
             if lines.iter().any(|l| l.account_id() == *id) {

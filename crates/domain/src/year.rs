@@ -1,7 +1,7 @@
 //! 1年分の計算。年初の残高と、その年の仕訳の合計から、年末の残高と自動の仕訳を作る。
 //!
 //! 残高は「借方の合計 − 貸方の合計」で持つ。資産と費用はプラス、負債・資本・収益はマイナスになる。
-use crate::{Account, BusinessRatio, Ratio, Result, Role, Side, carry_over, role_id};
+use crate::{Account, BusinessRatio, Ratio, Result, Role, Side, Stock, carry_over, role_id};
 use std::collections::BTreeMap;
 
 /// 科目の番号ごとの残高
@@ -9,12 +9,23 @@ pub type Balances = BTreeMap<i64, i64>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AutoKind {
+    /// 年初の在庫を、今年の費用に入れる
+    OpeningStock,
+    /// 年末の在庫を、今年の費用から外す
+    ClosingStock,
     /// 家事按分
     Share,
     /// 使い始めの残高
     Opening,
     /// 前の年からの繰り越し
     CarryOver,
+}
+
+impl AutoKind {
+    /// 1年分の仕訳のあとに入る、12月31日の仕訳か
+    pub fn at_year_end(self) -> bool {
+        matches!(self, Self::OpeningStock | Self::ClosingStock | Self::Share)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -48,6 +59,8 @@ pub struct Year {
     first: bool,
     totals: Balances,
     shares: Vec<Share>,
+    /// 年末の在庫。まだ数えていなければ `None`
+    stock: Option<Stock>,
 }
 
 fn line(account_id: i64, net: i64) -> AutoLine {
@@ -55,17 +68,38 @@ fn line(account_id: i64, net: i64) -> AutoLine {
 }
 
 impl Year {
-    pub fn new(accounts: Vec<Account>, opening: Balances, first: bool, totals: Balances, ratios: Vec<Ratio>) -> Self {
+    pub fn new(
+        accounts: Vec<Account>,
+        opening: Balances,
+        first: bool,
+        totals: Balances,
+        ratios: Vec<Ratio>,
+        stock: Option<Stock>,
+    ) -> Self {
         let share = |(account_id, ratio): Ratio| {
             let total = totals.get(&account_id).copied().unwrap_or(0);
             Share { account_id, total, ratio, private: ratio.private_part(total) }
         };
         let shares = ratios.into_iter().map(share).filter(|s| s.private != 0).collect();
-        Self { accounts, opening, first, totals, shares }
+        Self { accounts, opening, first, totals, shares, stock }
     }
 
     fn role(&self, role: Role) -> Result<i64> {
         role_id(&self.accounts, role)
+    }
+
+    /// 売上原価の計算。商品の残高を費用に移してから、数えた在庫を商品に戻す。
+    /// 数えるまでは何もしないので、年初の在庫はそのまま残る
+    fn stock_entries(&self) -> Result<Vec<(AutoKind, Vec<AutoLine>)>> {
+        let Some(stock) = self.stock else { return Ok(vec![]) };
+        let goods = self.role(Role::Stock)?;
+        let held: i64 = [&self.opening, &self.totals].iter().filter_map(|b| b.get(&goods)).sum();
+        let (start, end) = (self.role(Role::OpeningStock)?, self.role(Role::ClosingStock)?);
+        let list = [
+            (AutoKind::OpeningStock, vec![line(start, held), line(goods, -held)]),
+            (AutoKind::ClosingStock, vec![line(goods, stock.yen()), line(end, -stock.yen())]),
+        ];
+        Ok(list.into_iter().filter(|(_, lines)| lines[0].amount != 0).collect())
     }
 
     /// 翌年に移す残高
@@ -74,11 +108,14 @@ impl Year {
         Ok(carry_over(&self.closing()?, about, self.role(Role::Capital)?))
     }
 
-    /// 家事按分のあとの、年末の残高
+    /// 自動の仕訳も入れた、年末の残高
     pub fn closing(&self) -> Result<Balances> {
         let mut closing = self.opening.clone();
         for (id, n) in &self.totals {
             *closing.entry(*id).or_default() += n;
+        }
+        for l in self.stock_entries()?.into_iter().flat_map(|(_, lines)| lines) {
+            *closing.entry(l.account_id).or_default() += if l.side == Side::Debit { l.amount } else { -l.amount };
         }
         let draw = self.role(Role::OwnerDraw)?;
         for Share { account_id, private, .. } in &self.shares {
@@ -100,6 +137,10 @@ impl Year {
             lines.sort_by_key(|l| l.side == Side::Credit);
             let kind = if self.first { AutoKind::Opening } else { AutoKind::CarryOver };
             list.push(AutoEntry { kind, date: format!("{year}-01-01"), lines, share: None });
+        }
+        for (kind, mut lines) in self.stock_entries()? {
+            lines.sort_by_key(|l| l.side == Side::Credit);
+            list.push(AutoEntry { kind, date: format!("{year}-12-31"), lines, share: None });
         }
         let draw = self.role(Role::OwnerDraw)?;
         for s in &self.shares {

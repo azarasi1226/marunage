@@ -660,6 +660,7 @@ fn main() -> Result<(), slint::PlatformError> {
     };
     let plain = arg(8, 0);
     if plain > 0 {
+        data.set_uses_stock(false);
         data.set_goods(Figure::default());
         data.set_goods_parts(ModelRc::default());
         data.set_family(Figure::default());

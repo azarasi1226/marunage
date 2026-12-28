@@ -1,6 +1,6 @@
 //! 帳簿と決算書。金額は保存せず、毎回仕訳から計算する。
 use crate::{Account, AutoKind, LineView, Place};
-use domain::BusinessRatio;
+use domain::{BusinessRatio, Stock};
 
 mod auto_entries;
 mod balance_sheet;
@@ -42,6 +42,8 @@ pub struct Books {
     pub profit: i64,
     /// 前の年を締めていないので、年初の残高がまだ変わるかもしれない
     pub provisional: bool,
+    /// 年末の在庫。まだ入れていなければ `None`
+    pub stock: Option<Stock>,
     /// 日付の古い順
     pub auto: Vec<AutoEntryView>,
 }

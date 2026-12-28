@@ -27,6 +27,7 @@ pub enum Error {
     /// 費用でない科目を按分しようとした
     NotExpense,
     BadPercent,
+    BadStock,
     /// 開始残高に入れられない科目
     NotOpening,
     SameAccount(String),
@@ -68,6 +69,7 @@ impl fmt::Display for Error {
             Self::SameEntry(no) => write!(f, "No.{no} への案が2件以上あります。1件だけ選んでください"),
             Self::NotExpense => write!(f, "家事按分は、費用の科目だけに使えます"),
             Self::BadPercent => write!(f, "割合は0から100までの数字で入れてください"),
+            Self::BadStock => write!(f, "在庫は0円以上の整数で入れてください"),
             Self::NotOpening => write!(f, "開始残高に入れるのは、資産と負債の科目だけです"),
             Self::SameAccount(name) => write!(f, "「{name}」が2つあります"),
             Self::EmptyName => write!(f, "名前を入れてください"),

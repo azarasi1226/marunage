@@ -7,6 +7,7 @@ impl Ledger {
     pub fn find_accounts(&self, text: &str) -> Result<Vec<Account>> {
         let text = hiragana(&half_width(text));
         let mut hits = self.store.accounts()?;
+        hits.retain(|a| !a.is_auto());
         hits.retain(|a| {
             if text.is_empty() { a.shown } else { hiragana(&a.name).contains(&text) || a.reading.contains(&text) }
         });

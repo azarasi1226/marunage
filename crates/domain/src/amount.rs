@@ -15,12 +15,14 @@ impl Amount {
 
     /// `5,000`、`5000円` を読む
     pub fn read(s: &str) -> Result<Self> {
-        let s = half_width(s).replace(['\u{ffe5}', '\\', '¥', ',', '円'], "");
-        if s.is_empty() || !s.bytes().all(|b| b.is_ascii_digit()) {
-            return Err(Error::BadAmount);
-        }
-        Self::new(s.parse().map_err(|_| Error::BadAmount)?)
+        Self::new(read_digits(s).ok_or(Error::BadAmount)?)
     }
+}
+
+/// 区切りや「円」を除いて、数字だけなら読む
+pub(crate) fn read_digits(s: &str) -> Option<i64> {
+    let s = half_width(s).replace(['\u{ffe5}', '\\', '¥', ',', '円'], "");
+    if s.bytes().all(|b| b.is_ascii_digit()) { s.parse().ok() } else { None }
 }
 
 #[cfg(test)]

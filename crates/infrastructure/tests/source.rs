@@ -250,7 +250,9 @@ fn receipts_are_sorted_together() {
     let shown: Vec<_> = d.ledger.sources().unwrap().iter().map(|s| (s.count, s.total, s.from.clone())).collect();
     assert_eq!(shown, [(2, 500, String::new()), (1, 1080, "2027-06-01".into())]);
     let sorted = r#"{"items": [{"no": 1, "account": "消耗品費", "summary": "文房具", "reason": "ペン"}]}"#;
-    let sorted = d.ledger.start_sorting(&[a, b], today()).unwrap().run(&ai(sorted), &AtomicBool::new(false)).unwrap();
+    let sorter = ai(sorted);
+    let sorted = d.ledger.start_sorting(&[a, b], today()).unwrap().run(&sorter, &AtomicBool::new(false)).unwrap();
+    assert!(sorter.asked.lock().unwrap()[0].text.contains("| 不明 | 店"));
     d.ledger.save_sorted(&sorted).unwrap();
     let set = d.ledger.pending().unwrap().remove(0);
     assert_eq!(set.title, "領収書 3枚");

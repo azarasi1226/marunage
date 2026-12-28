@@ -114,7 +114,7 @@ component CardView inherits Rectangle {
         if root.card.twin != "": Text { text: "帳簿: " + root.card.twin; color: root.ink; font-size: 13px; overflow: elide; min-width: 0px; }
         HorizontalLayout {
             spacing: 6px;
-            if root.card.need != 3: Label { text: root.card.amount + "円"; font-size: 20px; horizontal-stretch: 1; min-width: 0px; }
+            if root.card.need != 3: Label { text: root.card.amount == "0" ? "金額が不明" : root.card.amount + "円"; font-size: 20px; horizontal-stretch: 1; min-width: 0px; }
             if root.card.need == 3: LineEdit { placeholder-text: "金額を入れる"; horizontal-stretch: 1; accepted(t) => { Data.fill(root.card.id, t); } }
             if root.card.paper: Center { PaperButton { clicked => { Data.open-paper(root.card.id); } } }
         }

@@ -37,7 +37,7 @@ const GUIDE: &str = r#"個人事業主の青色申告の帳簿です。{what}。
 - 国民年金、国民健康保険、所得税、住民税は「事業主貸」です。
 - 銀行の明細にあるカードの引き落としは、「未払金」です。カードの利用は、カードの明細で経費にします。
 {rule}- 家事按分は年末に自動で計算されるので、考えなくて構いません。
-- summary は、何のお金かが分かる短い言葉。例: 電気代。店の名前しか分からなければ、読みやすくした店の名前。日付や番号は入れません。
+- summary は、何のお金かが分かる短い言葉。例: 電気代。店の名前しか分からなければ、読みやすくした店の名前。日付、番号、金額は入れません。
 - reason は、そう考えた理由を20字くらいで。"#;
 
 const RECEIPT: &str = "- 食事や食料品は、仕事の相手とのものか分からないので、account を null にします。\n- 領収書の summary は、店の名前と買ったものを短く並べます。例: ヨドバシカメラ プリンターのインク。\n";
@@ -224,8 +224,11 @@ fn question(what: &str, groups: &[(usize, &SourceGroup)]) -> String {
     let mut text = format!("no | 向き | 件数 | 金額 | {what}\n");
     for (i, g) in groups {
         let yen = || g.items.iter().filter_map(|i| i.amount).map(|a| a.yen());
-        let (min, max) = (yen().min().unwrap_or(0), yen().max().unwrap_or(0));
-        let amount = if min == max { format!("{min}円") } else { format!("{min}〜{max}円") };
+        let amount = match (yen().min(), yen().max()) {
+            (Some(min), Some(max)) if min == max => format!("{min}円"),
+            (Some(min), Some(max)) => format!("{min}〜{max}円"),
+            _ => "不明".into(),
+        };
         let way = if g.items[0].out { "出金" } else { "入金" };
         let _ = writeln!(text, "{} | {way} | {}件 | {amount} | {}", i + 1, g.items.len(), g.items[0].text);
     }

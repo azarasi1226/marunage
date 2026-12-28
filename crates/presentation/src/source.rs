@@ -24,8 +24,8 @@ const SAME: i32 = 2;
 const READING: i32 = 3;
 const FAILED: i32 = 4;
 
-/// 選べるファイル
-const KINDS: [&str; 8] = ["csv", "txt", "tsv", "jpg", "jpeg", "png", "webp", "pdf"];
+/// 選べるファイル。HEICは読めないが、選べないと理由が分からないので並べる
+const KINDS: [&str; 10] = ["csv", "txt", "tsv", "jpg", "jpeg", "png", "webp", "pdf", "heic", "heif"];
 
 pub struct Intake {
     ai: Arc<dyn Ai>,

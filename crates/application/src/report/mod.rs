@@ -1,24 +1,17 @@
 //! 帳簿と決算書。金額は保存せず、毎回仕訳から計算する。
-use crate::{Account, AutoEntry, Place, Result};
-use domain::Balances;
+use crate::{Account, AutoEntry, Place};
 
 mod balance_sheet;
 mod books;
 mod load_year;
 mod postings;
 mod profit_statement;
+mod repository;
 pub use balance_sheet::BalanceSheet;
 pub(crate) use load_year::load_year;
 pub use postings::Posting;
 pub use profit_statement::Profit;
-
-/// 集計して読むだけの約束
-pub trait ReportRepository {
-    /// その年の、科目ごとの「借方 − 貸方」。使い始めの残高は含めない
-    fn totals(&self, year: u16) -> Result<Balances>;
-    /// 一番古い仕訳の年。使い始めの残高は含めない
-    fn first_year(&self) -> Result<Option<u16>>;
-}
+pub use repository::ReportRepository;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Balance {

@@ -1,15 +1,8 @@
 //! 年の締めと、翌年への繰り越し。
 use crate::{Balances, Error, Kind, Result, Role};
 
-pub trait ClosingRepository {
-    /// 締めている一番新しい年。それより前の年も、すべて締めた扱いになる
-    fn closed_through(&self) -> Result<Option<u16>>;
-    /// その年を最後に締めたときの、翌年に移す残高。締めを外したあとも残る
-    fn last_closing(&self, year: u16) -> Result<Option<Balances>>;
-    fn close(&mut self, year: u16, next: &Balances) -> Result<()>;
-    /// その年から後の締めを全部外し、外した年を返す
-    fn reopen(&mut self, from: u16) -> Result<Vec<u16>>;
-}
+mod repository;
+pub use repository::ClosingRepository;
 
 /// どの年まで締めたか。古い年から順に締め、新しい年から順に外す
 pub struct Closings {

@@ -4,10 +4,8 @@ use crate::{
     role_id,
 };
 
-pub trait OpeningRepository {
-    /// 使い始めの残高の最新の版。消してあれば、消した版を返す
-    fn opening(&self) -> Result<Option<Entry>>;
-}
+mod repository;
+pub use repository::OpeningRepository;
 
 /// 使い始めの日に持っていた資産と負債。元入金は差額から計算する
 pub struct OpeningBalance {

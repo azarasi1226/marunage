@@ -2,15 +2,11 @@
 use crate::{Error, Result, text::half_width};
 use std::fmt;
 
+mod repository;
+pub use repository::RatioRepository;
+
 /// 科目の番号と、仕事で使う割合
 pub type Ratio = (i64, BusinessRatio);
-
-pub trait RatioRepository {
-    /// その年に効いている割合。その年に決めていなければ、前の年のものを引き継ぐ
-    fn ratios(&self, year: u16) -> Result<Vec<Ratio>>;
-    /// 締めた年なら [`crate::Error::Closed`]
-    fn set_ratio(&mut self, year: u16, ratio: Ratio) -> Result<()>;
-}
 
 /// 仕事で使う割合。0%から100%まで、0.01%きざみ
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

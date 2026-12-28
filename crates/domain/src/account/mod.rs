@@ -5,10 +5,12 @@ mod chart;
 mod kind;
 mod name;
 mod place;
+mod repository;
 pub use chart::Chart;
 pub use kind::{Kind, Role};
 pub use name::AccountName;
 pub use place::{Place, Statement};
+pub use repository::AccountRepository;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Account {
@@ -42,15 +44,4 @@ pub fn find_account(accounts: &[Account], id: i64) -> Result<&Account> {
 /// 計算で使う特別な科目の番号
 pub fn role_id(accounts: &[Account], role: Role) -> Result<i64> {
     accounts.iter().find(|a| a.role == Some(role)).map(|a| a.id).ok_or(Error::UnknownAccount)
-}
-
-pub trait AccountRepository {
-    /// 選ぶときに出さない科目も含めて、並び順に返す
-    fn accounts(&self) -> Result<Vec<Account>>;
-    /// 用紙の順に返す
-    fn places(&self) -> Result<Vec<Place>>;
-    /// 番号が0なら足し、あれば直す。科目の番号を返す
-    fn save_account(&mut self, account: &Account) -> Result<i64>;
-    /// 使っていれば [`crate::Error::AccountInUse`]
-    fn delete_account(&mut self, id: i64) -> Result<()>;
 }

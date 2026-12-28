@@ -2,6 +2,9 @@
 use crate::{Action, Amount, Date, Entry, EntryBody, Error, Line, Result, Revision, Side};
 use std::collections::HashSet;
 
+mod repository;
+pub use repository::DraftRepository;
+
 /// 下書きの行。金額は未定でもよい
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DraftLine {
@@ -159,16 +162,4 @@ pub struct DraftSet {
     pub created_by: String,
     pub created_at: String,
     pub drafts: Vec<Draft>,
-}
-
-/// `seen` は画面に出ていた下書き。今の内容と違えば [`Error::Conflict`] にする。
-/// どの操作も、全部できるか、何も変えないかのどちらか
-pub trait DraftRepository {
-    fn add_drafts(&mut self, created_by: &str, set: &NewDraftSet) -> Result<i64>;
-    /// 承認待ちのものだけを、古い案から順に返す
-    fn pending(&self) -> Result<Vec<DraftSet>>;
-    fn edit_draft(&mut self, seen: &Draft, body: &DraftBody) -> Result<()>;
-    /// 仕訳にして、その番号を返す
-    fn approve(&mut self, items: &[(&Draft, Revision)]) -> Result<Vec<i64>>;
-    fn reject(&mut self, ids: &[i64]) -> Result<()>;
 }

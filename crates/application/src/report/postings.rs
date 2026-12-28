@@ -6,7 +6,7 @@ use crate::{Error, Ledger, Result, Side};
 pub struct Posting {
     /// 仕訳の番号。自動の仕訳なら `None`
     pub no: Option<i64>,
-    /// 自動の仕訳なら、[`Books::auto`] の中の番号
+    /// 自動の仕訳なら、[`crate::Books::auto`] の中の番号
     pub auto: Option<usize>,
     pub date: String,
     pub summary: String,

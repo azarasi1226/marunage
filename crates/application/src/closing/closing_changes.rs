@@ -1,7 +1,7 @@
 use crate::{Account, Ledger, Result, report::year::load};
 use domain::Balances;
 
-/// 前に締めたときから変わった、翌年に移す残高。符号は [`Balance`] と同じ
+/// 前に締めたときから変わった、翌年に移す残高。符号は [`crate::Balance`] と同じ
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Change {
     pub account: Account,

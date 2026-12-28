@@ -1,5 +1,5 @@
 import { PrintView } from "print.slint";
-import { Theme, Line, RenameOutside } from "parts.slint";
+import { Theme, Line, Center, Button, RenameOutside } from "parts.slint";
 import { Data } from "data.slint";
 import { ReviewPage } from "review.slint";
 import { JournalPage } from "journal.slint";
@@ -7,7 +7,7 @@ import { MissingPage } from "missing.slint";
 import { BooksPage } from "books.slint";
 import { ImportPage } from "import.slint";
 import { SettingsPage } from "settings.slint";
-import { ChatPanel } from "chat.slint";
+import { ChatPanel, ChatEdge } from "chat.slint";
 import { ClosedStrip, BehindStrip, CloseDialog, ReopenDialog, PrintDialog, RestoreDialog } from "closing.slint";
 
 export { Data }
@@ -118,42 +118,6 @@ component SettingsButton inherits Rectangle {
     area := TouchArea { clicked => { root.clicked(); } }
 }
 
-// チャットの開け閉め。場所も文字も変えず、開いている間だけ色を付ける
-component ChatToggle inherits Rectangle {
-    in property <string> text;
-    in property <bool> on;
-    callback clicked();
-    height: 32px;
-    border-radius: 6px;
-    border-width: 1px;
-    border-color: on ? Theme.accent : Theme.line;
-    background: on ? Theme.accent : area.has-hover ? Theme.accent-bg : Theme.page;
-    accessible-role: button;
-    accessible-label: text;
-    accessible-checkable: true;
-    accessible-checked: on;
-    width: box.preferred-width;
-    box := HorizontalLayout {
-        padding-left: 8px;
-        padding-right: 12px;
-        spacing: 4px;
-        VerticalLayout {
-            alignment: center;
-            Path {
-                width: 24px;
-                height: 24px;
-                viewbox-width: 24;
-                viewbox-height: 24;
-                commands: "M 5 6 H 19 V 16 H 12.5 L 8.5 19.5 V 16 H 5 Z M 8.5 9.7 H 15.5 M 8.5 12.5 H 13";
-                stroke: root.on ? Theme.page : Theme.accent;
-                stroke-width: 1.8px;
-            }
-        }
-        Text { text: root.text; color: root.on ? Theme.page : Theme.accent; font-weight: 700; vertical-alignment: center; }
-    }
-    area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
-}
-
 export component AppWindow inherits Window {
     title: "まるなげ確定申告";
     preferred-width: 1240px;
@@ -238,7 +202,7 @@ export component AppWindow inherits Window {
                 Rectangle {
                     height: 42px;
                     SettingsButton { x: 0; current: root.page == 5; clicked => { root.tab = 0; root.page = 5; } }
-                    ChatToggle { x: parent.width - self.width; text: Data.connected || Data.finding ? "チャット" : "AIをつなぐ"; on: root.chat && (Data.connected || Data.finding); clicked => { if Data.connected || Data.finding { root.chat = !root.chat; } else { root.open-ai(); } } }
+                    if !Data.connected && !Data.finding: Center { x: parent.width - self.width; width: self.preferred-width; height: 100%; Button { text: "AIをつなぐ"; clicked => { root.open-ai(); } } }
                 }
             }
         }
@@ -265,8 +229,9 @@ export component AppWindow inherits Window {
             if root.page == 4: ImportPage { }
             if root.page == 5: SettingsPage { tab <=> root.tab; }
         }
-        if root.chat && Data.connected: Rectangle { width: 1px; background: Theme.line; }
-        if root.chat && Data.connected: ChatPanel { width: 340px; connect => { root.open-ai(); } open-review => { root.page = 0; } }
+        if Data.connected: Rectangle { width: 1px; background: Theme.line; }
+        if root.chat && Data.connected: ChatPanel { width: 340px; close => { root.chat = false; } connect => { root.open-ai(); } open-review => { root.page = 0; } }
+        if !root.chat && Data.connected: ChatEdge { clicked => { root.chat = true; } }
     }
     if root.tip >= 0: Rectangle {
         x: 214px;

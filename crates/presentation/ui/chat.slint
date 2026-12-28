@@ -4,6 +4,10 @@ import { Theme, Label, Sub, Line, Rename } from "parts.slint";
 import { Data, Message } from "data.slint";
 
 // 線で描いた小さなボタン
+global Shape {
+    out property <string> bubble: "M 5 6 H 19 V 16 H 12.5 L 8.5 19.5 V 16 H 5 Z M 8.5 9.7 H 15.5 M 8.5 12.5 H 13";
+}
+
 component IconButton inherits Rectangle {
     in property <string> icon;
     in property <string> label;
@@ -183,7 +187,29 @@ component Composer inherits Rectangle {
     }
 }
 
+// チャットを閉じている間の、右の端。押すと、同じ所からチャットが開く
+export component ChatEdge inherits Rectangle {
+    callback clicked();
+    width: 48px;
+    background: area.has-hover ? Theme.accent-bg : Theme.side;
+    accessible-role: button;
+    accessible-label: "チャット";
+    Path {
+        y: 12px;
+        width: 24px;
+        height: 24px;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: Shape.bubble;
+        stroke: Theme.accent;
+        stroke-width: 1.8px;
+    }
+    Text { y: 38px; text: "チャット"; color: Theme.accent; font-size: 10px; font-weight: 700; }
+    area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
 export component ChatPanel inherits Rectangle {
+    callback close();
     property <bool> renaming;
     callback open-review();
     callback connect();
@@ -219,6 +245,7 @@ export component ChatPanel inherits Rectangle {
                 clicked => { Data.listing = !Data.listing; }
             }
             IconButton { icon: "M 12 6 V 18 M 6 12 H 18"; label: "新しいチャット"; clicked => { Data.new-chat(); } }
+            IconButton { icon: Shape.bubble; label: "チャットを閉じる"; ink: Theme.accent; fill: Theme.accent-bg; clicked => { root.close(); } }
         }
         Line { }
         if Data.listing: ScrollView {

@@ -92,7 +92,7 @@ pub fn show(app: &App, data: &Data) -> Result<()> {
 
     let first = ledger.start_year()?.unwrap_or(app.today.year).min(app.today.year - 1);
     data.set_newest(app.today.year.into());
-    data.set_years(list((first..=app.today.year).rev().map(|y| SharedString::from(format!("{y}年")))));
+    data.set_oldest(first.into());
     data.set_year(year.into());
     *app.auto.borrow_mut() = books.auto;
     Ok(())

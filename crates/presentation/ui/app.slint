@@ -1,5 +1,4 @@
 import { PrintView } from "print.slint";
-import { ComboBox } from "std-widgets.slint";
 import { Theme, Line, RenameOutside } from "parts.slint";
 import { Data } from "data.slint";
 import { ReviewPage } from "review.slint";
@@ -64,6 +63,37 @@ component NavItem inherits Rectangle {
         }
     }
     area := TouchArea { clicked => { root.clicked(); } }
+}
+
+component YearArrow inherits Rectangle {
+    in property <string> label;
+    in property <string> line; // 24×24の枠に描く線
+    callback clicked();
+    width: 42px;
+    border-radius: 6px;
+    background: area.has-hover ? Theme.line : transparent;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-action-default => { root.clicked(); }
+    Path {
+        width: 22px;
+        height: 22px;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: root.line;
+        stroke: area.has-hover ? Theme.ink : Theme.sub;
+        stroke-width: 1.8px;
+    }
+    area := TouchArea { clicked => { root.clicked(); } }
+}
+
+// 見ている年と、前後の年への矢印。行ける年がない側には、矢印を出さない
+component YearSwitch inherits Rectangle {
+    callback move(int);
+    height: 42px;
+    Text { text: Data.year + "年"; color: Theme.ink; font-size: 19px; font-weight: 700; }
+    if Data.year > Data.oldest: YearArrow { x: 0; label: "前の年"; line: "M 14.5 6 L 8.5 12 L 14.5 18"; clicked => { root.move(Data.year - 1); } }
+    if Data.year < Data.newest: YearArrow { x: parent.width - self.width; label: "次の年"; line: "M 9.5 6 L 15.5 12 L 9.5 18"; clicked => { root.move(Data.year + 1); } }
 }
 
 // 左下の設定
@@ -158,8 +188,14 @@ export component AppWindow inherits Window {
     in-out property <int> selected: -1;
     in-out property <int> theme <=> Theme.chosen;
     changed theme => { Theme.apply(); }
-    property <int> year: Data.year;
-    changed year => { years.current-index = Data.newest - root.year; }
+    function move-year(to: int) {
+        // 仕訳の入力の途中なら、切り替えずに知らせる
+        if root.page == 1 && (root.adding || root.selected >= 0) && Data.dirty {
+            Data.entry-error = "先に保存するか、やめてください";
+        } else {
+            Data.switch-year(to);
+        }
+    }
     // 作られて最初の1回だけ true。画面ファイルを直して作り直されたことを知るため
     private property <bool> known;
     public function is-new() -> bool {
@@ -177,20 +213,6 @@ export component AppWindow inherits Window {
                 padding-right: 12px;
                 spacing: 16px;
                 Text { text: "まるなげ確定申告"; color: Theme.accent; font-size: 17px; font-weight: 700; vertical-alignment: center; }
-                VerticalLayout { alignment: center; years := ComboBox {
-                    width: 110px;
-                    model: Data.years;
-                    current-index: Data.newest - Data.year;
-                    selected => {
-                        // 仕訳の入力の途中なら、切り替えずに知らせる
-                        if root.page == 1 && (root.adding || root.selected >= 0) && Data.dirty {
-                            Data.entry-error = "先に保存するか、やめてください";
-                            self.current-index = Data.newest - Data.year;
-                        } else {
-                            Data.switch-year(Data.newest - self.current-index);
-                        }
-                    }
-                } }
                 Rectangle { horizontal-stretch: 1; }
                 VerticalLayout { alignment: center; ChatToggle { text: Data.connected || Data.finding ? "チャット" : "AIをつなぐ"; on: root.chat && (Data.connected || Data.finding); clicked => { if Data.connected || Data.finding { root.chat = !root.chat; } else { root.open-ai(); } } } }
             }
@@ -203,6 +225,7 @@ export component AppWindow inherits Window {
                 VerticalLayout {
                     padding: 12px;
                     spacing: 4px;
+                    YearSwitch { move(to) => { root.move-year(to); } }
                     for i in 5: item := NavItem {
                         text: ["承認待ち", "仕訳", "抜けチェック", "帳簿と決算書", "明細と領収書"][i];
                         icon: root.icons[i];

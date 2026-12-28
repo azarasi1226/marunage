@@ -180,8 +180,9 @@ export global Data {
     callback switch-auto(bool);
 
     in-out property <int> year: 2027;
-    in-out property <[string]> years: ["2028年", "2027年"]; // 新しい順
-    in-out property <int> newest: 2028; // years の最初の年
+    // 切り替えられる年
+    in-out property <int> oldest: 2027;
+    in-out property <int> newest: 2028;
     callback switch-year(int);
     callback turned(); // モックで、年を切り替えたあとに呼ぶ
     // 申告が終わった年を締める

@@ -133,6 +133,9 @@ pub fn wire(app: &Rc<App>, data: &Data) {
             // 一覧の中身を書き換えないように、写しを直してもらう
             let copy = |legs: &ModelRc<Leg>| list(legs.iter().collect::<Vec<_>>());
             if e.no == 0 {
+                if a.year.get() == a.today.year {
+                    e.date = format!("{}/{}", a.today.month, a.today.day).into();
+                }
                 data.set_debits(list([Leg { account: -1, amount: "".into() }]));
                 data.set_credits(list([Leg { account: a.index_of("普通預金"), amount: "".into() }]));
             } else {

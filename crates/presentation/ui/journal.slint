@@ -187,7 +187,19 @@ export component JournalPage inherits VerticalLayout {
                 Sub { text: "摘要"; horizontal-stretch: 1; min-width: 0px; }
                 Sub { text: "借方"; width: 134px; }
                 Sub { text: "貸方"; width: 134px; }
-                Sub { text: "金額"; width: 80px; horizontal-alignment: right; }
+                Sub { text: "金額"; width: 98px; horizontal-alignment: right; }
+            }
+            // 元帳から来たときは、開いた行の近くまで送る。見えない行はまだ作られていない
+            property <bool> placed;
+            Timer {
+                interval: 30ms;
+                running: !placed;
+                triggered => {
+                    placed = true;
+                    if root.selected * 57px > list.visible-height / 2 {
+                        list.content-y = list.visible-height / 3 - root.selected * 57px;
+                    }
+                }
             }
             list := ListView {
                 vertical-stretch: 1;
@@ -214,7 +226,7 @@ export component JournalPage inherits VerticalLayout {
                         }
                         Accounts { legs: e.debits; auto: e.auto > 0; }
                         Accounts { legs: e.credits; auto: e.auto > 0; }
-                        Yen { text: e.amount; width: 80px; }
+                        Yen { text: e.amount; width: 98px; }
                     }
                     if i == root.selected && e.auto > 0: AutoForm { kind: e.auto; open-shares => { root.open-shares(); } open-start => { root.open-start(); } }
                     if i == root.selected && e.auto == 0: EntryForm {

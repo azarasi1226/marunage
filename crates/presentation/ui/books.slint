@@ -58,7 +58,7 @@ component Term inherits VerticalLayout {
             spacing: 12px;
             Text { text: root.sign; color: root.ink; font-size: 26px; font-weight: 700; width: 20px; horizontal-alignment: center; vertical-alignment: center; }
             Label { text: root.figure.name; font-size: 17px; font-weight: 700; width: 90px; }
-            Text { text: root.figure.amount; color: root.ink; font-size: 24px; font-weight: 700; width: 124px; horizontal-alignment: right; vertical-alignment: center; }
+            Text { text: root.figure.amount; color: root.ink; font-size: 24px; font-weight: 700; width: 152px; horizontal-alignment: right; vertical-alignment: center; }
             if root.end > root.start || root.rest != transparent: Piece { start: root.start; end: root.end; ink: root.ink; rest: root.rest; }
             if root.end <= root.start && root.rest == transparent: Rectangle { horizontal-stretch: 1; }
         }
@@ -73,7 +73,7 @@ component Term inherits VerticalLayout {
             spacing: 12px;
             Label { text: f.name; width: 90px; }
             if f.sign != "": Label { text: f.sign; width: 14px; horizontal-alignment: center; }
-            Yen { text: f.amount; width: f.sign == "" ? 124px : 98px; }
+            Yen { text: f.amount; width: f.sign == "" ? 152px : 126px; }
             Sub { text: f.formal; horizontal-stretch: 1; min-width: 0px; }
         }
     }
@@ -141,7 +141,7 @@ component Profit inherits VerticalLayout {
         full: root.full;
         figure: Data.gain;
         // 黒字なら、引いた分を薄く敷いて残りを出す。赤字なら、売上を薄く敷いてはみ出した分を出す
-        rest: Data.gain.value < 0 ? Theme.add.with-alpha(0.25) : Theme.remove.with-alpha(0.25);
+        rest: root.out == 0 ? transparent : Data.gain.value < 0 ? Theme.add.with-alpha(0.25) : Theme.remove.with-alpha(0.25);
         start: Data.gain.value < 0 ? Data.sales.value / root.full : 0;
         end: Data.gain.value < 0 ? 1 : Data.gain.value / root.full;
     }
@@ -154,6 +154,13 @@ component Profit inherits VerticalLayout {
     Rectangle { vertical-stretch: 1; preferred-height: 0px; }
 }
 
+// 貸借対照表の金額の列の幅。桁の多いときだけ広げる
+global Columns {
+    property <int> digits: max(Data.assets.amount.character-count, Data.debts.amount.character-count, Data.capital.amount.character-count);
+    out property <length> opening: max(78px, root.digits * 8.8px);
+    out property <length> amount: max(90px, root.digits * 10px);
+}
+
 // 貸借対照表の金額の行。年初といまの2列
 component Amounts inherits HorizontalLayout {
     in property <string> name;
@@ -164,8 +171,8 @@ component Amounts inherits HorizontalLayout {
     padding-right: 8px;
     spacing: 8px;
     Label { text: root.name; font-size: root.strong ? 17px : 15px; font-weight: root.strong ? 700 : 400; horizontal-stretch: 1; min-width: 0px; }
-    Yen { text: root.opening; color: Theme.sub; width: 78px; }
-    Yen { text: root.amount; font-size: root.strong ? 17px : 15px; font-weight: root.strong ? 700 : 400; width: 90px; }
+    Yen { text: root.opening; color: Theme.sub; width: Columns.opening; }
+    Yen { text: root.amount; font-size: root.strong ? 17px : 15px; font-weight: root.strong ? 700 : 400; width: Columns.amount; }
 }
 
 // 貸借対照表の1つの部。合計の下に、科目を並べる
@@ -195,8 +202,8 @@ component Balance inherits HorizontalLayout {
             padding-right: 8px;
             spacing: 8px;
             Rectangle { }
-            Sub { text: "年初"; width: 78px; horizontal-alignment: right; }
-            Sub { text: "いま"; width: 90px; horizontal-alignment: right; }
+            Sub { text: "年初"; width: Columns.opening; horizontal-alignment: right; }
+            Sub { text: "いま"; width: Columns.amount; horizontal-alignment: right; }
         } }
         if side == 0: PartView { part: Data.assets; open(id) => { root.open(id); } }
         if side == 1: PartView { part: Data.debts; open(id) => { root.open(id); } }
@@ -245,18 +252,18 @@ export component BooksPage inherits VerticalLayout {
                         Sub { text: "日付"; width: 44px; }
                         Sub { text: "摘要"; horizontal-stretch: 1; min-width: 0px; }
                         Sub { text: "相手の科目"; width: 90px; }
-                        for h in ["借方", "貸方", "残高"]: Sub { text: h; width: 80px; horizontal-alignment: right; }
+                        for h in ["借方", "貸方", "残高"]: Sub { text: h; width: 98px; horizontal-alignment: right; }
                     }
                     // 行を押すと、元の仕訳が開く
                     for p in root.postings: Row {
                         height: 44px;
                         plain: true;
-                        clickable: p.no != 0;
+                        clickable: p.no != 0 && !Data.closed;
                         clicked => { root.open-entry(Data.find-entry(p.no)); }
                         Label { text: p.date; width: 44px; }
                         Label { text: p.summary; horizontal-stretch: 1; min-width: 0px; }
                         Label { text: p.other; width: 90px; }
-                        for v in [p.debit, p.credit, p.balance]: Yen { text: v; width: 80px; }
+                        for v in [p.debit, p.credit, p.balance]: Yen { text: v; width: 98px; }
                     }
                 }
                 if root.tab == 1: Balance { open(id) => { root.open(id); } }

@@ -3,7 +3,7 @@ use super::{App, day, list, yen};
 use crate::ui::{Data, Rule};
 use application::{Date, Ledger, Month, MonthState, Recurring, RecurringView, Recurrings, Result};
 use slint::SharedString;
-use std::rc::Rc;
+use std::{cmp::Ordering, rc::Rc};
 
 /// その年の、決まって来るものと抜け
 pub fn find(app: &App, ledger: &Ledger, year: u16) -> Result<Recurrings> {
@@ -33,7 +33,11 @@ pub fn show(app: &App, data: &Data) -> Result<()> {
     let all = find(app, &app.ledger.borrow(), app.year.get())?;
     data.set_missing(all.missing as i32);
     let t = &app.today;
-    data.set_today_month(if app.year.get() == t.year { t.month.into() } else { 0 });
+    data.set_begun_months(match app.year.get().cmp(&t.year) {
+        Ordering::Less => 12,
+        Ordering::Equal => t.month.into(),
+        Ordering::Greater => 0,
+    });
     data.set_rules(list(all.items.iter().map(row)));
     *app.recurrings.borrow_mut() = all.items;
     Ok(())

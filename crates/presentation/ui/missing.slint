@@ -36,6 +36,15 @@ export component MissingPage inherits VerticalLayout {
     if Data.rules.length > 0: ScrollView {
         vertical-stretch: 1;
         Rectangle {
+            // まだ来ていない月。灰色にして、左の端に線を引く
+            shade := Rectangle {
+                visible: Data.begun-months < 12;
+                x: parent.width - 20px - 12px - 455px + Data.begun-months * 38px;
+                y: 20px;
+                width: parent.width - 20px - self.x;
+                height: rows.preferred-height - 40px;
+                background: Theme.sub.with-alpha(0.14);
+            }
             rows := VerticalLayout {
                 alignment: start;
                 padding: 20px;
@@ -45,12 +54,13 @@ export component MissingPage inherits VerticalLayout {
                     HorizontalLayout {
                         spacing: 2px;
                         for m in 12: Sub {
-                            property <bool> now: m + 1 == Data.today-month;
+                            property <bool> now: Data.begun-months < 12 && m + 1 == Data.begun-months;
                             text: m + 1;
                             width: 36px;
                             horizontal-alignment: center;
                             color: self.now ? Theme.accent : Theme.sub;
                             font-weight: self.now ? 700 : 400;
+                            opacity: m < Data.begun-months ? 1 : 0.45;
                         }
                     }
                 }
@@ -103,12 +113,11 @@ export component MissingPage inherits VerticalLayout {
                     }
                 }
             }
-            // 今月と来月の境目の線。ここから右は、まだ来ていない
-            if Data.today-month > 0 && Data.today-month < 12: Rectangle {
-                x: parent.width - 20px - 12px - 456px + Data.today-month * 38px;
+            if Data.begun-months < 12: Rectangle {
+                x: shade.x - 1px;
                 y: 20px;
                 width: 2px;
-                height: rows.preferred-height - 40px;
+                height: shade.height;
                 background: Theme.accent;
             }
         }

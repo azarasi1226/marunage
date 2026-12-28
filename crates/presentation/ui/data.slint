@@ -226,8 +226,8 @@ export global Data {
         { name: "自動車税", accounts: "租税公課 / 普通預金", amount: "34,500", months: [4,4,4,4,1,4,4,4,4,4,4,4] },
     ];
     in-out property <int> missing: 4;
-    // 今月。開いている年が今年でなければ 0
-    in-out property <int> today-month: 12;
+    // 開いている年の、もう始まっている月の数。過去の年なら 12
+    in-out property <int> begun-months: 12;
     // 承認待ちのカードへ飛ぶ
     callback open-draft(int, int);
     in-out property <int> focus: -1; // 飛んできたカード。少しの間だけ色を付ける

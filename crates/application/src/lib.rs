@@ -5,8 +5,10 @@
 use domain::{Amount, Date, DomainError, EntryBody, Line};
 use std::fmt;
 
+mod accounts;
 mod books;
 mod draft;
+pub use accounts::{AccountInput, AccountRepository, NewAccount, Place, Statement};
 pub use books::{AutoEntry, AutoKind, Balance, Books, BooksRepository, Change, Opening, Posting, Ratio};
 pub use domain::{Balances, DraftBody, DraftLine, Kind, Role, Side};
 pub use draft::{Assistant, DraftInput, DraftRepository, DraftSet, DraftView, NewDraft, Proposal};
@@ -32,6 +34,13 @@ pub enum Error {
     SameAccount(String),
     /// 締めた年を変えようとした
     Closed(u16),
+    EmptyName,
+    BadName,
+    TakenName,
+    /// 計算で使う科目や、足せない分類を変えようとした
+    FixedAccount,
+    BadPlace,
+    AccountInUse,
     /// 先に締める年が残っている
     CloseFirst(u16),
     NotClosed(u16),
@@ -55,6 +64,12 @@ impl fmt::Display for Error {
             Self::BadPercent => write!(f, "割合は0から100までの数字で入れてください"),
             Self::NotOpening => write!(f, "開始残高に入れるのは、資産と負債の科目だけです"),
             Self::SameAccount(name) => write!(f, "「{name}」が2つあります"),
+            Self::EmptyName => write!(f, "名前を入れてください"),
+            Self::BadName => write!(f, "名前に空白と / + は使えません"),
+            Self::TakenName => write!(f, "同じ名前の科目があります"),
+            Self::FixedAccount => write!(f, "この科目は計算に使うので変えられません"),
+            Self::BadPlace => write!(f, "この科目は、そこには載せられません"),
+            Self::AccountInUse => write!(f, "使っている仕訳があるので消せません。「選ぶときに出す」を外してください"),
             Self::Closed(year) => write!(f, "{year}年は締めています。直すには、先に締めを外してください"),
             Self::CloseFirst(year) => write!(f, "先に{year}年を締めてください"),
             Self::NotClosed(year) => write!(f, "{year}年は締めていません"),
@@ -75,7 +90,13 @@ pub type Result<T> = std::result::Result<T, Error>;
 pub struct Account {
     pub id: i64,
     pub name: String,
+    /// 読みがな。自分で足した科目では空のことがある
+    pub reading: String,
     pub kind: Kind,
+    /// 決算書のどこに載るか。[`Place`] の番号
+    pub place: i64,
+    /// 自分で足した科目か
+    pub own: bool,
     /// 計算で使う特別な科目の印
     pub role: Option<Role>,
     /// 選ぶときに出すか
@@ -172,7 +193,7 @@ pub trait LedgerRepository {
     fn accounts(&self) -> Result<Vec<Account>>;
     /// 見ていた版が最新でなければ [`Error::Conflict`]
     fn append(&mut self, revision: NewRevision) -> Result<i64>;
-    /// 使い始めの残高は含めない
+    /// 使い始めの残高は含めない。科目の名前は、今の名前で返す
     fn current(&self, year: u16) -> Result<Vec<EntryView>>;
     /// 使い始めの残高の最新の版。消してあれば、消した版を返す
     fn opening(&self) -> Result<Option<EntryView>>;
@@ -181,8 +202,8 @@ pub trait LedgerRepository {
 }
 
 /// 保存先に求めることの全部
-pub trait Repository: LedgerRepository + DraftRepository + BooksRepository {}
-impl<T: LedgerRepository + DraftRepository + BooksRepository> Repository for T {}
+pub trait Repository: LedgerRepository + DraftRepository + BooksRepository + AccountRepository {}
+impl<T: LedgerRepository + DraftRepository + BooksRepository + AccountRepository> Repository for T {}
 
 /// 人が使う機能の入り口。下書きの承認はここにだけある
 pub struct Ledger {

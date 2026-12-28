@@ -18,6 +18,8 @@ title = dict(re.findall(r"^-- @ (\w+) (.+)$", SQL, re.M))
 notes = {}
 for name, body in re.findall(r"CREATE TABLE (\w+) \((.*?)\n\) STRICT;", SQL, re.S):
     notes[name] = dict(re.findall(r"^  (\w+)\s+(?:TEXT|INTEGER)\b.*?-- (.+)$", body, re.M))
+for name, col, note in re.findall(r"^ALTER TABLE (\w+) ADD COLUMN (\w+) .*?; -- (.+)$", SQL, re.M):
+    notes[name][col] = note
 db = sqlite3.connect(":memory:"); db.executescript(SQL)
 tables = [r[0] for r in db.execute("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%'")]
 placed = [t for _, g in GROUPS for t in g] + ALONE

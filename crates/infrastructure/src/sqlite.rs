@@ -3,16 +3,18 @@ use application::{
     Account, Action, EntryView, Error, Kind, LedgerRepository, LineView, NewRevision, Result, Role, Side,
 };
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
-use std::{path::Path, time::Duration};
+use std::{collections::HashMap, path::Path, time::Duration};
 
+mod accounts;
 mod books;
 mod draft;
 
-const MIGRATIONS: [&str; 4] = [
+const MIGRATIONS: [&str; 5] = [
     include_str!("../migrations/0001_init.sql"),
     include_str!("../migrations/0002_accounts.sql"),
     include_str!("../migrations/0003_opening.sql"),
     include_str!("../migrations/0004_closings.sql"),
+    include_str!("../migrations/0005_statement_lines.sql"),
 ];
 
 pub struct SqliteLedger {
@@ -142,10 +144,19 @@ impl LedgerRepository for SqliteLedger {
     fn accounts(&self) -> Result<Vec<Account>> {
         let read = || {
             self.db
-                .prepare_cached("SELECT id, name, kind, system_code, is_active FROM accounts ORDER BY sort_order, id")?
+                .prepare_cached("SELECT id, name, kind, system_code, is_active, reading, statement_line_id, is_own FROM accounts ORDER BY sort_order, id")?
                 .query_map([], |r| {
                     let (kind, role) = (read_kind(r, 2)?, read_role(r, 3)?);
-                    Ok(Account { id: r.get(0)?, name: r.get(1)?, kind, role, shown: r.get(4)? })
+                    Ok(Account {
+                        id: r.get(0)?,
+                        name: r.get(1)?,
+                        reading: r.get(5)?,
+                        kind,
+                        place: r.get(6)?,
+                        own: r.get(7)?,
+                        role,
+                        shown: r.get(4)?,
+                    })
                 })?
                 .collect::<rusqlite::Result<Vec<_>>>()
         };
@@ -163,7 +174,15 @@ impl LedgerRepository for SqliteLedger {
         let sql = format!(
             "SELECT {COLUMNS} FROM current_entries WHERE kind='normal' AND date BETWEEN ? AND ? ORDER BY date, entry_no"
         );
-        views(&self.db, &sql, [format!("{year}-01-01"), format!("{year}-12-31")]).map_err(storage)
+        let mut entries = views(&self.db, &sql, [format!("{year}-01-01"), format!("{year}-12-31")]).map_err(storage)?;
+        // 版には登録したときの名前が残っている。一覧では今の名前にそろえる
+        let names: HashMap<i64, String> = self.accounts()?.into_iter().map(|a| (a.id, a.name)).collect();
+        for l in entries.iter_mut().flat_map(|e| &mut e.lines) {
+            if let Some(name) = names.get(&l.account_id) {
+                l.account_name.clone_from(name);
+            }
+        }
+        Ok(entries)
     }
 
     fn opening(&self) -> Result<Option<EntryView>> {

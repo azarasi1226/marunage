@@ -1,5 +1,9 @@
 //! 下書きの保存と承認。
-use super::{COLUMNS, SqliteLedger, action_text, read_action, read_side, side_text, storage, views, write_revision};
+use super::{
+    SqliteLedger,
+    entry::{COLUMNS, action_text, read_action, read_side, side_text, views, write_revision},
+    storage,
+};
 use application::{
     Action, DraftBody, DraftLine, DraftRepository, DraftSet, DraftView, Error, NewDraft, NewRevision, Result,
 };

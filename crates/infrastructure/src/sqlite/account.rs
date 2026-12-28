@@ -1,7 +1,26 @@
 //! 勘定科目と、決算書の行。
 use super::{SqliteLedger, storage};
-use application::{AccountRepository, Error, Kind, NewAccount, Place, Result, Statement};
-use rusqlite::{Connection, ErrorCode, OptionalExtension, TransactionBehavior, params};
+use application::{Account, AccountRepository, Error, Kind, NewAccount, Place, Result, Role, Statement};
+use rusqlite::{Connection, ErrorCode, OptionalExtension, Row, TransactionBehavior, params};
+
+fn read_kind(r: &Row, i: usize) -> rusqlite::Result<Kind> {
+    Ok(match r.get_ref(i)?.as_str()? {
+        "asset" => Kind::Asset,
+        "liability" => Kind::Liability,
+        "equity" => Kind::Equity,
+        "revenue" => Kind::Revenue,
+        _ => Kind::Expense,
+    })
+}
+
+fn read_role(r: &Row, i: usize) -> rusqlite::Result<Option<Role>> {
+    Ok(match r.get_ref(i)?.as_str_or_null()? {
+        Some("owner_draw") => Some(Role::OwnerDraw),
+        Some("owner_loan") => Some(Role::OwnerLoan),
+        Some("capital") => Some(Role::Capital),
+        _ => None,
+    })
+}
 
 fn kind_text(kind: Kind) -> &'static str {
     match kind {
@@ -39,6 +58,28 @@ fn log(db: &Connection, id: i64, before: Option<String>) -> Result<()> {
 }
 
 impl AccountRepository for SqliteLedger {
+    fn accounts(&self) -> Result<Vec<Account>> {
+        let read = || {
+            self.db
+                .prepare_cached("SELECT id, name, kind, system_code, is_active, reading, statement_line_id, is_own FROM accounts ORDER BY sort_order, id")?
+                .query_map([], |r| {
+                    let (kind, role) = (read_kind(r, 2)?, read_role(r, 3)?);
+                    Ok(Account {
+                        id: r.get(0)?,
+                        name: r.get(1)?,
+                        reading: r.get(5)?,
+                        kind,
+                        place: r.get(6)?,
+                        own: r.get(7)?,
+                        role,
+                        shown: r.get(4)?,
+                    })
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()
+        };
+        read().map_err(storage)
+    }
+
     fn places(&self) -> Result<Vec<Place>> {
         let read = || {
             self.db

@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 pub fn show(app: &App, data: &Data) -> Result<()> {
     let ledger = app.ledger.borrow();
-    let saved = ledger.opening()?;
+    let saved = ledger.saved_opening()?;
     app.opening_rev.set(saved.rev);
     let mut items: Vec<Leg> = saved
         .items

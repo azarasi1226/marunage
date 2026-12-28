@@ -1,5 +1,4 @@
-//! 仕訳を探す。
-use crate::{EntryView, Ledger, Result, half_width};
+use crate::{EntryView, Ledger, Result, text::half_width};
 
 /// 空白で区切った言葉をすべて含むものを探す。`-` で始まる言葉を含むものは除く
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -24,6 +23,15 @@ impl Filter {
     }
 }
 
+impl Ledger {
+    /// 日付の古い順に返す
+    pub fn find_entries(&self, year: u16, filter: &Filter) -> Result<Vec<EntryView>> {
+        let mut entries = self.repo.current(year)?;
+        entries.retain(|e| filter.hits(e));
+        Ok(entries)
+    }
+}
+
 fn plain(s: &str) -> String {
     half_width(&s.replace('\u{3000}', " ")).to_lowercase()
 }
@@ -44,13 +52,4 @@ fn has(e: &EntryView, word: &str) -> bool {
             .into_iter()
             .chain(e.lines.iter().map(|l| &l.account_name))
             .any(|s| plain(s).contains(word))
-}
-
-impl Ledger {
-    /// 日付の古い順に返す
-    pub fn find_entries(&self, year: u16, filter: &Filter) -> Result<Vec<EntryView>> {
-        let mut entries = self.repo.current(year)?;
-        entries.retain(|e| filter.hits(e));
-        Ok(entries)
-    }
 }

@@ -142,7 +142,7 @@ fn ledger_ends_at_the_balance() {
 #[test]
 fn opening_can_be_fixed_cleared_and_set_again() {
     let mut l = new();
-    assert_eq!(l.opening().unwrap(), Opening::default());
+    assert_eq!(l.saved_opening().unwrap(), Opening::default());
     open(&mut l, 0, 2027, &[("普通預金", "100")]).unwrap();
     // 1版ができたあとに、まだないと思って保存する
     assert!(matches!(open(&mut l, 0, 2027, &[("普通預金", "200")]), Err(Error::Conflict)));
@@ -150,12 +150,12 @@ fn opening_can_be_fixed_cleared_and_set_again() {
     open(&mut l, 1, 2027, &[("普通預金", "100"), ("借入金", "300")]).unwrap();
     assert_eq!(of(&l, 2027, "元入金"), (-200, -200));
     balanced(&l, 2027);
-    let saved = l.opening().unwrap();
+    let saved = l.saved_opening().unwrap();
     assert_eq!((saved.rev, saved.year, saved.items.len()), (2, 2027, 2));
 
     open(&mut l, 2, 2027, &[("普通預金", "0")]).unwrap();
     assert!(l.books(2027).unwrap().balances.is_empty());
-    let empty = l.opening().unwrap();
+    let empty = l.saved_opening().unwrap();
     assert_eq!((empty.rev, empty.items.len()), (3, 0));
     open(&mut l, 3, 2028, &[("普通預金", "700")]).unwrap();
     assert_eq!((of(&l, 2027, "普通預金").0, of(&l, 2028, "普通預金").0), (0, 700));
@@ -172,7 +172,7 @@ fn opening_is_not_an_ordinary_entry() {
     let mut l = new();
     open(&mut l, 0, 2027, &[("普通預金", "100")]).unwrap();
     assert!(matches!(l.remove(1, 1, ""), Err(Error::NotFound)));
-    assert_eq!(l.opening().unwrap().rev, 1);
+    assert_eq!(l.saved_opening().unwrap().rev, 1);
 }
 
 #[test]

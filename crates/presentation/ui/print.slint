@@ -79,7 +79,7 @@ export component PrintView inherits Rectangle {
             return reject;
         }
         VerticalLayout {
-            x: 0;
+            x: parent.width - self.width;
             width: 194px;
             height: 100%;
             padding: 12px;
@@ -117,7 +117,7 @@ export component PrintView inherits Rectangle {
             Button { text: "PDFを保存"; primary: true; enabled: Data.sheet-pages > 0 && !Data.making; clicked => { Data.save-print(); keys.focus(); } }
         }
         desk := Rectangle {
-            x: 194px;
+            x: 0;
             width: parent.width - 194px;
             clip: true;
             background: Theme.desk;

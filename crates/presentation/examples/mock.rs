@@ -605,37 +605,63 @@ fn main() -> Result<(), slint::PlatformError> {
             window.set_page(0);
         });
     });
-    let (weak, f) = (window.as_weak(), fix);
-    data.on_fix_month(move |row, month, text| {
-        let amount = parse(&text);
-        if !text.is_empty() && amount.is_none() {
-            return false;
-        }
-        let rule = weak.unwrap().global::<Data>().get_rules().row_data(row as usize).unwrap();
-        let month = month as usize;
+    let clear = {
+        let (weak, f) = (window.as_weak(), fix);
         // 「抜けている」のカードがあれば、それを片付ける
-        f(&|s| {
-            for o in &mut s.orders {
-                o.drafts.retain(|d| d.need != Need::Month || !d.is(&rule.name, month));
-            }
-            let Some(amount) = amount else { return String::new() };
-            // 本人が入れた金額なので、承認を待たずに帳簿へ入れる
-            let mut draft = spread(&rule.name, &rule.accounts, "", 1, 28, amount, 0);
-            draft[0].date = format!("{:02}-28", month + 1);
-            s.done.append(&mut draft);
-            String::new()
-        });
-        let window = weak.unwrap();
-        let data = window.global::<Data>();
-        match amount {
-            Some(amount) => enter(&data, &rule, month + 1, amount),
-            None => {
-                rule.months.set_row_data(month, 4);
-                count_missing(&data);
-            }
+        move |row: i32, month: usize, new: Option<i64>| {
+            let rule = weak.unwrap().global::<Data>().get_rules().row_data(row as usize).unwrap();
+            f(&|s| {
+                for o in &mut s.orders {
+                    o.drafts.retain(|d| d.need != Need::Month || !d.is(&rule.name, month));
+                }
+                // 本人が入れた金額なので、承認を待たずに帳簿へ入れる
+                if let Some(amount) = new {
+                    let mut draft = spread(&rule.name, &rule.accounts, "", 1, 28, amount, 0);
+                    draft[0].date = format!("{:02}-28", month + 1);
+                    s.done.append(&mut draft);
+                }
+                String::new()
+            });
+            rule
         }
-        true
+    };
+    let clear = Rc::new(clear);
+    let (weak, f) = (window.as_weak(), clear.clone());
+    data.on_fill_month(move |row, month, date, text| {
+        let Some(amount) = parse(&text) else { return "金額は1円以上の整数で入れてください".into() };
+        let rule = f(row, month as usize, Some(amount));
+        enter(&weak.unwrap().global::<Data>(), &rule, month as usize + 1, &date, amount);
+        "".into()
     });
+    let (weak, f) = (window.as_weak(), clear);
+    data.on_skip_month(move |row, month| {
+        f(row, month as usize, None).months.set_row_data(month as usize, 5);
+        count_missing(&weak.unwrap().global::<Data>());
+    });
+    // その月から後の「抜け」と「なし」を入れ替える
+    let turn_to = |from: i32, to: i32| {
+        let weak = window.as_weak();
+        move |row: i32, month: i32| {
+            let window = weak.unwrap();
+            let data = window.global::<Data>();
+            let months = data.get_rules().row_data(row as usize).unwrap().months;
+            for m in month as usize..months.row_count() {
+                if months.row_data(m) == Some(from) {
+                    months.set_row_data(m, to);
+                }
+            }
+            count_missing(&data);
+        }
+    };
+    data.on_stop_rule(turn_to(3, 5));
+    data.on_resume_rule(turn_to(5, 3));
+    let first: Vec<_> = data.get_rules().iter().map(|r| r.name).collect();
+    for (i, name) in first.iter().enumerate() {
+        let rules = data.get_rules();
+        let dates = ModelRc::new(VecModel::from_iter((1..=12).map(|m| format!("{m}/28").into())));
+        let steady = !["電気代", "ガス代", "水道代"].contains(&name.as_str());
+        rules.set_row_data(i, Rule { dates, steady, ..rules.row_data(i).unwrap() });
+    }
     let (weak, f) = (window.as_weak(), jump);
     data.on_open_draft(move |row, month| {
         let window = weak.unwrap();
@@ -1302,13 +1328,13 @@ fn journal(window: &AppWindow, selected: i32) -> impl Fn(i32) + use<> {
 }
 
 /// 抜けチェックで入れた分を、仕訳の一覧に足す
-fn enter(data: &Data, rule: &Rule, month: usize, amount: i64) {
+fn enter(data: &Data, rule: &Rule, month: usize, date: &str, amount: i64) {
     let split = Split::new(&rule.accounts, amount);
     let list = data.get_entries();
     let first = Version { title: "1版 作成".into(), made: "1/10 11:20  本人が入力".into(), detail: "".into() };
     let e = Entry {
         no: list.iter().map(|o| o.no).max().unwrap_or(0) + 1,
-        date: format!("{month}/28").into(),
+        date: date.into(),
         summary: format!("{} {month}月分", rule.name).into(),
         debits: legs(data, &split.debits),
         credits: legs(data, &split.credits),

@@ -8,7 +8,7 @@
 <div class="scroll"><table><thead><tr><th>機能</th><th>aoiroの動き</th><th>このソフトで変えること</th><th>段階</th></tr></thead><tbody>
 <tr><td>仕訳の入力</td><td>複合仕訳に対応。片方の金額が空なら、貸借が合う金額を自動で入れる</td><td>取引先の欄を足す</td><td>1</td></tr>
 <tr><td>検索</td><td>摘要、科目、日付、金額で検索。空白でAND、<code>-</code>で除外。前年以前も対象</td><td>取引先、日付と金額の範囲、空欄の検索を足す</td><td>1</td></tr>
-<tr><td>仕訳のコピー</td><td>摘要と科目を写す。金額は通常は写さない</td><td>「毎月の仕訳」に置き換え、コピーも残す</td><td>2</td></tr>
+<tr><td>仕訳のコピー</td><td>摘要と科目を写す。金額は通常は写さない</td><td>同じ。決まって来るものは、抜けチェックから金額だけ入れられる</td><td>2</td></tr>
 <tr><td>よく使う検索語</td><td>15件まで保存。ピン留めできる</td><td>同じ</td><td>2</td></tr>
 <tr><td>勘定科目</td><td>追加、並べ替え、決算書のどこに出すかの設定</td><td>使った科目は削除せず、非表示にする</td><td>1</td></tr>
 <tr><td>専従者給与</td><td>未確認</td><td>科目として仕訳に入れると、決算書の専用の欄に出る。使っていなければ画面に出さない</td><td>1・4</td></tr>
@@ -24,8 +24,7 @@
 
 <h2>追加機能</h2>
 <div class="scroll"><table><thead><tr><th>機能</th><th>動き</th><th>段階</th></tr></thead><tbody>
-<tr><td>毎月の仕訳</td><td>家賃のような定額は金額まで、電気代のような変動するものは金額だけ空けて、下書きを作る</td><td>2</td></tr>
-<tr><td>入力漏れの確認</td><td>毎月あるはずの支払いが抜けた月を知らせる</td><td>2</td></tr>
+<tr><td>抜けチェック</td><td>家賃や電気代のように決まって来るものを帳簿から見つけ、抜けている月を知らせる。金額を入れると、すぐ仕訳になる。<a href="data-format.html#missing">見つけ方</a></td><td>1</td></tr>
 <tr><td>承認画面</td><td>変更案を追加・変更・削除に分け、前後の違いと理由を見せる。1件ずつでも、まとめてでも承認できる。<a href="review.html">見本</a></td><td>2</td></tr>
 <tr><td>AIとの連携</td><td>ClaudeやCodexからMCPでつなぐ</td><td>2</td></tr>
 <tr><td>チャット欄</td><td>アプリ内でAIに頼む。PCに入っているClaude CodeかCodexを裏で動かし、どちらを使うか選べる</td><td>2</td></tr>
@@ -38,7 +37,7 @@
 <tr><td><code>search_entries</code></td><td>過去の仕訳を検索する</td><td>なし</td></tr>
 <tr><td><code>list_accounts</code></td><td>勘定科目の一覧を見る</td><td>なし</td></tr>
 <tr><td><code>get_balances</code></td><td>科目ごとの残高を見る</td><td>なし</td></tr>
-<tr><td><code>find_missing</code></td><td>毎月の仕訳の抜けを探す</td><td>なし</td></tr>
+<tr><td><code>find_missing</code></td><td>抜けている月を探す</td><td>なし</td></tr>
 <tr><td><code>list_drafts</code></td><td>承認待ちの下書きを見る</td><td>なし</td></tr>
 <tr><td><code>create_monthly_drafts</code></td><td>指定した月の下書きをまとめて作る</td><td>下書きだけ</td></tr>
 <tr><td><code>propose_changes</code></td><td>追加・変更・削除の案をまとめて作る</td><td>下書きだけ</td></tr>

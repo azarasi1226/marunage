@@ -1,8 +1,9 @@
 //! 画面から呼ぶ窓口。保存先をユースケースに渡すだけで、処理は書かない。
 //! 機能の説明は、同じ名前のファイルにある。
 use crate::{
-    Account, AccountInput, Backup, Books, Change, Draft, DraftSet, EntryInput, EntryView, Filter, Kind, Opening, Place,
-    Posting, Ratio, Result, Store, Theme, account, backup, closing, draft, entry, opening, ratio, report, stock, theme,
+    Account, AccountInput, Backup, Books, Change, Date, Draft, DraftSet, EntryInput, EntryView, Filter, Kind, Month,
+    Opening, Place, Posting, Ratio, Recurring, Recurrings, Result, Store, Theme, account, backup, closing, draft,
+    entry, opening, ratio, recurring, report, stock, theme,
 };
 use std::path::{Path, PathBuf};
 
@@ -180,6 +181,28 @@ impl Ledger {
 
     pub fn set_ratio(&mut self, year: u16, account_id: i64, percent: &str) -> Result<()> {
         ratio::set_ratio(&mut *self.store, year, account_id, percent)
+    }
+
+    // 抜けチェック
+
+    pub fn recurrings(&self, year: u16, today: Date) -> Result<Recurrings> {
+        recurring::recurrings(&*self.store, year, today)
+    }
+
+    pub fn fill_month(&mut self, item: &Recurring, year: u16, date: &str, amount: &str) -> Result<i64> {
+        recurring::fill_month(&mut *self.store, item, year, date, amount)
+    }
+
+    pub fn skip_month(&mut self, item: &Recurring, month: Month) -> Result<()> {
+        recurring::skip_month(&mut *self.store, item, month)
+    }
+
+    pub fn stop_watching(&mut self, item: &Recurring, from: Month) -> Result<()> {
+        recurring::stop_watching(&mut *self.store, item, from)
+    }
+
+    pub fn resume_watching(&mut self, item: &Recurring, month: Month) -> Result<()> {
+        recurring::resume_watching(&mut *self.store, item, month)
     }
 
     // 帳簿と決算書

@@ -48,6 +48,8 @@ pub enum Error {
     /// 削除の案を直そうとした
     DeleteDraft,
     BadBackup,
+    /// 科目が3つ以上あり、金額だけでは仕訳を作れない
+    ManyAccounts,
     Storage(String),
 }
 
@@ -87,6 +89,7 @@ impl fmt::Display for Error {
             Self::NothingToClose(year) => write!(f, "{year}年には、まだ何も入っていません"),
             Self::DeleteDraft => write!(f, "削除の案は直せません"),
             Self::BadBackup => write!(f, "このソフトのバックアップではないか、壊れています"),
+            Self::ManyAccounts => write!(f, "科目が3つ以上あるので、仕訳の画面で入れてください"),
             Self::Storage(e) => write!(f, "保存でエラーが起きました: {e}"),
         }
     }

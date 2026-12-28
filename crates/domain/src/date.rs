@@ -27,6 +27,20 @@ impl Date {
     pub fn year(self) -> u16 {
         self.year
     }
+    pub fn month(self) -> u8 {
+        self.month
+    }
+    pub fn day(self) -> u8 {
+        self.day
+    }
+
+    /// 2つの日が何日離れているかを、引き算で出すための通し番号
+    pub(crate) fn number(self) -> i64 {
+        // 3月を年の始まりにすると、うるう日が年の最後に来る
+        let (month, day) = (i64::from(self.month), i64::from(self.day));
+        let year = i64::from(self.year) - i64::from(month < 3);
+        365 * year + year / 4 - year / 100 + year / 400 + (153 * ((month + 9) % 12) + 2) / 5 + day
+    }
 
     /// `2027-06-13`、`6/13`、`0613` を読む。年がなければ会計年度を使う
     pub fn read(s: &str, year: u16) -> Result<Self> {
@@ -71,6 +85,18 @@ mod tests {
         assert!(Date::new(2027, 2, 29).is_err());
         assert!(Date::new(2027, 13, 1).is_err());
         assert!(Date::new(2027, 4, 0).is_err());
+    }
+
+    #[test]
+    fn numbers_go_up_by_one_a_day() {
+        let mut last = Date::new(2027, 12, 31).unwrap().number();
+        for (month, day) in (1..=12).flat_map(|m| (1..=31).map(move |d| (m, d))) {
+            if let Ok(date) = Date::new(2028, month, day) {
+                assert_eq!(date.number(), last + 1, "{date}");
+                last += 1;
+            }
+        }
+        assert_eq!(Date::new(2029, 1, 1).unwrap().number(), last + 1);
     }
 
     #[test]

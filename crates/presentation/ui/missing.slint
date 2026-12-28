@@ -7,18 +7,32 @@ export component MissingPage inherits VerticalLayout {
     // 選んでいるます
     property <int> picked: -1;
     property <int> month;
+    property <string> date;
+    property <string> amount;
+    property <string> error;
     property <int> year: Data.year;
     changed year => { root.picked = -1; }
-    Bar {
+    function pick(i: int, m: int) {
+        root.picked = i;
+        root.month = m;
+        root.date = Data.rules[i].dates[m];
+        root.amount = Data.rules[i].steady ? Data.rules[i].amount : "";
+        root.error = "";
+    }
+    if Data.rules.length == 0: Center {
+        vertical-stretch: 1;
+        Sub { text: "同じ支払いが3回入ると、ここに並びます"; horizontal-alignment: center; }
+    }
+    if Data.rules.length > 0: Bar {
         Label {
             text: Data.missing > 0 ? Data.missing + "か所抜けています" : "抜けはありません";
             color: Data.missing > 0 ? Theme.remove : Theme.add;
             font-weight: 700;
             horizontal-stretch: 1;
         }
-        Sub { text: "帳簿から、決まって来る支払いを拾っています"; }
+        Sub { text: "決まって来るものを、帳簿から拾っています"; }
     }
-    ScrollView {
+    if Data.rules.length > 0: ScrollView {
         vertical-stretch: 1;
         VerticalLayout {
             alignment: start;
@@ -50,20 +64,20 @@ export component MissingPage inherits VerticalLayout {
                             height: 36px;
                             border-radius: 4px;
                             border-width: chosen ? 2px : 0px;
-                            border-color: Theme.remove;
+                            border-color: s == 5 ? Theme.sub : Theme.remove;
                             background: s == 1 ? Theme.add-bg : s == 2 ? Theme.change-bg : s == 3 ? Theme.remove-bg : transparent;
                             Text {
-                                text: s == 1 ? "済" : s == 2 ? "承認\n待ち" : s == 3 ? "抜け" : "";
+                                text: s == 1 ? "済" : s == 2 ? "承認\n待ち" : s == 3 ? "抜け" : s == 5 ? "なし" : "";
                                 font-size: s == 2 ? 11px : 12px;
                                 horizontal-alignment: center;
                                 font-weight: s == 3 ? 700 : 400;
                                 color: s == 1 ? Theme.add : s == 2 ? Theme.change : s == 3 ? Theme.remove : Theme.sub;
                             }
                             TouchArea {
-                                enabled: s == 2 || (s == 3 && !Data.closed);
+                                enabled: s == 2 || ((s == 3 || s == 5) && !Data.closed);
                                 mouse-cursor: self.enabled ? pointer : default;
                                 clicked => {
-                                    if s == 2 { Data.open-draft(i, m); } else { root.picked = i; root.month = m; }
+                                    if s == 2 { Data.open-draft(i, m); } else { root.pick(i, m); }
                                 }
                             }
                         }
@@ -72,25 +86,42 @@ export component MissingPage inherits VerticalLayout {
             }
         }
     }
-    if root.picked >= 0 && !Data.closed: Rectangle {
-        height: 64px;
+    if root.picked >= 0 && !Data.closed: panel := Rectangle {
+        property <bool> excused: Data.rules[root.picked].months[root.month] == 5;
+        property <int> at: root.picked * 12 + root.month;
+        function ready() { amount.focus(); amount.select-all(); }
+        changed at => { self.ready(); }
+        init => { self.ready(); }
+        height: box.preferred-height;
         background: Theme.side;
-        HorizontalLayout {
+        box := VerticalLayout {
+            padding: 14px;
             padding-left: 20px;
             padding-right: 20px;
-            spacing: 10px;
-            Label { text: Data.rules[root.picked].name + " " + (root.month + 1) + "月"; font-weight: 700; horizontal-stretch: 1; min-width: 0px; }
-            Center { amount := LineEdit { width: 160px; placeholder-text: "金額"; horizontal-alignment: right; accepted => { add.clicked(); } } }
-            Center {
-                add := Button {
-                    text: "帳簿に入れる";
-                    primary: true;
-                    enabled: amount.text != "";
-                    clicked => { if Data.fix-month(root.picked, root.month, amount.text) { root.picked = -1; } }
+            spacing: 8px;
+            if root.error != "": Label { text: root.error; color: Theme.remove; font-weight: 700; horizontal-alignment: right; }
+            HorizontalLayout {
+                height: 36px;
+                spacing: 10px;
+                Label { text: Data.rules[root.picked].name + " " + (root.month + 1) + "月"; font-weight: 700; horizontal-stretch: 1; min-width: 0px; }
+                Center { Rectangle { width: 80px; height: 34px; LineEdit { width: 100%; text <=> root.date; placeholder-text: "日付"; accepted => { add.clicked(); } } } }
+                Center { Rectangle { width: 120px; height: 34px; amount := LineEdit { width: 100%; text <=> root.amount; placeholder-text: "金額"; horizontal-alignment: right; accepted => { add.clicked(); } } } }
+                Center {
+                    add := Button {
+                        text: "帳簿に入れる";
+                        primary: true;
+                        enabled: root.amount != "" && root.date != "";
+                        clicked => {
+                            root.error = Data.fill-month(root.picked, root.month, root.date, root.amount);
+                            if root.error == "" { root.picked = -1; }
+                        }
+                    }
                 }
+                if !panel.excused: Center { Button { text: "この月はなし"; clicked => { Data.skip-month(root.picked, root.month); root.picked = -1; } } }
+                if !panel.excused: Center { Button { text: "もう見張らない"; clicked => { Data.stop-rule(root.picked, root.month); root.picked = -1; } } }
+                if panel.excused: Center { Button { text: "抜けに戻す"; clicked => { Data.resume-rule(root.picked, root.month); root.picked = -1; } } }
+                Center { Button { text: "やめる"; clicked => { root.picked = -1; } } }
             }
-            Center { Button { text: "この月はなし"; clicked => { Data.fix-month(root.picked, root.month, ""); root.picked = -1; } } }
-            Center { Button { text: "やめる"; clicked => { root.picked = -1; } } }
         }
         Rectangle { y: 0; height: 1px; background: Theme.line; }
     }

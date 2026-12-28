@@ -29,6 +29,8 @@ pub fn rules() -> ModelRc<Rule> {
         name: name.into(),
         accounts: accounts.into(),
         amount: amount.into(),
+        steady: name != "電気代",
+        dates: ModelRc::new(VecModel::from_iter((1..=12).map(|m| format!("{m}/28").into()))),
         months: ModelRc::new(VecModel::from_iter((0..12).map(|m| if m < done { 1 } else { 4 }))),
     };
     ModelRc::new(VecModel::from(vec![

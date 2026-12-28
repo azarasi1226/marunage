@@ -180,11 +180,15 @@ pub fn wire(app: &Rc<App>, data: &Data) {
                 after: yen(c.after),
             };
             let ledger = a.ledger.borrow();
-            let left = || Ok((ledger.closing_changes(year as u16)?, ledger.stock_missing(year as u16)?));
-            let left: Result<_> = left();
+            let left = |year| {
+                let missing = super::missing::find(&a, &ledger, year)?.missing;
+                Ok((ledger.closing_changes(year)?, ledger.stock_missing(year)?, missing))
+            };
+            let left: Result<_> = left(year as u16);
             match left {
-                Ok((changes, missing)) => {
-                    data.set_stock_missing(missing);
+                Ok((changes, stock_missing, missing)) => {
+                    data.set_stock_missing(stock_missing);
+                    data.set_last_missing(missing as i32);
                     data.set_changes(list(changes.into_iter().map(row)));
                     data.set_closing(year);
                 }

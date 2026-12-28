@@ -1,6 +1,6 @@
 //! 画面(Slint)。入力を渡して機能を呼び、返ってきたものを表示するだけ。
 //! 決まりや計算をここに書かない。
-use application::{Account, AutoEntryView, Backup, Ledger, Place, Result, Theme, format_yen};
+use application::{Account, AutoEntryView, Backup, Ledger, Place, RecurringView, Result, Theme, format_yen};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
 use std::{
     cell::{Cell, RefCell},
@@ -12,6 +12,7 @@ mod accounts;
 mod backup;
 mod books;
 mod journal;
+mod missing;
 mod settings;
 pub mod split;
 
@@ -44,6 +45,8 @@ struct App {
     opening_rev: Cell<i64>,
     /// 一覧に出しているバックアップ
     backups: RefCell<Vec<Backup>>,
+    /// 抜けチェックに出しているもの
+    recurrings: RefCell<Vec<RecurringView>>,
 }
 
 /// 画面を開き、閉じられるまで動かす
@@ -52,8 +55,6 @@ pub fn run(ledger: Ledger, today: Today) -> std::result::Result<(), Box<dyn std:
     let data = window.global::<Data>();
     data.set_claude(false);
     data.set_waiting(0);
-    data.set_missing(0);
-    data.set_rules(ModelRc::default());
     window.set_page(1);
     if let Some(theme) = ledger.saved_theme()? {
         window.set_theme(if theme == Theme::Dark { 2 } else { 1 });
@@ -73,9 +74,11 @@ pub fn run(ledger: Ledger, today: Today) -> std::result::Result<(), Box<dyn std:
         choices: RefCell::default(),
         opening_rev: Cell::default(),
         backups: RefCell::default(),
+        recurrings: RefCell::default(),
     });
     accounts::wire(&app, &data);
     journal::wire(&app, &data);
+    missing::wire(&app, &data);
     books::wire(&app, &data);
     settings::wire(&app, &data);
     backup::wire(&app, &data);
@@ -103,6 +106,7 @@ impl App {
                 accounts::show(self, data)?;
                 books::show(self, data)?;
                 journal::show(self, data)?;
+                missing::show(self, data)?;
                 if settings {
                     settings::show(self, data)?;
                     backup::show(self, data);

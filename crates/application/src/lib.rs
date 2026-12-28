@@ -18,6 +18,7 @@ mod entry;
 mod ledger;
 mod opening;
 mod ratio;
+mod recurring;
 mod report;
 mod stock;
 mod text;
@@ -28,14 +29,15 @@ pub use assistant::Assistant;
 pub use backup::{Backup, BackupStore};
 pub use closing::Change;
 pub use domain::{
-    Account, AccountRepository, Action, AutoKind, ClosingRepository, Draft, DraftBody, DraftLine, DraftRepository,
-    EntryRepository, Error, Kind, OpeningRepository, Place, Ratio, RatioRepository, Result, Role, Side, Statement,
-    StockRepository,
+    Account, AccountRepository, Action, AutoKind, ClosingRepository, Date, Draft, DraftBody, DraftLine,
+    DraftRepository, EntryRepository, Error, Kind, Month, MonthState, OpeningRepository, Place, Ratio, RatioRepository,
+    Recurring, Result, Role, Side, Statement, StockRepository, WatchRepository,
 };
 pub use draft::{DraftInput, DraftSet, DraftView, PendingQueryService, Proposal};
 pub use entry::{EntriesQueryService, EntryInput, EntryView, Filter, HistoryQueryService, LineInput, LineView};
 pub use ledger::Ledger;
 pub use opening::{FirstYearQueryService, Opening};
+pub use recurring::{HappenedQueryService, MonthView, RecurringView, Recurrings};
 pub use report::{AutoEntryView, Balance, BalanceSheet, Books, Item, Posting, Profit, Section, TotalsQueryService};
 pub use text::{format_yen, read_yen};
 pub use theme::{Theme, ThemeRepository};
@@ -51,6 +53,7 @@ pub trait Store:
     + RatioRepository
     + ClosingRepository
     + StockRepository
+    + WatchRepository
     + ThemeRepository
     + BackupStore
     + EntriesQueryService
@@ -58,6 +61,7 @@ pub trait Store:
     + PendingQueryService
     + TotalsQueryService
     + FirstYearQueryService
+    + HappenedQueryService
 {
 }
 impl<T> Store for T where
@@ -68,6 +72,7 @@ impl<T> Store for T where
         + RatioRepository
         + ClosingRepository
         + StockRepository
+        + WatchRepository
         + ThemeRepository
         + BackupStore
         + EntriesQueryService
@@ -75,5 +80,6 @@ impl<T> Store for T where
         + PendingQueryService
         + TotalsQueryService
         + FirstYearQueryService
+        + HappenedQueryService
 {
 }

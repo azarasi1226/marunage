@@ -119,13 +119,14 @@ component FileTable inherits VerticalLayout {
     in property <string> title;
     in property <string> size;
     in property <string> days;
+    in property <string> wallet;
     if files.length > 0: Row {
         head: true;
         Sub { text: root.title; horizontal-stretch: 1; min-width: 0px; }
         Sub { text: root.size; width: 80px; horizontal-alignment: right; }
         Rectangle { width: 8px; }
         Sub { text: root.days; width: 180px; }
-        Sub { text: "支払い方法"; width: 170px; }
+        Sub { text: root.wallet; width: 170px; }
         Rectangle { width: 28px; }
     }
     for f in root.files: FileRow { file: f; }
@@ -145,8 +146,8 @@ export component ImportPage inherits VerticalLayout {
             VerticalLayout {
                 alignment: start;
                 spacing: Data.papers.length > 0 ? 18px : 0px;
-                FileTable { files: Data.papers; title: "領収書・レシート"; size: "金額"; days: "日付"; }
-                FileTable { files: Data.files; title: "銀行・カード・料金の明細"; size: "件数"; days: "期間"; }
+                FileTable { files: Data.papers; title: "領収書・レシート"; size: "金額"; days: "日付"; wallet: "支払い方法"; }
+                FileTable { files: Data.files; title: "銀行・カード・料金の明細"; size: "件数"; days: "期間"; wallet: "口座・カード"; }
             }
         }
         HorizontalLayout {

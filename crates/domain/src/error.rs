@@ -122,7 +122,7 @@ impl fmt::Display for Error {
             Self::NoReceipt => write!(f, "領収書も明細も見つかりませんでした"),
             Self::BadPhoto => write!(f, "この写真は開けません。JPGかPNGにして入れてください"),
             Self::SameFile => write!(f, "取り込み済みのファイルです"),
-            Self::NoWallet => write!(f, "支払い方法を選んでください"),
+            Self::NoWallet => write!(f, "口座・カードか、支払い方法を選んでください"),
             Self::NotWallet => write!(f, "口座に選べるのは、資産と負債の科目だけです"),
             Self::File(e) => write!(f, "ファイルを開けませんでした: {e}"),
             Self::Stopped => write!(f, "途中でやめました"),

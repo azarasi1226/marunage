@@ -1,5 +1,5 @@
 use super::postings::{journal, post};
-use super::{BalanceSheet, JournalRow, Posting, ProfitForm, books, load_year};
+use super::{BalanceForm, JournalRow, Posting, ProfitForm, books, load_year};
 use crate::{
     AccountRepository, ClosingRepository, Date, EntriesQueryService, FirstYearQueryService, OpeningRepository,
     RatioRepository, Result, StockRepository, TotalsQueryService,
@@ -14,7 +14,7 @@ pub struct Printout {
     /// 締めていない年は、あとで数字が変わるかもしれない
     pub closed: bool,
     pub profit: ProfitForm,
-    pub balance_sheet: BalanceSheet,
+    pub balance: BalanceForm,
     pub journal: Vec<JournalRow>,
     /// 総勘定元帳。動きのあった科目の名前と、その中身
     pub ledger: Vec<(String, Vec<Posting>)>,
@@ -96,7 +96,7 @@ where
         made,
         closed: store.closed_through()?.is_some_and(|y| year <= y),
         profit: ProfitForm::new(&books.profit_statement(&places), books.profit, &places, &y.accounts, &journal),
-        balance_sheet: books.balance_sheet(&places),
+        balance: BalanceForm::new(&books.balance_sheet(&places), books.profit, &places),
         ledger: ledger.collect(),
         journal,
     })

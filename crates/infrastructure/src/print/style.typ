@@ -34,3 +34,9 @@
 
 #let rule = table.hline(stroke: thin)
 #let heads(..names) = names.pos().map(n => small(n))
+// 罫線で囲む表の見出し
+#let head(..names) = (
+  table.hline(stroke: bold),
+  table.header(..names.pos().map(n => align(center, n))),
+  table.hline(stroke: thin),
+)

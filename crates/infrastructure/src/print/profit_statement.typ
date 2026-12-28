@@ -1,13 +1,7 @@
 #title[損益計算書]
 #let form = data.profit
-#let line = table.vline(stroke: thin)
-#let head(..names) = (
-  table.hline(stroke: bold),
-  table.header(..names.pos().map(n => align(center, n))),
-  table.hline(stroke: thin),
-)
 #let total(name, amount) = (strong(name), num(strong(amount)), rule)
-#let rows(part) = for (name, amount) in part.rows { (pad(left: 1em, name), num(amount), rule) }
+#let rows(part) = for (name, _, amount) in part.rows { (pad(left: 1em, name), num(amount), rule) }
 #grid(
   columns: (98mm, 1fr),
   column-gutter: 8mm,
@@ -19,11 +13,13 @@
       inset: (x: 2mm, y: 1.6mm),
       ..head[科目][金額],
       ..total([売上(収入)金額(雑収入を含む)], form.sales),
-      ..total([売上原価], form.goods.total),
+      ..total([売上原価], form.goods.amount),
       ..rows(form.goods),
-      ..total([経費], form.costs.total),
+      ..total([経費], form.costs.amount),
       ..rows(form.costs),
-      ..for (name, amount) in form.rare { total(name, amount) },
+      ..total([貸倒引当金の繰戻額], form.back),
+      ..total([専従者給与], form.family),
+      ..total([貸倒引当金の繰入額], form.reserve),
       ..total([青色申告特別控除前の所得金額], form.gain),
       table.hline(stroke: bold),
       table.vline(x: 1, stroke: thin),

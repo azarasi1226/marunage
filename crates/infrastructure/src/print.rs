@@ -1,7 +1,7 @@
 //! 帳簿と決算書のPDF。紙面は `print/` のTypstのファイルに書き、ここでは文字にした中身を渡す。
 use application::{
-    Error, FormPart, Item, LineView, Pages, Picture, Printer, Printout, ProfitForm, Result, Section, Sheet, Side,
-    format_yen,
+    BalanceForm, Error, FormPart, FormRow, LineView, Pages, Picture, Printer, Printout, ProfitForm, Result, Sheet,
+    Side, format_yen,
 };
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -45,7 +45,7 @@ impl Printer for PdfPrinter {
             "made": printout.made.to_string().replace('-', "/"),
             "closed": printout.closed,
             "profit": profit(&printout.profit),
-            "balance": balance_sheet(printout),
+            "balance": balance(&printout.balance),
             "ledger": ledger(printout),
         });
         let layout = sheets.iter().map(|sheet| match sheet {
@@ -111,30 +111,20 @@ fn day(date: &str) -> String {
     }
 }
 
-fn item(i: &Item) -> Value {
-    // 用紙での名前。科目の名前と同じなら出さない
-    let formal = i.line.as_deref().filter(|l| *l != i.name).unwrap_or_default();
-    json!({"name": i.name, "formal": formal, "opening": yen(i.opening), "amount": yen(i.amount)})
-}
-
-fn part(name: &str, s: &Section) -> Value {
-    let items: Vec<_> = s.items.iter().map(item).collect();
-    json!({"name": name, "opening": yen(s.opening), "amount": yen(s.amount), "items": items})
+fn part(p: &FormPart) -> Value {
+    let row = |r: &FormRow| json!([r.name, amount(r.opening), amount(r.amount)]);
+    let rows: Vec<_> = p.rows.iter().map(row).collect();
+    json!({"opening": amount(p.opening), "amount": amount(p.amount), "rows": rows})
 }
 
 fn profit(f: &ProfitForm) -> Value {
-    let part = |p: &FormPart| {
-        let rows: Vec<_> = p.rows.iter().map(|(name, n)| json!([name, amount(*n)])).collect();
-        json!({"total": amount(p.total), "rows": rows})
-    };
-    // 使っていなければ載せない
-    let rare = [("専従者給与", f.family), ("貸倒引当金", f.reserve)];
-    let rare: Vec<_> = rare.iter().filter(|(_, n)| *n != 0).map(|(name, n)| json!([name, yen(*n)])).collect();
     json!({
         "sales": yen(f.sales),
         "goods": part(&f.goods),
         "costs": part(&f.costs),
-        "rare": rare,
+        "back": amount(f.reserve.0),
+        "family": amount(f.family),
+        "reserve": amount(f.reserve.1),
         "gain": yen(f.gain),
         "months": f.months.map(|(sales, bought)| [amount(sales), amount(bought)]),
         "home": amount(f.home),
@@ -143,18 +133,14 @@ fn profit(f: &ProfitForm) -> Value {
     })
 }
 
-fn balance_sheet(p: &Printout) -> Value {
-    let (b, gain) = (&p.balance_sheet, p.profit.gain);
-    let mut capital = part("資本の部", &b.capital);
-    capital["amount"] = yen(b.capital.amount + gain).into();
+fn balance(b: &BalanceForm) -> Value {
     json!({
-        "gain": yen(gain),
-        "assets": part("資産の部", &b.assets),
-        "debts": part("負債の部", &b.debts),
-        "capital": capital,
-        // 右側の合計。左側と同じになる
-        "opening": yen(b.debts.opening + b.capital.opening),
-        "amount": yen(b.debts.amount + b.capital.amount + gain),
+        "assets": part(&b.assets),
+        "debts": part(&b.debts),
+        "capital": part(&b.capital),
+        "left": [yen(b.assets.opening), yen(b.assets.amount)],
+        // 左側と同じになる
+        "right": [yen(b.debts.opening + b.capital.opening), yen(b.debts.amount + b.capital.amount)],
     })
 }
 

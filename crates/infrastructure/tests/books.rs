@@ -68,15 +68,26 @@ fn a_year_on_paper() {
     put(&mut l, 2027, "8/3", "売上 / 現金", 1000);
     put(&mut l, 2027, "8/4", "仕入 / 現金", 3000);
     put(&mut l, 2027, "8/5", "諸会費 / 現金", 400);
+    l.set_stock(2027, "1000").unwrap();
     let (books, p) = (l.books(2027).unwrap(), l.printout(2027, Date::new(2028, 2, 1).unwrap()).unwrap());
     assert!(!p.closed && p.profit.gain == books.profit);
     let f = &p.profit;
     assert_eq!((f.sales, f.months[5], f.months[7], f.other), (401_000, (400_000, 0), (-1000, 3000), 2000));
     assert_eq!(f.months.iter().map(|m| m.0).sum::<i64>() + f.home + f.other, f.sales);
-    assert_eq!(f.costs.rows.iter().map(|r| r.1).sum::<i64>(), f.costs.total);
+    assert_eq!(f.costs.rows.iter().map(|r| r.amount).sum::<i64>(), f.costs.amount);
     // 用紙にない科目は最後。使っていない行も載る
-    let names: Vec<_> = f.costs.rows.iter().map(|r| r.0.as_str()).collect();
+    let names: Vec<_> = f.costs.rows.iter().map(|r| r.name.as_str()).collect();
     assert_eq!((names[0], names[17], names[18], names.len()), ("租税公課", "雑費", "諸会費", 19));
+    let goods: Vec<_> = f.goods.rows.iter().map(|r| r.amount).collect();
+    assert_eq!((goods, f.goods.amount), (vec![0, 3000, 1000], 2000));
+    let b = &p.balance;
+    for (part, count) in [(&b.assets, 17), (&b.debts, 7), (&b.capital, 3)] {
+        assert_eq!(part.rows.len(), count);
+        assert_eq!(part.rows.iter().map(|r| r.amount).sum::<i64>(), part.amount);
+        assert_eq!(part.rows.iter().map(|r| r.opening).sum::<i64>(), part.opening);
+    }
+    assert_eq!(b.assets.amount, b.debts.amount + b.capital.amount);
+    assert_eq!(b.assets.opening, b.debts.opening + b.capital.opening);
     for (name, rows) in &p.ledger {
         assert_eq!(rows.last().unwrap().balance, of(&l, 2027, name).1, "{name}");
         assert_eq!(rows, &l.postings(2027, id(&l, name)).unwrap());
@@ -86,7 +97,7 @@ fn a_year_on_paper() {
         |side| -> i64 { p.journal.iter().flat_map(|r| &r.lines).filter(|l| l.side == side).map(|l| l.amount).sum() };
     assert_eq!(sum(Side::Debit), sum(Side::Credit));
     let named: Vec<_> = p.journal.iter().filter(|r| r.no.is_none()).map(|r| r.summary.as_str()).collect();
-    assert_eq!(named, ["開始残高", "水道光熱費の私用分", "地代家賃の私用分"]);
+    assert_eq!(named, ["開始残高", "年末の在庫を費用から外す", "水道光熱費の私用分", "地代家賃の私用分"]);
 
     let all = PdfPrinter.print(&p, &Sheet::ALL).unwrap();
     assert_eq!((all.starts().len(), &all.starts()[..3], all.count() > 3), (4, &[0, 1, 2][..], true));

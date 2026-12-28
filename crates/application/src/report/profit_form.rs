@@ -1,4 +1,4 @@
-use super::{JournalRow, Profit};
+use super::{FormPart, JournalRow, Profit};
 use crate::{Account, Place, Side};
 
 /// 用紙の形にした損益計算書。使っていない行も載せる
@@ -10,8 +10,8 @@ pub struct ProfitForm {
     pub costs: FormPart,
     /// 専従者給与
     pub family: i64,
-    /// 貸倒引当金の繰入額 − 繰戻額
-    pub reserve: i64,
+    /// 貸倒引当金の、繰戻額と繰入額
+    pub reserve: (i64, i64),
     /// 青色申告特別控除を引く前の利益
     pub gain: i64,
     /// 1月から12月までの、売上と仕入れ。売上には、下の2つを含めない
@@ -22,22 +22,13 @@ pub struct ProfitForm {
     pub other: i64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FormPart {
-    pub total: i64,
-    pub rows: Vec<(String, i64)>,
-}
-
 impl ProfitForm {
     pub(super) fn new(p: &Profit, gain: i64, places: &[Place], accounts: &[Account], journal: &[JournalRow]) -> Self {
-        let part = |name: &str, s: &super::Section| {
-            let lines = places.iter().filter(|p| p.section.as_deref() == Some(name)).filter_map(|p| p.name.as_deref());
-            let sum = |line| s.items.iter().filter(|i| i.line.as_deref() == Some(line)).map(|i| i.amount).sum();
-            let mut rows: Vec<_> = lines.map(|line| (line.to_owned(), sum(line))).collect();
-            // 用紙に行のない科目は、空いている行に自分で書くものなので、最後に足す
-            rows.extend(s.items.iter().filter(|i| i.line.is_none()).map(|i| (i.name.clone(), i.amount)));
-            FormPart { total: s.amount, rows }
-        };
+        let mut goods = FormPart::new("売上原価", &p.goods, places);
+        // 引く金額だが、用紙にはそのままの金額を書く
+        if let Some(last) = goods.rows.iter_mut().find(|r| r.name == "期末商品棚卸高") {
+            last.amount = -last.amount;
+        }
         let line = |id| {
             let account = accounts.iter().find(|a| a.id == id)?;
             Some((account, places.iter().find(|p| p.id == account.place)?.name.as_deref()?))
@@ -57,12 +48,15 @@ impl ProfitForm {
                 }
             }
         }
+        let reserve = |line| -> i64 {
+            p.reserve.items.iter().filter(|i| i.line.as_deref() == Some(line)).map(|i| i.amount).sum()
+        };
         Self {
             sales: p.sales.amount,
-            goods: part("売上原価", &p.goods),
-            costs: part("経費", &p.costs),
+            goods,
+            costs: FormPart::new("経費", &p.costs, places),
             family: p.family.amount,
-            reserve: p.reserve.amount,
+            reserve: (-reserve("貸倒引当金の繰戻額"), reserve("貸倒引当金の繰入額")),
             gain,
             months,
             home,

@@ -100,7 +100,7 @@ export component SettingsPage inherits VerticalLayout {
                             width: 200px;
                             model: ["ライト", "ダーク"];
                             current-index: Theme.dark ? 1 : 0;
-                            selected => { Theme.chosen = self.current-index + 1; }
+                            selected => { Theme.chosen = self.current-index + 1; Data.set-theme(self.current-index == 1); }
                         }
                     }
                 }

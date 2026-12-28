@@ -1,6 +1,6 @@
 //! 画面(Slint)。入力を渡して機能を呼び、返ってきたものを表示するだけ。
 //! 決まりや計算をここに書かない。
-use application::{Account, AutoEntryView, Ledger, Place, Result, format_yen};
+use application::{Account, AutoEntryView, Ledger, Place, Result, Theme, format_yen};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
 use std::{
     cell::{Cell, RefCell},
@@ -52,6 +52,9 @@ pub fn run(ledger: Ledger, today: Today) -> std::result::Result<(), Box<dyn std:
     data.set_missing(0);
     data.set_rules(ModelRc::default());
     window.set_page(1);
+    if let Some(theme) = ledger.saved_theme()? {
+        window.set_theme(if theme == Theme::Dark { 2 } else { 1 });
+    }
     // 申告が終わるころまでは、前の年から始める
     let last = today.year - 1;
     let year = if today.month <= 3 && ledger.start_year()?.is_some_and(|y| y <= last) { last } else { today.year };

@@ -16,6 +16,7 @@ mod ratio;
 mod report;
 mod stock;
 mod text;
+mod theme;
 
 pub use account::AccountInput;
 pub use assistant::Assistant;
@@ -30,6 +31,7 @@ pub use entry::{EntriesQueryService, EntryInput, EntryView, Filter, HistoryQuery
 pub use opening::{FirstYearQueryService, Opening};
 pub use report::{AutoEntryView, Balance, BalanceSheet, Books, Item, Posting, Profit, Section, TotalsQueryService};
 pub use text::{format_yen, read_yen};
+pub use theme::{Theme, ThemeRepository};
 
 /// 保存先に求めることの全部。SQLiteの実装は `infrastructure` にある。
 /// 集約を保存し、直すために取り出すのが `〜Repository`、画面に出すために読むのが `〜QueryService`
@@ -41,6 +43,7 @@ pub trait Store:
     + RatioRepository
     + ClosingRepository
     + StockRepository
+    + ThemeRepository
     + EntriesQueryService
     + HistoryQueryService
     + PendingQueryService
@@ -56,6 +59,7 @@ impl<T> Store for T where
         + RatioRepository
         + ClosingRepository
         + StockRepository
+        + ThemeRepository
         + EntriesQueryService
         + HistoryQueryService
         + PendingQueryService

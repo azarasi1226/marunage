@@ -1,7 +1,7 @@
 //! 設定の、開始残高と家事按分。
 use super::{App, list};
 use crate::ui::{Data, Leg, Ratio};
-use application::{Opening, Result, format_yen, read_yen};
+use application::{Opening, Result, Theme, format_yen, read_yen};
 use slint::{Model, ModelRc, VecModel};
 use std::rc::Rc;
 
@@ -47,6 +47,13 @@ fn capital(app: &App, data: &Data) {
 }
 
 pub fn wire(app: &Rc<App>, data: &Data) {
+    let a = app.clone();
+    data.on_set_theme(move |dark| {
+        let saved = a.ledger.borrow_mut().set_theme(if dark { Theme::Dark } else { Theme::Light });
+        if let Err(e) = saved {
+            a.with(|_, data| data.set_fault(e.to_string().into()));
+        }
+    });
     let a = app.clone();
     data.on_type_opening(move |i, text| {
         a.with(|_, data| {

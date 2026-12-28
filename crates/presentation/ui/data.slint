@@ -255,6 +255,7 @@ export global Data {
     callback save-opening();
     in-out property <[Ratio]> ratios;
     in-out property <string> ratio-error;
+    callback set-theme(bool); // ダークなら true
     callback set-ratio(int, string);
     callback add-ratio(int);
 

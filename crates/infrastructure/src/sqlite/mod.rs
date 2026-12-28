@@ -11,14 +11,16 @@ mod opening;
 mod ratio;
 mod report;
 mod stock;
+mod theme;
 
-const MIGRATIONS: [&str; 6] = [
+const MIGRATIONS: [&str; 7] = [
     include_str!("../../migrations/0001_init.sql"),
     include_str!("../../migrations/0002_accounts.sql"),
     include_str!("../../migrations/0003_opening.sql"),
     include_str!("../../migrations/0004_closings.sql"),
     include_str!("../../migrations/0005_statement_lines.sql"),
     include_str!("../../migrations/0006_stock.sql"),
+    include_str!("../../migrations/0007_preferences.sql"),
 ];
 
 pub struct SqliteLedger {

@@ -127,3 +127,14 @@ fn refuses_missing_or_same_accounts() {
     i.lines[0].account_id = i.lines[1].account_id;
     assert!(l.register(2027, &i).unwrap_err().to_string().contains("同じ科目"));
 }
+
+#[test]
+fn theme_is_remembered() {
+    use application::Theme;
+    let mut l = Ledger::new(Box::new(SqliteLedger::in_memory().unwrap()));
+    assert_eq!(l.saved_theme().unwrap(), None);
+    for theme in [Theme::Dark, Theme::Light] {
+        l.set_theme(theme).unwrap();
+        assert_eq!(l.saved_theme().unwrap(), Some(theme));
+    }
+}

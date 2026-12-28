@@ -307,7 +307,7 @@ component EditDialog inherits Rectangle {
 
 export component ReviewPage inherits Rectangle {
     VerticalLayout {
-        Bar {
+        if Data.requests.length > 0: Bar {
             side: 8px;
             HorizontalLayout {
                 horizontal-stretch: 1;
@@ -316,7 +316,12 @@ export component ReviewPage inherits Rectangle {
                 for r[i] in Data.requests: SessionTab { request: r; current: i == Data.request; clicked => { Data.show(i); } rename(t) => { Data.rename(i, t); } }
             }
         }
-        if Data.requests.length == 0: Label { text: "承認待ちはありません"; horizontal-alignment: center; vertical-stretch: 1; }
+        if Data.requests.length == 0: Center {
+            vertical-stretch: 1;
+            spacing: 8px;
+            if Data.notice != "": Label { text: Data.notice; color: Theme.accent; horizontal-alignment: center; }
+            Label { text: "承認待ちはありません"; horizontal-alignment: center; }
+        }
         if Data.requests.length > 0: scroll := ScrollView {
             vertical-stretch: 1;
             property <length> target: Data.focus-y;
@@ -338,8 +343,8 @@ export component ReviewPage inherits Rectangle {
                 Section { index: 3; space: root.width - 40px; }
             }
         }
-        Line { }
-        Rectangle {
+        if Data.requests.length > 0: Line { }
+        if Data.requests.length > 0: Rectangle {
             height: 64px;
             background: Theme.side;
             HorizontalLayout {
@@ -347,7 +352,7 @@ export component ReviewPage inherits Rectangle {
                 padding-left: 20px;
                 padding-right: 20px;
                 spacing: 12px;
-                if Data.requests.length > 0: Check {
+                Check {
                     text: "追加と変更をすべて選ぶ";
                     checked: Data.all-checked;
                     clicked => { Data.check-all(0, !self.checked); }

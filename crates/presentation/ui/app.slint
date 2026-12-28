@@ -185,8 +185,8 @@ export component AppWindow inherits Window {
                 padding: 12px;
                 spacing: 4px;
                 YearSwitch { move(to) => { root.move-year(to); } }
-                // 仕訳の中に、AIまるなげ、承認待ち、抜けチェックを入れる
-                for i in [1, 4, 0, 2, 3]: item := NavItem {
+                // 仕訳の中に、承認待ち、AIまるなげ、抜けチェックを入れる
+                for i in [1, 0, 4, 2, 3]: item := NavItem {
                     text: ["承認待ち", "仕訳", "抜けチェック", "帳簿と決算書", "AIまるなげ"][i];
                     inner: i == 4 || i == 0 || i == 2;
                     named: i == 4;

@@ -1,5 +1,5 @@
 //! 科目の一覧、検索、設定での追加と変更
-use super::{Account, AccountGroup, Data, MockWindow, rename_in};
+use super::{Account, AccountGroup, AppWindow, Data, rename_in};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 /// 用紙に印刷されていない科目。用紙の空欄に科目名を書く
@@ -94,7 +94,7 @@ pub fn fill(data: &Data) {
                 shown: !text.starts_with('-'),
                 fixed: text.starts_with('='),
                 own: false,
-                share: if matches!(name, "地代家賃" | "水道光熱費") { 35 } else { 0 },
+                share: if matches!(name, "地代家賃" | "水道光熱費") { "35" } else { "" }.into(),
             });
         }
     }
@@ -106,7 +106,7 @@ pub fn fill(data: &Data) {
         shown: true,
         fixed: false,
         own: true,
-        share: 0,
+        share: "".into(),
     });
     data.set_ledger(list.iter().position(|a| a.name == "普通預金").unwrap_or(0) as i32);
     data.set_accounts(ModelRc::new(VecModel::from(list)));
@@ -175,18 +175,25 @@ fn set_place(data: &Data, place: &str) {
     data.set_account_place(at.map_or(-1, |i| i as i32));
 }
 
-pub fn wire(window: &MockWindow, renamed: impl Fn(&str, &str) + 'static, drafted: impl Fn(&str) -> bool + 'static) {
+pub fn wire(window: &AppWindow, renamed: impl Fn(&str, &str) + 'static, drafted: impl Fn(&str) -> bool + 'static) {
     let data = window.global::<Data>();
     let weak = window.as_weak();
     data.on_part(|kind, place| part(kind, &place).into());
-    data.on_search_account(move |text, all| {
+    data.on_search_account(move |text, all, scope| {
         let window = weak.unwrap();
         let data = window.global::<Data>();
         let text = text.trim();
         let mut hits = groups(&data, |a| {
             (all || a.shown || !text.is_empty()) && (a.name.contains(text) || a.reading.contains(text))
         });
-        hits.retain(|g| g.ids.row_count() > 0);
+        hits.retain(|g| {
+            g.ids.row_count() > 0
+                && match scope {
+                    1 => g.kind == ASSET || g.kind == LIABILITY,
+                    2 => g.kind == EXPENSE,
+                    _ => true,
+                }
+        });
         // Enterで決まる科目。普段使うものを先にする
         let accounts = data.get_accounts();
         let ids: Vec<i32> = hits.iter().flat_map(|g| g.ids.iter().collect::<Vec<_>>()).collect();
@@ -291,7 +298,7 @@ pub fn wire(window: &MockWindow, renamed: impl Fn(&str, &str) + 'static, drafted
             shown: data.get_account_shown(),
             fixed: false,
             own: old.as_ref().is_none_or(|a| a.own),
-            share: old.as_ref().map_or(0, |a| a.share),
+            share: old.as_ref().map_or("".into(), |a| a.share.clone()),
         };
         match before {
             Some(before) => {

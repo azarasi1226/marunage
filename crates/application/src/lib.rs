@@ -8,10 +8,14 @@ use std::fmt;
 mod accounts;
 mod books;
 mod draft;
+mod search;
+mod statement;
 pub use accounts::{AccountInput, AccountRepository, NewAccount, Place, Statement};
 pub use books::{AutoEntry, AutoKind, Balance, Books, BooksRepository, Change, Opening, Posting, Ratio};
 pub use domain::{Balances, DraftBody, DraftLine, Kind, Role, Side};
 pub use draft::{Assistant, DraftInput, DraftRepository, DraftSet, DraftView, NewDraft, Proposal};
+pub use search::Filter;
+pub use statement::{BalanceSheet, Item, Profit, Section};
 
 #[derive(Debug)]
 pub enum Error {
@@ -20,6 +24,8 @@ pub enum Error {
     Conflict,
     NotFound,
     UnknownAccount,
+    /// 科目を選んでいない
+    NoAccount,
     EmptyTitle,
     EmptyReason,
     /// 何も選ばれていない、または案が1件もない
@@ -56,6 +62,7 @@ impl fmt::Display for Error {
             Self::Conflict => write!(f, "内容が変わっています。読み直してください"),
             Self::NotFound => write!(f, "仕訳が見つかりません"),
             Self::UnknownAccount => write!(f, "勘定科目が見つかりません"),
+            Self::NoAccount => write!(f, "科目を選んでください"),
             Self::EmptyTitle => write!(f, "変更案の題名を入れてください"),
             Self::EmptyReason => write!(f, "提案の理由を入れてください"),
             Self::Empty => write!(f, "下書きが1件もありません"),
@@ -106,6 +113,7 @@ pub struct Account {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LineInput {
     pub side: Side,
+    /// まだ選んでいなければ0
     pub account_id: i64,
     pub amount: String,
 }
@@ -235,6 +243,18 @@ impl Ledger {
     pub fn remove(&mut self, no: i64, base_rev: i64, reason: &str) -> Result<()> {
         self.change(no, base_rev, Action::Delete, None, reason)
     }
+    /// 消した仕訳を、消す前の内容で戻す
+    pub fn restore(&mut self, no: i64) -> Result<()> {
+        let history = self.repo.history(no)?;
+        let [.., last, deleted] = &history[..] else { return Err(Error::NotFound) };
+        if deleted.action != Action::Delete {
+            return Err(Error::Conflict);
+        }
+        let line = |l: &LineView| Ok(Line { side: l.side, account_id: l.account_id, amount: Amount::new(l.amount)? });
+        let lines = last.lines.iter().map(line).collect::<std::result::Result<Vec<_>, DomainError>>()?;
+        let body = EntryBody::new(last.date.parse()?, &last.summary, &last.partner, lines)?;
+        self.change(no, deleted.rev, Action::Restore, Some(body), "")
+    }
     fn change(&mut self, no: i64, rev: i64, action: Action, body: Option<EntryBody>, reason: &str) -> Result<()> {
         let reason = Some(reason.trim()).filter(|r| !r.is_empty()).map(str::to_owned);
         self.repo.append(NewRevision { opening: false, target: Some((no, rev)), action, body, reason }).map(|_| ())
@@ -242,6 +262,9 @@ impl Ledger {
 }
 
 fn parse(year: u16, input: &EntryInput) -> Result<EntryBody> {
+    if input.lines.iter().any(|l| l.account_id == 0) {
+        return Err(Error::NoAccount);
+    }
     let lines = input
         .lines
         .iter()
@@ -282,6 +305,11 @@ fn parse_amount(s: &str) -> std::result::Result<Amount, DomainError> {
         return Err(DomainError::BadAmount);
     }
     Amount::new(s.parse().map_err(|_| DomainError::BadAmount)?)
+}
+
+/// 入力の途中の金額を読む。読めなければ `None`
+pub fn read_yen(s: &str) -> Option<i64> {
+    parse_amount(s).ok().map(Amount::yen)
 }
 
 /// `5,000円` の形にする

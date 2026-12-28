@@ -19,6 +19,7 @@ presentation = { path = "crates/presentation" }
 rusqlite = { version = "0.44.0", features = ["bundled"] }
 slint = { version = "1.19.1", default-features = false, features = ["std", "backend-winit", "renderer-software", "compat-1-2"] }
 slint-build = "1.19.1"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 
 [profile.release]
 strip = true

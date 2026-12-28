@@ -124,7 +124,9 @@ fn migrate(db: &mut Connection) -> Result<()> {
     tx.commit().map_err(storage)
 }
 
-const COLUMNS: &str = "entry_no, rev, action, date, summary, partner, recorded_at";
+// 登録日時は世界時で保存し、このPCの時刻で返す
+const COLUMNS: &str =
+    "entry_no, rev, action, date, summary, partner, strftime('%Y-%m-%d %H:%M', recorded_at, 'localtime')";
 
 fn view(r: &Row) -> rusqlite::Result<EntryView> {
     let text = |i| Ok::<_, rusqlite::Error>(r.get::<_, Option<String>>(i)?.unwrap_or_default());

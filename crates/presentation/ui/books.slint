@@ -59,7 +59,8 @@ component Term inherits VerticalLayout {
             Text { text: root.sign; color: root.ink; font-size: 26px; font-weight: 700; width: 20px; horizontal-alignment: center; vertical-alignment: center; }
             Label { text: root.figure.name; font-size: 17px; font-weight: 700; width: 90px; }
             Text { text: root.figure.amount; color: root.ink; font-size: 24px; font-weight: 700; width: 124px; horizontal-alignment: right; vertical-alignment: center; }
-            Piece { start: root.start; end: root.end; ink: root.ink; rest: root.rest; }
+            if root.end > root.start || root.rest != transparent: Piece { start: root.start; end: root.end; ink: root.ink; rest: root.rest; }
+            if root.end <= root.start && root.rest == transparent: Rectangle { horizontal-stretch: 1; }
         }
     }
     for f in root.parts: Link {
@@ -123,6 +124,13 @@ component Profit inherits VerticalLayout {
                 open(id) => { root.open(id); }
                 start: 1 - root.out / root.full;
                 end: 1 - (Data.goods.value + Data.cost.value) / root.full;
+            }
+            if Data.reserve.value != 0: Line { }
+            if Data.reserve.value != 0: Term {
+                sign: Data.reserve.value > 0 ? "−" : "+";
+                ink: Data.reserve.value > 0 ? Theme.remove : Theme.add;
+                figure: Data.reserve;
+                open(id) => { root.open(id); }
             }
         }
     }
@@ -204,7 +212,8 @@ export component BooksPage inherits VerticalLayout {
     in-out property <int> tab;
     in-out property <int> account: Data.ledger;
     callback open-entry(int); // 仕訳の一覧の行
-    property <[Posting]> postings: Data.postings(root.account);
+    property <int> month;
+    property <[Posting]> postings: Data.postings(root.account, root.month);
     function open(id: int) {
         root.account = id;
         root.tab = 2;
@@ -212,8 +221,8 @@ export component BooksPage inherits VerticalLayout {
     Bar {
         side: 8px;
         Tabs { names: ["損益計算書", "貸借対照表", "総勘定元帳"]; current <=> root.tab; }
-        if Data.year == 2027 && !Data.closed: Center { Button { text: "2027年を締める"; clicked => { Data.closing = true; } } }
-        Center { Button { text: "PDFにする"; clicked => { Data.printing = Data.open-behind; } } }
+        if Data.closable: Center { Button { text: Data.year + "年を締める"; clicked => { Data.ask-close(Data.year); } } }
+        if Data.complete: Center { Button { text: "PDFにする"; clicked => { Data.printing = Data.behind > 0; } } }
     }
     VerticalLayout {
         padding: 20px;
@@ -222,7 +231,7 @@ export component BooksPage inherits VerticalLayout {
             alignment: start;
             spacing: 10px;
             AccountSelect { width: 180px; all: true; account: root.account; chosen(id) => { root.account = id; } }
-            ComboBox { model: ["通年", "1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"]; width: 120px; }
+            ComboBox { model: ["通年", "1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"]; width: 120px; current-index <=> root.month; }
         }
         if root.tab == 0: Profit { open(id) => { root.open(id); } }
         if root.tab != 0: ScrollView {

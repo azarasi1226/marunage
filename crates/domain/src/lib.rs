@@ -10,7 +10,12 @@ pub enum DomainError {
     BadAmount,
     EmptySummary,
     MissingSide,
-    Unbalanced { debit: i64, credit: i64 },
+    /// 借方と貸方に同じ科目がある
+    SameAccount,
+    Unbalanced {
+        debit: i64,
+        credit: i64,
+    },
 }
 
 impl fmt::Display for DomainError {
@@ -20,6 +25,7 @@ impl fmt::Display for DomainError {
             Self::BadAmount => write!(f, "金額は1円以上の整数で入れてください"),
             Self::EmptySummary => write!(f, "摘要を入れてください"),
             Self::MissingSide => write!(f, "借方と貸方の両方が必要です"),
+            Self::SameAccount => write!(f, "借方と貸方に同じ科目があります"),
             Self::Unbalanced { debit, credit } => {
                 write!(f, "借方{debit}円と貸方{credit}円が合いません")
             }
@@ -123,6 +129,10 @@ impl EntryBody {
         if debit != credit {
             return Err(DomainError::Unbalanced { debit, credit });
         }
+        let on = |side| lines.iter().filter(move |l| l.side == side).map(|l| l.account_id);
+        if on(Side::Debit).any(|id| on(Side::Credit).any(|other| id == other)) {
+            return Err(DomainError::SameAccount);
+        }
         let partner = Some(partner.trim()).filter(|p| !p.is_empty()).map(str::to_owned);
         Ok(Self { date, summary: summary.to_owned(), partner, lines })
     }
@@ -186,7 +196,7 @@ mod tests {
 
     #[test]
     fn entry_must_balance() {
-        let line = |side, yen| Line { side, account_id: 1, amount: Amount::new(yen).unwrap() };
+        let line = |side, yen| Line { side, account_id: side as i64, amount: Amount::new(yen).unwrap() };
         let make = |lines| EntryBody::new(Date::new(2027, 6, 13).unwrap(), "電気代", " ", lines);
         assert_eq!(make(vec![line(Side::Debit, 5)]), Err(DomainError::MissingSide));
         assert_eq!(

@@ -11,10 +11,7 @@ mod accounts;
 mod years;
 use years::Books;
 
-slint::slint! {
-    #[edition = "1.19"]
-    export { MockWindow, Data } from "../ui/mock/app.slint";
-}
+use presentation::ui::*;
 
 const REVIEW: usize = 0;
 const ADD: usize = 1;
@@ -277,7 +274,7 @@ fn bank() -> Vec<Vec<Draft>> {
 
 /// 画面ファイルを直すと画面は作り直され、Rustから最後に入れた値だけが戻る。
 /// 開いていた画面などに戻れるよう、いまの値を入れ直しておく(`mise run live` のときだけ)
-fn keep_screen(window: &MockWindow) -> Option<Timer> {
+fn keep_screen(window: &AppWindow) -> Option<Timer> {
     option_env!("SLINT_LIVE_PREVIEW")?;
     let weak = window.as_weak();
     let timer = Timer::default();
@@ -313,14 +310,18 @@ fn keep_screen(window: &MockWindow) -> Option<Timer> {
         data.set_claude(data.get_claude());
         data.set_codex(data.get_codex());
         data.set_show_auto(data.get_show_auto());
-        data.set_last_closed(data.get_last_closed());
+        data.set_complete(data.get_complete());
+        data.set_closed(data.get_closed());
+        data.set_behind(data.get_behind());
+        data.set_late(data.get_late());
+        data.set_closable(data.get_closable());
         data.set_year(data.get_year());
     });
     Some(timer)
 }
 
 fn main() -> Result<(), slint::PlatformError> {
-    let window = MockWindow::new()?;
+    let window = AppWindow::new()?;
     let args: Vec<i32> = std::env::args().skip(1).filter_map(|a| a.parse().ok()).collect();
     let arg = |i: usize, default| args.get(i).copied().unwrap_or(default);
     window.set_page(arg(0, 0));
@@ -331,6 +332,7 @@ fn main() -> Result<(), slint::PlatformError> {
     window.set_theme(arg(5, 0));
 
     accounts::fill(&window.global::<Data>());
+    closing(&window);
     let mut state = State { orders: vec![], current: 0, next_id: 0, done: vec![] };
     let cards = card();
     // 変更と削除は、明細ではなく帳簿から見つけた分
@@ -520,7 +522,7 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     });
 
-    splits(&window);
+    presentation::split::wire(&window);
     let (named, used) = (act.clone(), state.clone());
     accounts::wire(
         &window,
@@ -558,6 +560,7 @@ fn main() -> Result<(), slint::PlatformError> {
         data.set_files(std::mem::replace(&mut rest.2, files));
         data.set_can_sort(std::mem::replace(&mut rest.3, sort));
         turn(year);
+        data.invoke_turned();
         render(&window, &state, "");
     });
 
@@ -674,8 +677,49 @@ fn main() -> Result<(), slint::PlatformError> {
     window.run()
 }
 
+/// 締められるのは2027年だけ
+fn closing(window: &AppWindow) {
+    let data = window.global::<Data>();
+    data.set_complete(true);
+    // 締めたかどうかを画面に出す
+    let show = |data: &Data, done: bool| {
+        let last = data.get_year() == 2027;
+        data.set_closed(last && done);
+        data.set_closable(last && !done);
+        data.set_behind(if last || done { 0 } else { 2027 });
+        data.set_late(true);
+    };
+    show(&data, false);
+    let done = Rc::new(std::cell::Cell::new(false));
+    let on = |set: Option<bool>| {
+        let (weak, done) = (window.as_weak(), done.clone());
+        move || {
+            done.set(set.unwrap_or(done.get()));
+            show(&weak.unwrap().global::<Data>(), done.get());
+        }
+    };
+    let (close, open, turned) = (on(Some(true)), on(Some(false)), on(None));
+    data.on_close_year(move |_| close());
+    data.on_ask_reopen(open);
+    let weak = window.as_weak();
+    data.on_ask_close(move |year| weak.unwrap().global::<Data>().set_closing(year));
+    data.on_turned(turned);
+
+    let find = |name: &str| data.get_accounts().iter().position(|a| a.name == name).map_or(-1, |i| i as i32);
+    let leg = |name: &str, amount: &str| Leg { account: find(name), amount: amount.into() };
+    data.set_openings(ModelRc::new(VecModel::from(vec![
+        leg("普通預金", "500,000"),
+        leg("車両運搬具", "200,000"),
+        leg("未払金", "30,000"),
+    ])));
+    data.set_opening_year(2026);
+    data.set_opening_capital("670,000円".into());
+    let ratio = |name: &str| Ratio { account: find(name), percent: "35".into() };
+    data.set_ratios(ModelRc::new(VecModel::from(vec![ratio("地代家賃"), ratio("水道光熱費")])));
+}
+
 /// 決まった返事を、少しずつ出す
-fn chat(window: &MockWindow, gas: i32, card: i32) {
+fn chat(window: &AppWindow, gas: i32, card: i32) {
     let data = window.global::<Data>();
     // それぞれのチャットの中身。並びは data.chats と同じ
     let me = |text: &str| Message { kind: 0, text: text.into(), detail: "".into() };
@@ -789,7 +833,7 @@ fn chat(window: &MockWindow, gas: i32, card: i32) {
     data.invoke_open_chat(0);
 }
 
-fn render(window: &MockWindow, state: &State, notice: &str) {
+fn render(window: &AppWindow, state: &State, notice: &str) {
     let data = window.global::<Data>();
     let asking = |o: &Order| o.drafts.iter().filter(|d| d.need != Need::None).count() as i32;
     let request = |o: &Order| Request {
@@ -995,7 +1039,7 @@ struct Year {
 }
 
 /// 仕訳の画面の、保存と削除。年を切り替える手続きを返す
-fn journal(window: &MockWindow, selected: i32) -> impl Fn(i32) + use<> {
+fn journal(window: &AppWindow, selected: i32) -> impl Fn(i32) + use<> {
     let data = window.global::<Data>();
     let version = |title: String, made: &str, detail: String| Version {
         title: title.into(),
@@ -1110,7 +1154,7 @@ fn journal(window: &MockWindow, selected: i32) -> impl Fn(i32) + use<> {
         ),
     ];
     let weak = window.as_weak();
-    data.on_postings(move |id| ledgers[(weak.unwrap().global::<Data>().get_year() - 2027) as usize](id));
+    data.on_postings(move |id, _| ledgers[(weak.unwrap().global::<Data>().get_year() - 2027) as usize](id));
     let accounts = data.get_accounts();
     data.on_find_account(move |name| {
         accounts.iter().position(|a| a.kind >= 0 && a.name == name).map_or(-1, |i| i as i32)
@@ -1309,69 +1353,6 @@ fn read_split(data: &Data) -> Result<Split, &'static str> {
         return Err("借方と貸方の合計をそろえてください");
     }
     Ok(split)
-}
-
-/// 科目と金額の入力。借方と貸方が1つずつの間は、片方に入れた金額をもう片方にも入れる
-fn splits(window: &MockWindow) {
-    fn sides(data: &Data) -> [ModelRc<Leg>; 2] {
-        [data.get_debits(), data.get_credits()]
-    }
-    /// 借方の合計 - 貸方の合計
-    fn gap(data: &Data) -> i64 {
-        let [debit, credit] = sides(data).map(|s| s.iter().filter_map(|l| parse(&l.amount)).sum::<i64>());
-        debit - credit
-    }
-    fn refresh(data: &Data) {
-        let text = match gap(data) {
-            0 => String::new(),
-            n => format!("{}が{}円多い", if n > 0 { "借方" } else { "貸方" }, yen(n.abs())),
-        };
-        data.set_gap(text.into());
-        data.set_dirty(true);
-    }
-    fn set(data: &Data, side: i32, legs: Vec<Leg>) {
-        let legs = ModelRc::new(VecModel::from(legs));
-        if side == 0 {
-            data.set_debits(legs)
-        } else {
-            data.set_credits(legs)
-        }
-        refresh(data);
-    }
-    let data = window.global::<Data>();
-    let weak = window.as_weak();
-    data.on_type_amount(move |side, i, text| {
-        let window = weak.unwrap();
-        let data = window.global::<Data>();
-        let sides = sides(&data);
-        let put = |side: usize, i: usize| {
-            let leg = Leg { amount: text.clone(), ..sides[side].row_data(i).unwrap() };
-            sides[side].set_row_data(i, leg);
-        };
-        put(side as usize, i as usize);
-        if sides.iter().all(|s| s.row_count() == 1) {
-            put(1 - side as usize, 0);
-        }
-        refresh(&data);
-    });
-    let weak = window.as_weak();
-    data.on_add_leg(move |side| {
-        let window = weak.unwrap();
-        let data = window.global::<Data>();
-        let lack = if side == 0 { -gap(&data) } else { gap(&data) };
-        let mut list: Vec<_> = sides(&data)[side as usize].iter().collect();
-        // 足りない分があれば、入れておく
-        list.push(Leg { account: -1, amount: if lack > 0 { yen(lack).into() } else { "".into() } });
-        set(&data, side, list);
-    });
-    let weak = window.as_weak();
-    data.on_remove_leg(move |side, i| {
-        let window = weak.unwrap();
-        let data = window.global::<Data>();
-        let mut list: Vec<_> = sides(&data)[side as usize].iter().collect();
-        list.remove(i as usize);
-        set(&data, side, list);
-    });
 }
 
 /// `7/31` を読む

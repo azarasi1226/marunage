@@ -17,7 +17,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SOURCES = [ROOT / "crates/presentation/ui/mock", ROOT / "crates/presentation/examples"]
+SOURCES = [ROOT / "crates/presentation/ui", ROOT / "crates/presentation/examples"]
 TARGET = "x86_64-pc-windows-msvc"
 OUT = ROOT / "target/live"
 EXE = "marunage-live.exe"

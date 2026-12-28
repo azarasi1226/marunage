@@ -1,146 +1,181 @@
 //! 画面(Slint)。入力を渡して機能を呼び、返ってきたものを表示するだけ。
 //! 決まりや計算をここに書かない。
-use application::{Account, EntryInput, EntryView, Ledger, LineInput, Result, Side, format_yen};
-use slint::{ModelRc, SharedString, VecModel};
-use std::{cell::RefCell, rc::Rc};
+use application::{Account, AutoEntry, Ledger, Place, Result, format_yen};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
+use ui::{AppWindow, Data};
 
-slint::include_modules!();
+mod accounts;
+mod books;
+mod journal;
+mod settings;
+pub mod split;
 
-/// 試作なので年度は固定。年度の切り替えはあとで作る
-const YEAR: u16 = 2026;
+/// 画面ファイルから作られる型。モックも同じものを使う
+pub mod ui {
+    slint::include_modules!();
+}
 
-struct Screen {
-    ledger: Ledger,
-    accounts: Vec<Account>,
-    /// 直している仕訳の番号と版
-    editing: Option<(i64, i64)>,
+pub struct Today {
+    pub year: u16,
+    pub month: u8,
+    pub day: u8,
+}
+
+struct App {
+    window: Weak<AppWindow>,
+    ledger: RefCell<Ledger>,
+    today: Today,
+    year: Cell<u16>,
+    /// 画面では、科目をこの並びの番号で指す
+    accounts: RefCell<Vec<Account>>,
+    places: Vec<Place>,
+    /// 今の年の自動の仕訳
+    auto: RefCell<Vec<AutoEntry>>,
+    /// 直前に消した仕訳
+    deleted: Cell<Option<i64>>,
+    /// 設定で開いている科目に選べる場所
+    choices: RefCell<Vec<Place>>,
+    /// 開始残高の、見ている版
+    opening_rev: Cell<i64>,
 }
 
 /// 画面を開き、閉じられるまで動かす
-pub fn run(ledger: Ledger) -> std::result::Result<(), Box<dyn std::error::Error>> {
+pub fn run(ledger: Ledger, today: Today) -> std::result::Result<(), Box<dyn std::error::Error>> {
     let window = AppWindow::new()?;
-    let accounts = ledger.accounts()?;
-    window.set_accounts(list(accounts.iter().map(|a| SharedString::from(&a.name))));
-    clear(&window);
-    let screen = Rc::new(RefCell::new(Screen { ledger, accounts, editing: None }));
-    refresh(&window, &screen.borrow());
-
-    // 画面の操作と機能を1対1でつなぐ
-    let on = |action: fn(&AppWindow, &mut Screen, i64, i64) -> Result<String>| {
-        let (window, screen) = (window.as_weak(), screen.clone());
-        move |no: i32, rev: i32| {
-            let window = window.unwrap();
-            let mut screen = screen.borrow_mut();
-            let result = action(&window, &mut screen, no.into(), rev.into());
-            window.set_failed(result.is_err());
-            window.set_message(result.unwrap_or_else(|e| e.to_string()).into());
-            window.set_editing(screen.editing.map_or(0, |(no, _)| no as i32));
-            refresh(&window, &screen);
-        }
-    };
-    let (f, g, h, i, j) = (on(save), on(edit), on(cancel), on(remove), on(history));
-    window.on_save(move || f(0, 0));
-    window.on_edit(move |no| g(no, 0));
-    window.on_cancel(move || h(0, 0));
-    window.on_remove(move |e| i(e.no, e.rev));
-    window.on_show_history(move |no| j(no, 0));
+    let data = window.global::<Data>();
+    data.set_claude(false);
+    data.set_waiting(0);
+    data.set_missing(0);
+    data.set_rules(ModelRc::default());
+    window.set_page(1);
+    // 申告が終わるころまでは、前の年から始める
+    let last = today.year - 1;
+    let year = if today.month <= 3 && ledger.start_year()?.is_some_and(|y| y <= last) { last } else { today.year };
+    let app = Rc::new(App {
+        window: window.as_weak(),
+        places: ledger.places()?,
+        ledger: RefCell::new(ledger),
+        today,
+        year: Cell::new(year),
+        accounts: RefCell::default(),
+        auto: RefCell::default(),
+        deleted: Cell::default(),
+        choices: RefCell::default(),
+        opening_rev: Cell::default(),
+    });
+    accounts::wire(&app, &data);
+    journal::wire(&app, &data);
+    books::wire(&app, &data);
+    settings::wire(&app, &data);
+    split::wire(&window);
+    app.load(true)?;
+    data.set_ledger(app.index_of("普通預金"));
     window.run()?;
     Ok(())
 }
 
-fn save(w: &AppWindow, s: &mut Screen, _: i64, _: i64) -> Result<String> {
-    let form = w.get_form();
-    let line = |side, index: i32| LineInput {
-        side,
-        account_id: usize::try_from(index).ok().and_then(|i| s.accounts.get(i)).map_or(0, |a| a.id),
-        amount: form.amount.to_string(),
-    };
-    let input = EntryInput {
-        date: form.date.to_string(),
-        summary: form.summary.to_string(),
-        partner: form.partner.to_string(),
-        lines: vec![line(Side::Debit, form.debit), line(Side::Credit, form.credit)],
-    };
-    let message = match s.editing {
-        Some((no, rev)) => {
-            s.ledger.revise(no, rev, YEAR, &input, "")?;
-            format!("No.{no} を変更しました")
-        }
-        None => format!("No.{} を登録しました", s.ledger.register(YEAR, &input)?),
-    };
-    s.editing = None;
-    clear(w);
-    Ok(message)
-}
-
-fn edit(w: &AppWindow, s: &mut Screen, no: i64, _: i64) -> Result<String> {
-    let Some(e) = s.ledger.history(no)?.pop() else { return Ok(String::new()) };
-    if e.lines.len() != 2 {
-        return Ok("3行以上の仕訳は、この試作では直せません".into());
-    }
-    let index = |side| {
-        let id = e.lines.iter().find(|l| l.side == side).map(|l| l.account_id);
-        s.accounts.iter().position(|a| Some(a.id) == id).map_or(-1, |i| i as i32)
-    };
-    w.set_form(Form {
-        date: (&e.date).into(),
-        summary: (&e.summary).into(),
-        partner: (&e.partner).into(),
-        debit: index(Side::Debit),
-        credit: index(Side::Credit),
-        amount: e.total().to_string().into(),
-    });
-    s.editing = Some((e.no, e.rev));
-    Ok(String::new())
-}
-
-fn cancel(w: &AppWindow, s: &mut Screen, _: i64, _: i64) -> Result<String> {
-    s.editing = None;
-    clear(w);
-    Ok(String::new())
-}
-
-fn remove(_: &AppWindow, s: &mut Screen, no: i64, rev: i64) -> Result<String> {
-    s.ledger.remove(no, rev, "")?;
-    Ok(format!("No.{no} を削除しました。履歴には残っています"))
-}
-
-fn history(w: &AppWindow, s: &mut Screen, no: i64, _: i64) -> Result<String> {
-    let rows = s.ledger.history(no)?;
-    w.set_history(list(rows.iter().map(|e| SharedString::from(history_line(e)))));
-    Ok(String::new())
-}
-
-fn history_line(e: &EntryView) -> String {
-    let head = format!("No.{} {}版 {}  {}", e.no, e.rev, e.action.label(), e.recorded_at);
-    if e.lines.is_empty() {
-        return head;
-    }
-    format!("{head}  {} {}  {}  {}", e.date, e.summary, e.accounts_label(), format_yen(e.total()))
-}
-
-fn clear(w: &AppWindow) {
-    w.set_form(Form { debit: 0, credit: 0, ..Default::default() });
-}
-
-fn refresh(w: &AppWindow, s: &Screen) {
-    match s.ledger.entries(YEAR) {
-        Ok(rows) => w.set_entries(list(rows.iter().rev().map(|e| EntryRow {
-            no: e.no as i32,
-            rev: e.rev as i32,
-            date: (&e.date).into(),
-            summary: (&e.summary).into(),
-            partner: (&e.partner).into(),
-            accounts: e.accounts_label().into(),
-            amount: format_yen(e.total()).into(),
-        }))),
-        Err(e) => {
-            w.set_failed(true);
-            w.set_message(e.to_string().into());
+impl App {
+    /// 画面に触る。閉じる途中なら何もしない
+    fn with(&self, f: impl FnOnce(&AppWindow, &Data)) {
+        if let Some(window) = self.window.upgrade() {
+            f(&window, &window.global::<Data>());
         }
     }
+
+    /// 帳簿を読み直して、画面をそろえる。`settings` なら、設定の入力欄も作り直す
+    fn load(&self, settings: bool) -> Result<()> {
+        *self.accounts.borrow_mut() = self.ledger.borrow().all_accounts()?;
+        let mut result = Ok(());
+        self.with(|_, data| {
+            result = (|| {
+                accounts::show(self, data)?;
+                books::show(self, data)?;
+                journal::show(self, data)?;
+                if settings { settings::show(self, data) } else { Ok(()) }
+            })();
+            data.set_version(data.get_version() + 1);
+        });
+        result
+    }
+
+    fn refresh(&self) {
+        self.reload(false);
+    }
+
+    fn reload(&self, settings: bool) {
+        let fault = self.load(settings).err().map(|e| e.to_string()).unwrap_or_default();
+        self.with(|_, data| data.set_fault(fault.into()));
+    }
+
+    /// 画面での科目の番号から、帳簿での番号を出す。選んでいなければ0
+    fn account_id(&self, index: i32) -> i64 {
+        usize::try_from(index).ok().and_then(|i| self.accounts.borrow().get(i).map(|a| a.id)).unwrap_or(0)
+    }
+
+    fn index(&self, id: i64) -> i32 {
+        self.accounts.borrow().iter().position(|a| a.id == id).map_or(-1, |i| i as i32)
+    }
+
+    fn index_of(&self, name: &str) -> i32 {
+        self.accounts.borrow().iter().position(|a| a.name == name).map_or(-1, |i| i as i32)
+    }
 }
 
-fn list<T: Clone + 'static>(items: impl Iterator<Item = T>) -> ModelRc<T> {
-    ModelRc::new(VecModel::from(items.collect::<Vec<_>>()))
+/// `5,000` の形にする
+fn yen(n: i64) -> SharedString {
+    format_yen(n).trim_end_matches('円').into()
+}
+
+/// `2027-06-13` を `6/13` にする
+fn day(date: &str) -> SharedString {
+    let short = |s: &str| s.trim_start_matches('0').to_owned();
+    match date.split('-').collect::<Vec<_>>()[..] {
+        [_, m, d] => format!("{}/{}", short(m), short(d)).into(),
+        _ => date.into(),
+    }
+}
+
+fn list<T: Clone + 'static>(items: impl IntoIterator<Item = T>) -> ModelRc<T> {
+    ModelRc::new(VecModel::from_iter(items))
+}
+
+/// 変わったところだけを入れ替える。全部を作り直すと、一覧を送った位置が戻ってしまう
+fn sync<T: Clone + PartialEq + 'static>(model: &VecModel<T>, new: Vec<T>) {
+    let old: Vec<T> = model.iter().collect();
+    let head = old.iter().zip(&new).take_while(|(a, b)| a == b).count();
+    let rest = old.len().min(new.len()) - head;
+    let tail = old.iter().rev().zip(new.iter().rev()).take(rest).take_while(|(a, b)| a == b).count();
+    let (from, to) = (old.len() - tail, new.len() - tail);
+    let same = (from - head).min(to - head);
+    for (i, row) in new.iter().enumerate().skip(head).take(same) {
+        model.set_row_data(i, row.clone());
+    }
+    for _ in head + same..from {
+        model.remove(head + same);
+    }
+    for (i, row) in new.iter().enumerate().take(to).skip(head + same) {
+        model.insert(i, row.clone());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sync_makes_the_same_list() {
+        let lists: [&[i32]; 7] = [&[], &[1], &[1, 2, 3], &[1, 3], &[2, 1, 3, 4], &[9, 9, 9], &[1, 2, 2, 3]];
+        for from in lists {
+            for to in lists {
+                let model = VecModel::from(from.to_vec());
+                sync(&model, to.to_vec());
+                assert_eq!(model.iter().collect::<Vec<_>>(), to, "{from:?}");
+            }
+        }
+        assert_eq!((day("2027-06-03").as_str(), yen(-1234).as_str()), ("6/3", "-1,234"));
+    }
 }

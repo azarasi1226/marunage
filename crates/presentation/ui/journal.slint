@@ -17,7 +17,7 @@ component Accounts inherits VerticalLayout {
         spacing: 6px;
         Label { text: Data.accounts[leg.account].name; horizontal-stretch: 1; min-width: 0px; }
         // 家事按分で仕事に使う割合
-        if !root.auto && Data.accounts[leg.account].share > 0: Sub { text: Data.accounts[leg.account].share + "%"; }
+        if !root.auto && Data.accounts[leg.account].share != "": Sub { text: Data.accounts[leg.account].share + "%"; }
         if root.legs.length > 1: Sub { text: leg.amount; }
     }
 }
@@ -88,30 +88,34 @@ component AutoMark inherits Rectangle {
     border-radius: 9px;
     border-width: 1px;
     border-color: Theme.accent;
-    Text { text: root.kind == 2 && Data.open-behind ? "仮" : "自動"; color: Theme.accent; font-size: 11px; font-weight: 700; }
+    Text { text: root.kind == 2 && Data.behind > 0 ? "仮" : "自動"; color: Theme.accent; font-size: 11px; font-weight: 700; }
 }
 
 // 自動の行を開いたとき。金額は直せないので、もとの割合を変えに行く
 component AutoForm inherits Rectangle {
     in property <int> kind;
     callback open-shares();
+    callback open-start();
     height: 56px;
     background: Theme.accent-bg;
     HorizontalLayout {
         padding-left: 16px;
         padding-right: 16px;
         spacing: 12px;
-        Label { text: root.kind == 1 ? "仕訳や割合が変わると、金額も自動で変わります" : Data.open-behind ? "2027年を締めるまでは、2027年を直すと変わります" : (Data.year - 1) + "年を締めたときの残高です"; horizontal-stretch: 1; min-width: 0px; }
+        Label {
+            text: root.kind == 1 ? "仕訳や割合が変わると、金額も自動で変わります" : root.kind == 3 ? "使い始めの残高です" : Data.behind > 0 ? Data.behind + "年を締めるまでは、" + Data.behind + "年を直すと変わります" : (Data.year - 1) + "年を締めたときの残高です";
+            horizontal-stretch: 1; min-width: 0px; }
         if root.kind == 1: Center { Button { text: "割合を変える"; clicked => { root.open-shares(); } } }
-        if root.kind == 2 && Data.open-behind: Center { Button { text: "2027年を締める"; clicked => { Data.closing = true; } } }
+        if root.kind == 2 && Data.behind > 0: Center { Button { text: Data.behind + "年を締める"; clicked => { Data.ask-close(Data.behind); } } }
+        if root.kind == 3: Center { Button { text: "開始残高を直す"; clicked => { root.open-start(); } } }
     }
 }
 
 export component JournalPage inherits VerticalLayout {
     callback open-shares();
+    callback open-start();
     in-out property <bool> adding;
     in-out property <int> selected: -1;
-    property <int> filter: -1;
     // 入力の途中なら、閉じずに知らせる
     function can-leave() -> bool {
         if (root.adding || root.selected >= 0) && Data.dirty {
@@ -125,6 +129,14 @@ export component JournalPage inherits VerticalLayout {
             Data.open-entry({ no: 0 });
             root.selected = -1;
             root.adding = true;
+        }
+    }
+    // 絞り込むと行の並びが変わるので、開いている行は閉じる
+    function filter() {
+        if root.can-leave() {
+            root.selected = -1;
+            root.adding = false;
+            Data.filtered();
         }
     }
     function copy() {
@@ -151,9 +163,9 @@ export component JournalPage inherits VerticalLayout {
         Data.delete-entry(i);
     }
     Bar {
-        Center { horizontal-stretch: 1; LineEdit { placeholder-text: "摘要、取引先、金額で検索"; } }
-        Center { ComboBox { model: ["通年", "1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"]; width: 120px; } }
-        Center { AccountSelect { width: 140px; all: true; hint: "すべての科目"; extra: "すべての科目"; account: root.filter; chosen(id) => { root.filter = id; } } }
+        Center { horizontal-stretch: 1; LineEdit { placeholder-text: "摘要、取引先、金額で検索"; text <=> Data.query; edited => { root.filter(); } } }
+        Center { ComboBox { model: ["通年", "1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"]; width: 120px; current-index <=> Data.month; selected => { root.filter(); } } }
+        Center { AccountSelect { width: 140px; all: true; hint: "すべての科目"; extra: "すべての科目"; account: Data.filter; chosen(id) => { Data.filter = id; root.filter(); } } }
         Center { Button { text: "仕訳を入れる"; primary: true; enabled: !Data.closed; clicked => { root.add(); } } }
     }
     VerticalLayout {
@@ -194,9 +206,9 @@ export component JournalPage inherits VerticalLayout {
                             horizontal-stretch: 1;
                             min-width: 0px;
                             Label { text: e.summary; min-width: 0px; }
-                            if e.partner != "" || e.auto > 0: HorizontalLayout {
+                            if e.partner != "" || e.auto == 1 || e.auto == 2: HorizontalLayout {
                                 spacing: 6px;
-                                if e.auto > 0: AutoMark { kind: e.auto; }
+                                if e.auto == 1 || e.auto == 2: AutoMark { kind: e.auto; }
                                 Sub { text: e.partner; horizontal-stretch: 1; min-width: 0px; }
                             }
                         }
@@ -204,7 +216,7 @@ export component JournalPage inherits VerticalLayout {
                         Accounts { legs: e.credits; auto: e.auto > 0; }
                         Yen { text: e.amount; width: 80px; }
                     }
-                    if i == root.selected && e.auto > 0: AutoForm { kind: e.auto; open-shares => { root.open-shares(); } }
+                    if i == root.selected && e.auto > 0: AutoForm { kind: e.auto; open-shares => { root.open-shares(); } open-start => { root.open-start(); } }
                     if i == root.selected && e.auto == 0: EntryForm {
                         property <bool> placed;
                         // 開いた行が下にはみ出したら、見える所まで送る

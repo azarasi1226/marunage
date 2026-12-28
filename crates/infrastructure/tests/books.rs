@@ -259,3 +259,38 @@ fn draft_for_a_closed_year_is_refused() {
     drop((l, ai));
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn statements_add_up_to_the_profit() {
+    let mut l = sample();
+    for (accounts, amount) in [
+        ("仕入 / 未払金", 3000),
+        ("期首商品棚卸高 / 商品", 1000),
+        ("商品 / 期末商品棚卸高", 800),
+        ("専従者給与 / 普通預金", 50_000),
+        ("貸倒引当金繰入額 / 貸倒引当金", 700),
+        ("貸倒引当金 / 貸倒引当金戻入額", 200),
+        ("普通預金 / 雑収入", 40),
+        ("諸会費 / 現金", 60),
+    ] {
+        let (debit, credit) = accounts.split_once(" / ").unwrap();
+        for name in [debit, credit] {
+            let id = l.all_accounts().unwrap().into_iter().find(|a| a.name == name).unwrap().id;
+            l.show_account(id).unwrap();
+        }
+        put(&mut l, 2027, "12/20", accounts, amount);
+    }
+    balanced(&l, 2027);
+    let (books, places) = (l.books(2027).unwrap(), l.places().unwrap());
+    let p = books.profit_statement(&places);
+    assert_eq!((p.sales.amount, p.goods.amount, p.family.amount, p.reserve.amount), (400_040, 3200, 50_000, 500));
+    assert_eq!(p.costs.amount, 28_000 + 1820 + 60);
+    assert_eq!(p.costs.items.iter().map(|i| i.name.as_str()).collect::<Vec<_>>(), ["地代家賃", "水道光熱費", "諸会費"]);
+    assert_eq!(p.costs.items[2].line, None);
+    assert_eq!(books.profit, p.sales.amount - p.goods.amount - p.costs.amount - p.family.amount - p.reserve.amount);
+    let b = books.balance_sheet(&places);
+    assert_eq!(b.assets.amount, b.debts.amount + b.capital.amount + books.profit);
+    assert_eq!(b.assets.opening, b.debts.opening + b.capital.opening);
+    let bank = b.assets.items.iter().find(|i| i.name == "普通預金").unwrap();
+    assert_eq!(bank.line.as_deref(), Some("その他の預金"));
+}

@@ -1,0 +1,214 @@
+//! 科目を選ぶ欄と、設定の科目。
+use super::{App, list};
+use crate::ui::{Account as Row, AccountGroup, Data};
+use application::{Account, AccountInput, Kind, Place, Result, Role, Statement};
+use slint::{Model, SharedString};
+use std::rc::Rc;
+
+const AS_IS: &str = "そのままの名前で載せる";
+/// 画面での分類の順番
+const KINDS: [Kind; 5] = [Kind::Revenue, Kind::Expense, Kind::Asset, Kind::Liability, Kind::Equity];
+
+fn kind_index(kind: Kind) -> i32 {
+    KINDS.iter().position(|k| *k == kind).unwrap_or(0) as i32
+}
+
+fn place_name(place: Option<&Place>) -> SharedString {
+    place.and_then(|p| p.name.as_deref()).unwrap_or(AS_IS).into()
+}
+
+pub fn show(app: &App, data: &Data) -> Result<()> {
+    let ratios = app.ledger.borrow().ratios(app.year.get())?;
+    let accounts = app.accounts.borrow();
+    let row = |a: &Account| Row {
+        name: (&a.name).into(),
+        reading: (&a.reading).into(),
+        kind: kind_index(a.kind),
+        place: place_name(app.places.iter().find(|p| p.id == a.place)),
+        shown: a.shown,
+        fixed: a.role.is_some(),
+        own: a.own,
+        share: ratios.iter().find(|r| r.0 == a.id).map(|r| percent(r.1)).unwrap_or_default(),
+    };
+    data.set_accounts(list(accounts.iter().map(row)));
+    data.set_as_is(AS_IS.into());
+    data.set_charts(groups(app, &accounts, |_| true));
+    Ok(())
+}
+
+/// 3500を `35`、3330を `33.3` にする
+pub fn percent(bp: u16) -> SharedString {
+    let text = format!("{}.{:02}", bp / 100, bp % 100);
+    text.trim_end_matches('0').trim_end_matches('.').into()
+}
+
+fn groups(app: &App, hits: &[Account], keep: impl Fn(&Kind) -> bool) -> slint::ModelRc<AccountGroup> {
+    list(KINDS.iter().enumerate().filter(|(_, k)| keep(k)).map(|(i, kind)| {
+        let ids = hits.iter().filter(|a| a.kind == *kind).map(|a| app.index(a.id));
+        // 資本は事業主借と元入金だけなので、足せない
+        AccountGroup { kind: i as i32, ids: list(ids), addable: *kind != Kind::Equity }
+    }))
+}
+
+/// 帳票のどの部分に載るか。例: 貸借対照表の資産の部
+fn part(app: &App, kind: Kind, name: &str) -> String {
+    let own = |p: &&Place| p.name.is_none() && app.choices.borrow().iter().any(|c| c.id == p.id);
+    let place = app.places.iter().find(|p| p.name.as_deref() == Some(name)).or(app.places.iter().find(own));
+    let statement = match place.map(|p| p.statement) {
+        Some(Statement::Profit) => "損益計算書",
+        Some(Statement::Balance) => "貸借対照表",
+        None if matches!(kind, Kind::Revenue | Kind::Expense) => "損益計算書",
+        None => "貸借対照表",
+    };
+    match place.and_then(|p| p.section.as_deref()) {
+        Some(section) => format!("{statement}の{section}"),
+        None => statement.into(),
+    }
+}
+
+pub fn wire(app: &Rc<App>, data: &Data) {
+    let a = app.clone();
+    data.on_part(move |kind, name| part(&a, KINDS[kind.clamp(0, 4) as usize], &name).into());
+    let a = app.clone();
+    data.on_search_account(move |text, all, scope| {
+        a.with(|_, data| {
+            let blank = text.trim().is_empty();
+            let found =
+                if blank && all { Ok(a.accounts.borrow().clone()) } else { a.ledger.borrow().find_accounts(&text) };
+            let keep = |a: &Account| match scope {
+                1 => matches!(a.kind, Kind::Asset | Kind::Liability) && a.role.is_none(),
+                2 => a.kind == Kind::Expense,
+                _ => true,
+            };
+            let found: Vec<_> = found.unwrap_or_default().into_iter().filter(keep).collect();
+            // Enterで決まる科目
+            data.set_hit(found.first().filter(|_| !blank).map_or(-1, |first| a.index(first.id)));
+            data.set_hits(groups(&a, &found, |k| found.iter().any(|a| a.kind == *k)));
+        });
+    });
+    let a = app.clone();
+    data.on_show_account(move |i| {
+        if a.accounts.borrow().get(i as usize).is_none_or(|account| account.shown) {
+            return;
+        }
+        // 入力の途中で呼ばれるので、読み直さずに科目だけを直す
+        let shown = a.ledger.borrow_mut().show_account(a.account_id(i));
+        a.with(|_, data| match shown {
+            Ok(()) => {
+                a.accounts.borrow_mut()[i as usize].shown = true;
+                let rows = data.get_accounts();
+                if let Some(row) = rows.row_data(i as usize) {
+                    rows.set_row_data(i as usize, Row { shown: true, ..row });
+                }
+            }
+            Err(e) => data.set_fault(e.to_string().into()),
+        });
+    });
+    let a = app.clone();
+    data.on_move_hit(move |step| {
+        a.with(|_, data| {
+            let ids: Vec<i32> = data.get_hits().iter().flat_map(|g| g.ids.iter().collect::<Vec<_>>()).collect();
+            let at = ids.iter().position(|id| *id == data.get_hit()).map_or(0, |i| i as i32 + step);
+            if let Some(id) = ids.get(at.clamp(0, ids.len().max(1) as i32 - 1) as usize) {
+                data.set_hit(*id);
+            }
+        });
+    });
+    let a = app.clone();
+    data.on_open_account(move |kind, i| a.with(|_, data| open(&a, data, kind, i)));
+    let a = app.clone();
+    data.on_close_account(move || a.with(|_, data| close(data)));
+    let a = app.clone();
+    data.on_account_named(move || {
+        a.with(|_, data| {
+            data.set_account_dirty(true);
+            data.set_account_error("".into());
+            if !data.get_account_placed() {
+                guess(&a, data);
+            }
+        });
+    });
+    let a = app.clone();
+    data.on_save_account(move || a.with(|_, data| finish(&a, data, save(&a, data))));
+    let a = app.clone();
+    data.on_delete_account(move || {
+        a.with(|_, data| {
+            let deleted = a.ledger.borrow_mut().delete_account(a.account_id(data.get_account_open()));
+            finish(&a, data, deleted);
+        });
+    });
+}
+
+fn guess(app: &App, data: &Data) {
+    let kind = KINDS[data.get_account_kind() as usize];
+    let Ok(place) = app.ledger.borrow().guess_place(kind, &data.get_account_name()) else { return };
+    set_place(app, data, place.id);
+}
+
+fn set_place(app: &App, data: &Data, id: i64) {
+    let at = app.choices.borrow().iter().position(|p| p.id == id);
+    data.set_account_place(at.map_or(-1, |i| i as i32));
+}
+
+fn open(app: &App, data: &Data, kind: i32, i: i32) {
+    let same = (data.get_account_kind(), data.get_account_open()) == (kind, i);
+    if data.get_account_kind() >= 0 && data.get_account_dirty() {
+        if !same {
+            data.set_account_error("先に保存するか、やめてください".into());
+        }
+        return;
+    }
+    if same {
+        return close(data);
+    }
+    let account = app.accounts.borrow().get(i as usize).cloned();
+    // 標準の科目の場所は用紙で決まっているので、選ばせない
+    let choices = match &account {
+        Some(a) if !a.own => app.places.iter().filter(|p| p.id == a.place).cloned().collect(),
+        _ => app.ledger.borrow().places_for(KINDS[kind as usize]).unwrap_or_default(),
+    };
+    data.set_places(list(choices.iter().map(|p| place_name(Some(p)))));
+    *app.choices.borrow_mut() = choices;
+    data.set_account_name(account.as_ref().map(|a| (&a.name).into()).unwrap_or_default());
+    data.set_account_kind(kind);
+    match &account {
+        Some(a) => set_place(app, data, a.place),
+        None => guess(app, data),
+    }
+    let ids = data.get_charts().row_data(kind as usize).unwrap_or_default().ids;
+    data.set_account_at(ids.iter().position(|id| id == i).map_or(-1, |at| at as i32));
+    data.set_account_placed(account.is_some());
+    data.set_account_shown(account.as_ref().is_none_or(|a| a.shown));
+    let fixed = |r| matches!(r, Role::OwnerDraw | Role::OwnerLoan | Role::Capital);
+    data.set_account_fixed(account.as_ref().and_then(|a| a.role).is_some_and(fixed));
+    data.set_account_own(account.as_ref().is_some_and(|a| a.own));
+    data.set_account_dirty(false);
+    data.set_account_error("".into());
+    data.set_account_open(i);
+}
+
+fn close(data: &Data) {
+    data.set_account_dirty(false);
+    data.set_account_kind(-1);
+}
+
+fn save(app: &App, data: &Data) -> Result<()> {
+    let place = app.choices.borrow().get(data.get_account_place() as usize).map_or(0, |p| p.id);
+    let input = AccountInput { name: data.get_account_name().into(), place, shown: data.get_account_shown() };
+    let mut ledger = app.ledger.borrow_mut();
+    match app.account_id(data.get_account_open()) {
+        0 => ledger.add_account(KINDS[data.get_account_kind() as usize], &input).map(|_| ()),
+        id => ledger.change_account(id, &input),
+    }
+}
+
+fn finish(app: &App, data: &Data, result: Result<()>) {
+    match result {
+        Ok(()) => {
+            close(data);
+            // 科目の番号がずれるので、設定の欄も作り直す
+            app.reload(true);
+        }
+        Err(e) => data.set_account_error(e.to_string().into()),
+    }
+}

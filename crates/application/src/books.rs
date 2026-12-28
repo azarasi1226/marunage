@@ -51,6 +51,8 @@ pub struct AutoEntry {
     pub kind: AutoKind,
     pub date: String,
     pub lines: Vec<LineView>,
+    /// 家事按分のもとにした、1年の合計と、仕事で使う割合
+    pub share: Option<(i64, u16)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -87,7 +89,8 @@ pub struct Change {
 pub struct Posting {
     /// 仕訳の番号。自動の仕訳なら `None`
     pub no: Option<i64>,
-    pub auto: Option<AutoKind>,
+    /// 自動の仕訳なら、[`Books::auto`] の中の番号
+    pub auto: Option<usize>,
     pub date: String,
     pub summary: String,
     /// 反対側の科目
@@ -97,6 +100,13 @@ pub struct Posting {
     pub balance: i64,
 }
 
+struct Share {
+    account_id: i64,
+    total: i64,
+    business_bp: u16,
+    private: i64,
+}
+
 struct Year {
     accounts: Vec<Account>,
     opening: Balances,
@@ -104,8 +114,7 @@ struct Year {
     /// 年初の残高が、締めていない年から計算したものか
     provisional: bool,
     totals: Balances,
-    /// 科目の番号と、私用分
-    shares: Vec<(i64, i64)>,
+    shares: Vec<Share>,
 }
 
 impl Year {
@@ -126,8 +135,8 @@ impl Year {
             *closing.entry(*id).or_default() += n;
         }
         let draw = self.role(Role::OwnerDraw)?;
-        for (id, private) in &self.shares {
-            *closing.entry(*id).or_default() -= private;
+        for Share { account_id, private, .. } in &self.shares {
+            *closing.entry(*account_id).or_default() -= private;
             *closing.entry(draw).or_default() += private;
         }
         Ok(closing)
@@ -154,13 +163,14 @@ impl Year {
             }
             lines.sort_by_key(|l| l.side == Side::Credit);
             let kind = if self.first { AutoKind::Opening } else { AutoKind::CarryOver };
-            list.push(AutoEntry { kind, date: format!("{year}-01-01"), lines });
+            list.push(AutoEntry { kind, date: format!("{year}-01-01"), lines, share: None });
         }
         let draw = self.role(Role::OwnerDraw)?;
-        for (id, private) in &self.shares {
-            let mut lines = vec![self.line(draw, *private)?, self.line(*id, -private)?];
+        for s in &self.shares {
+            let mut lines = vec![self.line(draw, s.private)?, self.line(s.account_id, -s.private)?];
             lines.sort_by_key(|l| l.side == Side::Credit);
-            list.push(AutoEntry { kind: AutoKind::Share, date: format!("{year}-12-31"), lines });
+            let share = Some((s.total, s.business_bp));
+            list.push(AutoEntry { kind: AutoKind::Share, date: format!("{year}-12-31"), lines, share });
         }
         Ok(list)
     }
@@ -172,10 +182,13 @@ fn role_id(accounts: &[Account], role: Role) -> Result<i64> {
 
 fn load(repo: &dyn Repository, year: u16) -> Result<Year> {
     let accounts = repo.accounts()?;
-    let shares = |year, totals: &Balances| -> Result<Vec<(i64, i64)>> {
+    let shares = |year, totals: &Balances| -> Result<Vec<Share>> {
         let ratios = repo.ratios(year)?;
-        let share = |(id, bp): Ratio| (id, private_share(totals.get(&id).copied().unwrap_or(0), bp));
-        Ok(ratios.into_iter().map(share).filter(|s| s.1 != 0).collect())
+        let share = |(account_id, business_bp): Ratio| {
+            let total = totals.get(&account_id).copied().unwrap_or(0);
+            Share { account_id, total, business_bp, private: private_share(total, business_bp) }
+        };
+        Ok(ratios.into_iter().map(share).filter(|s| s.private != 0).collect())
     };
     let mut opening = Balances::new();
     let saved = repo.opening()?.filter(|e| e.action != Action::Delete);
@@ -237,8 +250,9 @@ impl Ledger {
         let y = load(&*self.repo, year)?;
         let sign = y.accounts.iter().find(|a| a.id == account_id).ok_or(Error::UnknownAccount)?.kind.sign();
         // 年初の残高、人が入れた仕訳、年末の家事按分の順
-        let (first, last): (Vec<_>, Vec<_>) = y.auto(year)?.into_iter().partition(|a| a.kind != AutoKind::Share);
-        let auto = |a: AutoEntry| (None, Some(a.kind), a.date, String::new(), a.lines);
+        let (first, last): (Vec<_>, Vec<_>) =
+            y.auto(year)?.into_iter().enumerate().partition(|(_, a)| a.kind != AutoKind::Share);
+        let auto = |(i, a): (usize, AutoEntry)| (None, Some(i), a.date, String::new(), a.lines);
         let entries = self.repo.current(year)?.into_iter().map(|e| (Some(e.no), None, e.date, e.summary, e.lines));
         let mut balance = 0;
         let mut rows = vec![];
@@ -265,17 +279,25 @@ impl Ledger {
         self.repo.closed_through()
     }
 
+    /// 使い始めの年。まだ何も入っていなければ `None`
+    pub fn start_year(&self) -> Result<Option<u16>> {
+        match self.repo.opening()?.filter(|e| e.action != Action::Delete) {
+            Some(e) => Ok(Some(year_of(&e.date)?)),
+            None => self.repo.first_year(),
+        }
+    }
+
+    /// 次に締める年。何も入っていなければ `None`
+    pub fn next_to_close(&self) -> Result<Option<u16>> {
+        Ok(self.repo.closed_through()?.map(|y| y + 1).or(self.start_year()?))
+    }
+
     /// 年を締める。残高を保存し、その年を直せなくする。古い年から順に締める
     pub fn close(&mut self, year: u16) -> Result<()> {
-        let start = match self.repo.opening()?.filter(|e| e.action != Action::Delete) {
-            Some(e) => Some(year_of(&e.date)?),
-            None => self.repo.first_year()?,
-        };
-        let start = start.filter(|s| *s <= year).ok_or(Error::NothingToClose(year))?;
-        match self.repo.closed_through()? {
-            Some(y) if y >= year => return Err(Error::Closed(year)),
-            Some(y) if y + 1 < year => return Err(Error::CloseFirst(y + 1)),
-            None if start < year => return Err(Error::CloseFirst(start)),
+        self.start_year()?.filter(|s| *s <= year).ok_or(Error::NothingToClose(year))?;
+        match self.next_to_close()? {
+            Some(y) if y > year => return Err(Error::Closed(year)),
+            Some(y) if y < year => return Err(Error::CloseFirst(y)),
             _ => {}
         }
         let next = load(&*self.repo, year)?.next()?;
@@ -323,13 +345,24 @@ impl Ledger {
         Ok(Opening { rev: e.rev, year: year_of(&e.date)?, items: items.collect() })
     }
 
+    /// 入力の途中の開始残高から計算した元入金。読めない金額があれば `None`
+    pub fn opening_capital(&self, input: &Opening) -> Result<Option<i64>> {
+        let accounts = self.repo.accounts()?;
+        let mut sum = 0;
+        for (id, text) in input.items.iter().filter(|i| !blank(&i.1)) {
+            let Ok(amount) = parse_amount(text) else { return Ok(None) };
+            let account = accounts.iter().find(|a| a.id == *id).ok_or(Error::UnknownAccount)?;
+            sum += account.kind.sign() * amount.yen();
+        }
+        Ok(Some(sum))
+    }
+
     /// 使い始めの残高を決める。元入金は差額から計算する。空欄と0円の科目は除く
     pub fn set_opening(&mut self, input: &Opening) -> Result<()> {
         let accounts = self.repo.accounts()?;
         let mut lines: Vec<Line> = vec![];
         for (id, text) in &input.items {
-            let text = half_width(text);
-            if text.is_empty() || text.trim_end_matches('円') == "0" {
+            if blank(text) {
                 continue;
             }
             let account = accounts.iter().find(|a| a.id == *id).ok_or(Error::UnknownAccount)?;
@@ -341,7 +374,7 @@ impl Ledger {
             if lines.iter().any(|l| l.account_id == *id) {
                 return Err(Error::SameAccount(account.name.clone()));
             }
-            lines.push(Line { side, account_id: *id, amount: parse_amount(&text)? });
+            lines.push(Line { side, account_id: *id, amount: parse_amount(text)? });
         }
         let old = self.repo.opening()?;
         if old.as_ref().map_or(0, |e| e.rev) != input.rev {
@@ -371,6 +404,10 @@ impl Ledger {
         let target = old.map(|e| (e.no, e.rev));
         self.repo.append(NewRevision { opening: true, target, action, body, reason: None }).map(|_| ())
     }
+}
+
+fn blank(amount: &str) -> bool {
+    matches!(half_width(amount).trim_end_matches('円'), "" | "0")
 }
 
 fn parse_percent(s: &str) -> Result<u16> {

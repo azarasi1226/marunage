@@ -1,5 +1,5 @@
 //! 画面と同じ入り口だけを使って、帳簿の動きを確かめる
-use application::{Action, EntryInput, Error, Ledger, LineInput, Side};
+use application::{Action, EntryInput, Error, Filter, Ledger, LineInput, Side};
 use infrastructure::SqliteLedger;
 use std::path::Path;
 
@@ -67,4 +67,63 @@ fn reopens_saved_file_and_two_windows_conflict() {
     drop((a, b));
     assert_eq!(open(&path).entries(2027).unwrap()[0].date, "2027-06-14");
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn deleted_entry_can_be_restored() {
+    let mut l = in_memory();
+    let no = l.register(2027, &input(&l, "6/13", "5000", "5000")).unwrap();
+    assert!(l.restore(no).is_err());
+    l.remove(no, 1, "").unwrap();
+    l.restore(no).unwrap();
+    let e = l.entries(2027).unwrap().remove(0);
+    assert_eq!((e.no, e.rev, e.action, e.total()), (no, 3, Action::Restore, 5000));
+    assert!(matches!(l.restore(no), Err(Error::Conflict)));
+    assert!(matches!(l.restore(99), Err(Error::NotFound)));
+}
+
+#[test]
+fn searches_entries() {
+    let mut l = in_memory();
+    for (date, summary, partner, amount) in [
+        ("6/13", "電気代 6月分", "みどり電力", "5200"),
+        ("7/3", "ガス代", "あおばガス", "15200"),
+        ("12/20", "SUICA", "", "3000"),
+    ] {
+        let i = EntryInput { summary: summary.into(), partner: partner.into(), ..input(&l, date, amount, amount) };
+        l.register(2027, &i).unwrap();
+    }
+    let find = |text: &str, month, account_id| -> Vec<i64> {
+        let filter = Filter { text: text.into(), month, account_id };
+        l.find_entries(2027, &filter).unwrap().iter().map(|e| e.no).collect()
+    };
+    for (text, hits) in [
+        ("", &[1, 2, 3][..]),
+        ("みどり", &[1]),
+        ("5,200円", &[1]),
+        ("５２００", &[1]),
+        ("6/13", &[1]),
+        ("2027-07-03", &[2]),
+        ("suica", &[3]),
+        ("水道光熱費\u{3000}ガス", &[2]),
+        ("水道 -ガス", &[1, 3]),
+        ("ない", &[]),
+    ] {
+        assert_eq!(find(text, None, None), hits, "{text}");
+    }
+    assert_eq!(find("", Some(12), None), [3]);
+    assert_eq!(find("", Some(1), None), [0; 0]);
+    let bank = l.accounts().unwrap().into_iter().find(|a| a.name == "普通預金").unwrap().id;
+    assert_eq!(find("ガス", None, Some(bank)), [2]);
+    assert_eq!(find("", None, Some(bank + 1000)), [0; 0]);
+}
+
+#[test]
+fn refuses_missing_or_same_accounts() {
+    let mut l = in_memory();
+    let mut i = input(&l, "6/13", "1", "1");
+    i.lines[0].account_id = 0;
+    assert!(matches!(l.register(2027, &i), Err(Error::NoAccount)));
+    i.lines[0].account_id = i.lines[1].account_id;
+    assert!(l.register(2027, &i).unwrap_err().to_string().contains("同じ科目"));
 }

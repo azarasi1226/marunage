@@ -1,0 +1,111 @@
+// 設定
+import { Button, ComboBox, LineEdit, ScrollView } from "std-widgets.slint";
+import { Theme, Label, Sub, Yen, Row, Tabs, Line, Bar, Center } from "parts.slint";
+import { AccountList, AccountSelect } from "accounts.slint";
+import { Data, Leg, Ratio } from "data.slint";
+import { AiSettings } from "ai.slint";
+
+component AmountRow inherits Row {
+    in property <int> at;
+    in property <Leg> item;
+    height: 52px;
+    Label { text: Data.accounts[root.item.account].name; horizontal-stretch: 1; min-width: 0px; }
+    VerticalLayout { alignment: center; LineEdit { width: 150px; text: root.item.amount; horizontal-alignment: right; edited(t) => { Data.type-opening(root.at, t); } accepted => { Data.save-opening(); } } }
+}
+
+component RatioRow inherits Row {
+    in property <Ratio> ratio;
+    height: 52px;
+    Label { text: Data.accounts[root.ratio.account].name; horizontal-stretch: 1; min-width: 0px; }
+    VerticalLayout {
+        alignment: center;
+        LineEdit {
+            width: 80px;
+            text: root.ratio.percent;
+            horizontal-alignment: right;
+            enabled: !Data.closed;
+            property <bool> focused: self.has-focus;
+            init => { if root.ratio.percent == "" { self.focus(); } }
+            // Enterを押すか、欄を離れたときに保存する
+            accepted(t) => { Data.set-ratio(root.ratio.account, t); }
+            changed focused => { if !self.focused && self.text != root.ratio.percent { Data.set-ratio(root.ratio.account, self.text); } }
+        }
+    }
+    Label { text: "%"; }
+    // 100%にすると、按分しなくなる
+    Rectangle {
+        width: 20px;
+        Path { width: 10px; height: 10px; viewbox-width: 10; viewbox-height: 10; commands: "M 1 1 L 9 9 M 9 1 L 1 9"; stroke: area.has-hover ? Theme.ink : Theme.sub; stroke-width: 1.5px; }
+        area := TouchArea { enabled: !Data.closed; accessible-role: button; accessible-label: "按分をやめる"; clicked => { Data.set-ratio(root.ratio.account, "100"); } }
+    }
+}
+
+export component SettingsPage inherits VerticalLayout {
+    in-out property <int> tab;
+    Bar {
+        side: 8px;
+        Tabs {
+            names: Data.complete ? ["開始残高", "勘定科目", "家事按分", "AI", "バックアップ", "表示"] : ["開始残高", "勘定科目", "家事按分", "表示"];
+            ids: Data.complete ? [0, 1, 2, 3, 4, 5] : [0, 1, 2, 5];
+            current <=> root.tab; }
+    }
+    VerticalLayout {
+        padding: 20px;
+        spacing: 14px;
+        ScrollView {
+            vertical-stretch: 1;
+            VerticalLayout {
+                alignment: start;
+                spacing: 14px;
+                if root.tab == 0: VerticalLayout {
+                    Row { head: true; Sub { text: Data.opening-year + "年1月1日の残高"; } }
+                    for item[i] in Data.openings: AmountRow { at: i; item: item; }
+                    Row {
+                        Label { text: "元入金(自動で計算)"; font-weight: 700; horizontal-stretch: 1; }
+                        Yen { text: Data.opening-capital; font-weight: 700; }
+                    }
+                }
+                if root.tab == 0: HorizontalLayout {
+                    spacing: 8px;
+                    AccountSelect { width: 180px; hint: "+ 科目を足す"; scope: 1; chosen(id) => { Data.add-opening(id); } }
+                    Label { text: Data.opening-error; color: Theme.remove; horizontal-stretch: 1; min-width: 0px; horizontal-alignment: right; }
+                    Button { text: "保存"; primary: true; enabled: Data.opening-dirty; clicked => { Data.save-opening(); } }
+                }
+                if root.tab == 1: HorizontalLayout { padding-right: 14px; AccountList { } }
+                if root.tab == 2: VerticalLayout {
+                    Row {
+                        head: true;
+                        Sub { text: "科目"; horizontal-stretch: 1; min-width: 0px; }
+                        Sub { text: "仕事で使う割合"; }
+                    }
+                    for ratio in Data.ratios: RatioRow { ratio: ratio; }
+                }
+                if root.tab == 2: Sub { text: "残りは私用の分として、自動で経費から外れます"; }
+                if root.tab == 2: HorizontalLayout {
+                    spacing: 8px;
+                    if !Data.closed: AccountSelect { width: 180px; hint: "+ 科目を足す"; scope: 2; chosen(id) => { Data.add-ratio(id); } }
+                    Label { text: Data.ratio-error; color: Theme.remove; horizontal-stretch: 1; min-width: 0px; }
+                }
+                if root.tab == 3: AiSettings { }
+                if root.tab == 4: VerticalLayout {
+                    Row { height: 52px; Label { text: "最後のバックアップ"; horizontal-stretch: 1; } Label { text: "2027-07-31 10:15"; } }
+                    Row { height: 52px; Label { text: "保存先"; horizontal-stretch: 1; } Label { text: "ドキュメント\\まるなげ確定申告"; } VerticalLayout { alignment: center; Button { text: "変える"; } } }
+                }
+                if root.tab == 5: Row {
+                    height: 52px;
+                    Label { text: "テーマ"; horizontal-stretch: 1; }
+                    VerticalLayout {
+                        alignment: center;
+                        ComboBox {
+                            width: 200px;
+                            model: ["ライト", "ダーク"];
+                            current-index: Theme.dark ? 1 : 0;
+                            selected => { Theme.chosen = self.current-index + 1; }
+                        }
+                    }
+                }
+                if root.tab == 4: HorizontalLayout { alignment: end; spacing: 8px; Button { text: "バックアップから戻す"; } Button { text: "今すぐ保存"; primary: true; } }
+            }
+        }
+    }
+}

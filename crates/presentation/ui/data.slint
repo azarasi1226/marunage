@@ -1,4 +1,4 @@
-// モックのデータ。すべて架空
+// 画面に出すデータ。ここにある初期値はモックの見本で、すべて架空
 // 「直す」の窓の中身。科目と金額は debits と credits に入る
 export struct DraftForm { date: string, summary: string }
 // カードに出す借方か貸方。科目は1行に1つ。amounts は科目が分かれているときだけ、before は変わったときだけ入る
@@ -22,14 +22,14 @@ export struct Request { title: string, made: string, count: int, asking: int } /
 export struct File { name: string, info: string, state: int } // 0=まだ 1=仕分け済み 2=同じファイル
 // 仕訳の版。title=「1版 作成」など
 export struct Version { title: string, made: string, detail: string }
-// 科目。kind は kinds の番号。place=帳票の中の場所 shown=選ぶときに出すか fixed=計算に使うので変えられない own=自分で足した share=家事按分で仕事に使う割合(%)。按分しなければ 0
-export struct Account { name: string, reading: string, kind: int, place: string, shown: bool, fixed: bool, own: bool, share: int }
+// 科目。kind は kinds の番号。place=帳票の中の場所 shown=選ぶときに出すか fixed=計算に使うので変えられない own=自分で足した share=家事按分で仕事に使う割合(%)。按分しなければ空
+export struct Account { name: string, reading: string, kind: int, place: string, shown: bool, fixed: bool, own: bool, share: string }
 // 1つの分類の科目。ids は accounts の番号
 export struct AccountGroup { kind: int, ids: [int], addable: bool }
 // 借方か貸方の1行。account は accounts の番号。まだ選んでいなければ -1
 export struct Leg { account: int, amount: string }
-// 仕訳。auto=自動で計算した行。0=人が入れた 1=家事按分 2=前の年からの繰り越し
-export struct Entry { no: int, date: string, summary: string, partner: string, debits: [Leg], credits: [Leg], accounts: string, amount: string, by: string, history: [Version], auto: int }
+// 仕訳。rev=見ている版 auto=自動で計算した行。0=人が入れた 1=家事按分 2=前の年からの繰り越し 3=使い始めの残高
+export struct Entry { no: int, rev: int, date: string, summary: string, partner: string, debits: [Leg], credits: [Leg], accounts: string, amount: string, by: string, history: [Version], auto: int }
 export struct Rule { name: string, accounts: string, amount: string, months: [int] } // 1=済み 2=承認待ち 3=抜け 4=来ない月
 // no=元の仕訳の番号
 export struct Posting { no: int, date: string, summary: string, other: string, debit: string, credit: string, balance: string }
@@ -37,6 +37,10 @@ export struct Posting { no: int, date: string, summary: string, other: string, d
 export struct Figure { name: string, amount: string, value: float, sign: string, formal: string }
 // 貸借対照表の1行。年初も今も0円の科目は入れない。formal=e-Taxでの名前。違うときだけ入れる
 export struct Holding { name: string, formal: string, opening: string, amount: string }
+// 締め直すときに見せる、変わった残高
+export struct Change { name: string, before: string, after: string }
+// 家事按分の割合。account は accounts の番号
+export struct Ratio { account: int, percent: string }
 // 貸借対照表の1つの部
 export struct Part { name: string, opening: string, amount: string, rows: [Holding] }
 // 前のチャット。order=作った依頼の番号(なければ -1) waiting=その承認待ちの件数
@@ -48,6 +52,11 @@ export struct Message {
 }
 
 export global Data {
+    // まだ本物の帳簿につないでいない画面も出すか。モックだけ true
+    in-out property <bool> complete;
+    in-out property <string> fault; // 帳簿を読めなかったときの理由
+    in-out property <int> version; // 帳簿が変わるたびに増える。元帳を作り直すため
+
     in-out property <[Request]> requests;
     in-out property <int> request;
     in-out property <[Group]> groups;
@@ -91,7 +100,8 @@ export global Data {
     in-out property <[AccountGroup]> charts; // 設定に出す全部
     in-out property <[AccountGroup]> hits; // 選ぶ欄に出す分
     in-out property <int> hit: -1; // Enterで決まる科目
-    callback search-account(string, bool); // true なら、選ぶときに出さない科目も最初から並べる
+    // true なら、選ぶときに出さない科目も最初から並べる。最後は、並べる分類 0=すべて 1=資産と負債 2=費用
+    callback search-account(string, bool, int);
     callback show-account(int); // 次から選ぶときに出す
     callback move-hit(int);
     // 設定で開いている科目。account-kind が -1 なら開いていない。account-open が -1 なら新しい科目
@@ -137,20 +147,35 @@ export global Data {
     callback undo-delete();
 
     in-out property <[Entry]> entries;
+    // 一覧の絞り込み。month は 0 なら通年、filter は科目で -1 ならすべて
+    in-out property <string> query;
+    in-out property <int> month;
+    in-out property <int> filter: -1;
+    callback filtered();
     // 自動の行を一覧に混ぜるか
     in-out property <bool> show-auto;
     callback switch-auto(bool);
 
     in-out property <int> year: 2027;
+    in-out property <[string]> years: ["2028年", "2027年"]; // 新しい順
+    in-out property <int> newest: 2028; // years の最初の年
     callback switch-year(int);
-    // 申告が終わった年を締める。見本で締められるのは2027年だけ
-    in-out property <bool> last-closed;
-    out property <bool> closed: year == 2027 && last-closed; // いまの年を締めたか
-    out property <bool> open-behind: year == 2028 && !last-closed; // 前の年をまだ締めていないか
-    in-out property <int> last-waiting; // 2027年に残っている承認待ち
+    callback turned(); // モックで、年を切り替えたあとに呼ぶ
+    // 申告が終わった年を締める
+    in-out property <bool> closed; // いまの年を締めたか
+    in-out property <int> behind; // 前の年までに、まだ締めていない年。なければ 0
+    in-out property <bool> late; // その年の申告の期限を過ぎたか
+    in-out property <bool> closable; // いまの年を、もう締められるか
+    in-out property <int> closing; // 締めるか確かめる窓を出している年。出していなければ 0
+    in-out property <[Change]> changes; // 前に締めたときから変わった残高
+    in-out property <string> also-open; // 締めを外すと一緒に外れる年。確かめる窓を出すときだけ入る
+    callback ask-close(int);
+    callback close-year(int);
+    callback ask-reopen();
+    callback reopen();
+    in-out property <int> last-waiting; // 締める年に残っている承認待ち
     in-out property <int> last-missing;
     in-out property <bool> printing; // PDFにする前に、締めるか確かめる窓を出しているか
-    in-out property <bool> closing; // 確かめる窓を出しているか
 
     in-out property <[Rule]> rules: [
         { name: "家賃", accounts: "地代家賃 / 普通預金", amount: "80,000", months: [1,1,1,1,1,1,1,1,1,1,1,1] },
@@ -171,7 +196,7 @@ export global Data {
     callback fix-month(int, int, string) -> bool;
 
     in-out property <int> ledger; // 総勘定元帳で最初に開く科目
-    pure callback postings(int) -> [Posting]; // その科目の元帳
+    pure callback postings(int, int) -> [Posting]; // その科目の元帳。月は 0 なら通年
     pure callback find-account(string) -> int; // 名前から科目の番号を探す。なければ -1
     callback find-entry(int) -> int; // 仕訳の番号から一覧の行を探す。なければ -1
 
@@ -192,6 +217,7 @@ export global Data {
         { name: "年末の在庫", amount: "80,000", sign: "−", formal: "期末商品棚卸高" },
     ];
     in property <Figure> family: { name: "専従者給与", amount: "600,000", value: 600000 };
+    in property <Figure> reserve; // 貸倒引当金の繰入額 − 繰戻額。使っていなければ value は 0
     in property <Figure> gain: { name: "利益", amount: "1,152,300", value: 1152300 };
     in property <Part> assets: {
         name: "資産の部", opening: "800,000", amount: "1,940,300",
@@ -213,6 +239,20 @@ export global Data {
             { name: "今年の利益", formal: "青色申告特別控除前の所得金額", amount: "1,152,300" },
         ],
     };
+
+    // 設定の開始残高と家事按分
+    in-out property <[Leg]> openings;
+    in-out property <int> opening-year;
+    in-out property <string> opening-capital;
+    in-out property <bool> opening-dirty;
+    in-out property <string> opening-error;
+    callback type-opening(int, string);
+    callback add-opening(int);
+    callback save-opening();
+    in-out property <[Ratio]> ratios;
+    in-out property <string> ratio-error;
+    callback set-ratio(int, string);
+    callback add-ratio(int);
 
     // このPCで使えるAI。どれもなければ、AIの要る画面は出さない
     in-out property <bool> claude: true;

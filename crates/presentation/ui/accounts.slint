@@ -6,6 +6,7 @@ import { Data, AccountGroup } from "data.slint";
 // 科目1つ分のマス
 component Cell inherits Rectangle {
     in property <string> text;
+    in property <string> note; // 名前のすぐ横に添える説明
     in property <color> ink: Theme.ink;
     in property <bool> current;
     callback clicked();
@@ -17,7 +18,8 @@ component Cell inherits Rectangle {
     background: current ? Theme.accent-bg : area.has-hover && text != "" ? Theme.panel : transparent;
     accessible-role: button;
     accessible-label: text;
-    Label { x: 8px; width: parent.width - 10px; text: root.text; color: root.ink; font-size: 14px; }
+    name := Label { x: 8px; width: min(self.preferred-width, parent.width - 10px); text: root.text; color: root.ink; font-size: 14px; }
+    if root.note != "": Sub { x: name.x + name.width + 10px; width: parent.width - self.x - 2px; height: parent.height; text: root.note; font-size: 13px; }
     area := TouchArea { enabled: root.text != ""; mouse-cursor: self.enabled ? pointer : default; clicked => { root.clicked(); } }
 }
 
@@ -116,11 +118,11 @@ export component AccountSelect inherits Rectangle {
                                         property <int> at: r * 4 + c;
                                         property <int> id: at < g.ids.length ? g.ids[at] : -1;
                                         text: id < 0 ? "" : Data.accounts[id].name;
+                                        note: g.note;
                                         ink: id < 0 || Data.accounts[id].shown ? Theme.ink : Theme.sub;
                                         current: id >= 0 && id == (Data.hit >= 0 ? Data.hit : root.account);
                                         clicked => { root.pick(id); }
                                     }
-                                    if g.note != "": Sub { text: g.note; horizontal-stretch: 3; preferred-width: 0px; min-width: 0px; font-size: 13px; }
                                 }
                             }
                         }

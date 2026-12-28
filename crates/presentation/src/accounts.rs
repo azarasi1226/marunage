@@ -6,7 +6,7 @@ use slint::{Model, SharedString};
 use std::rc::Rc;
 
 /// 支払い方法で、事業主借に添える説明
-const OWN_MONEY: &str = "個人の財布・口座・カードで払ったとき";
+const OWN_MONEY: &str = "個人の財布・口座・カード";
 const AS_IS: &str = "そのままの名前で載せる";
 /// 画面での分類の順番
 const KINDS: [Kind; 5] = [Kind::Revenue, Kind::Expense, Kind::Asset, Kind::Liability, Kind::Equity];

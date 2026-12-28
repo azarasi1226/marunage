@@ -1,6 +1,6 @@
 // 仕訳の検索と入力。行を押すと、その場で開いて直せる
 import { Button, ComboBox, LineEdit, ListView } from "std-widgets.slint";
-import { Theme, Label, Sub, Yen, Row, Bar, Center, Check } from "parts.slint";
+import { Theme, Label, Sub, Yen, Row, Bar, Center, Check, AutoTag } from "parts.slint";
 import { SplitEditor } from "split.slint";
 import { Data, Entry, Leg } from "data.slint";
 import { AccountSelect } from "accounts.slint";
@@ -81,14 +81,9 @@ component EntryForm inherits Rectangle {
 }
 
 // 人が入れた仕訳ではないことの印。前の年を締めるまでの繰り越しは「仮」
-component AutoMark inherits Rectangle {
+component AutoMark inherits AutoTag {
     in property <int> kind;
-    width: 34px;
-    height: 18px;
-    border-radius: 9px;
-    border-width: 1px;
-    border-color: Theme.accent;
-    Text { text: root.kind == 2 && Data.behind > 0 ? "仮" : "自動"; color: Theme.accent; font-size: 11px; font-weight: 700; }
+    text: root.kind == 2 && Data.behind > 0 ? "仮" : "自動";
 }
 
 // 自動の行を開いたとき。金額は直せないので、もとの割合を変えに行く

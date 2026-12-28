@@ -1,6 +1,6 @@
 // 設定
 import { Button, ComboBox, LineEdit, ScrollView } from "std-widgets.slint";
-import { Theme, Label, Sub, Yen, Row, Tabs, Line, Bar, Center } from "parts.slint";
+import { Theme, Label, Sub, Yen, Row, Tabs, Line, Bar, Center, AutoTag } from "parts.slint";
 import { AccountList, AccountSelect } from "accounts.slint";
 import { Data, Leg, Ratio } from "data.slint";
 import { AiSettings } from "ai.slint";
@@ -45,8 +45,8 @@ export component SettingsPage inherits VerticalLayout {
     Bar {
         side: 8px;
         Tabs {
-            names: Data.complete ? ["開始残高", "勘定科目", "家事按分", "AI", "バックアップ", "表示"] : ["開始残高", "勘定科目", "家事按分", "表示"];
-            ids: Data.complete ? [0, 1, 2, 3, 4, 5] : [0, 1, 2, 5];
+            names: Data.complete ? ["開始残高", "勘定科目", "家事按分", "AI", "バックアップ", "表示"] : ["開始残高", "勘定科目", "家事按分", "バックアップ", "表示"];
+            ids: Data.complete ? [0, 1, 2, 3, 4, 5] : [0, 1, 2, 4, 5];
             current <=> root.tab; }
     }
     VerticalLayout {
@@ -87,9 +87,26 @@ export component SettingsPage inherits VerticalLayout {
                     Label { text: Data.ratio-error; color: Theme.remove; horizontal-stretch: 1; min-width: 0px; }
                 }
                 if root.tab == 3: AiSettings { }
+                if root.tab == 4: Row {
+                    height: 52px;
+                    Label { text: "保存先"; }
+                    Label { text: Data.backup-folder; color: Theme.sub; horizontal-stretch: 1; min-width: 0px; horizontal-alignment: right; }
+                    Center { Button { text: "変える"; clicked => { Data.choose-backup-folder(); } } }
+                }
+                if root.tab == 4: HorizontalLayout {
+                    spacing: 8px;
+                    Sub { text: "帳簿を変えた日は、ソフトを閉じるときに自動でも保存します"; horizontal-stretch: 1; min-width: 0px; }
+                    Button { text: "今すぐ保存"; primary: true; clicked => { Data.save-backup(); } }
+                }
+                if root.tab == 4 && Data.backup-error != "": Text { text: Data.backup-error; color: Theme.remove; wrap: word-wrap; }
                 if root.tab == 4: VerticalLayout {
-                    Row { height: 52px; Label { text: "最後のバックアップ"; horizontal-stretch: 1; } Label { text: "2027-07-31 10:15"; } }
-                    Row { height: 52px; Label { text: "保存先"; horizontal-stretch: 1; } Label { text: "ドキュメント\\まるなげ確定申告"; } VerticalLayout { alignment: center; Button { text: "変える"; } } }
+                    for b[i] in Data.backups: Row {
+                        height: 44px;
+                        Label { text: b.made; }
+                        if b.auto: Center { AutoTag { text: "自動"; } }
+                        Rectangle { horizontal-stretch: 1; }
+                        Center { Button { text: "戻す"; clicked => { Data.restoring = i; } } }
+                    }
                 }
                 if root.tab == 5: Row {
                     height: 52px;
@@ -104,7 +121,6 @@ export component SettingsPage inherits VerticalLayout {
                         }
                     }
                 }
-                if root.tab == 4: HorizontalLayout { alignment: end; spacing: 8px; Button { text: "バックアップから戻す"; } Button { text: "今すぐ保存"; primary: true; } }
             }
         }
     }

@@ -45,6 +45,9 @@ pub enum Error {
     NotClosed(u16),
     /// 何も入っていない年を締めようとした
     NothingToClose(u16),
+    /// 削除の案を直そうとした
+    DeleteDraft,
+    BadBackup,
     Storage(String),
 }
 
@@ -82,6 +85,8 @@ impl fmt::Display for Error {
             Self::CloseFirst(year) => write!(f, "先に{year}年を締めてください"),
             Self::NotClosed(year) => write!(f, "{year}年は締めていません"),
             Self::NothingToClose(year) => write!(f, "{year}年には、まだ何も入っていません"),
+            Self::DeleteDraft => write!(f, "削除の案は直せません"),
+            Self::BadBackup => write!(f, "このソフトのバックアップではないか、壊れています"),
             Self::Storage(e) => write!(f, "保存でエラーが起きました: {e}"),
         }
     }

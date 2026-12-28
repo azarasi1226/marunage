@@ -16,9 +16,11 @@ domain = { path = "crates/domain" }
 application = { path = "crates/application" }
 infrastructure = { path = "crates/infrastructure" }
 presentation = { path = "crates/presentation" }
-rusqlite = { version = "0.44.0", features = ["bundled"] }
-slint = { version = "1.19.1", default-features = false, features = ["std", "backend-winit", "renderer-software", "compat-1-2"] }
+rusqlite = { version = "0.44.0", features = ["bundled", "backup"] }
+slint = { version = "1.19.1", default-features = false, features = ["std", "backend-winit", "renderer-software", "compat-1-2", "raw-window-handle-06"] }
 slint-build = "1.19.1"
+rfd = "0.18.0"
+dirs = "7.0.0"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 
 [profile.release]

@@ -12,6 +12,11 @@ pub struct Closings {
     pub through: Option<u16>,
 }
 
+/// 締めた年は変えられない。`through` は、締めている一番新しい年
+pub fn check_open(through: Option<u16>, year: u16) -> Result<()> {
+    if through.is_some_and(|y| year <= y) { Err(Error::Closed(year)) } else { Ok(()) }
+}
+
 impl Closings {
     /// 次に締める年
     pub fn next(&self) -> Option<u16> {
@@ -30,7 +35,7 @@ impl Closings {
     }
 
     pub fn check_reopen(&self, year: u16) -> Result<()> {
-        if self.through.is_some_and(|y| year <= y) { Ok(()) } else { Err(Error::NotClosed(year)) }
+        if check_open(self.through, year).is_err() { Ok(()) } else { Err(Error::NotClosed(year)) }
     }
 }
 

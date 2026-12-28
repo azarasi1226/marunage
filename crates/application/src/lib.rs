@@ -8,6 +8,7 @@
 
 mod account;
 mod assistant;
+mod backup;
 mod closing;
 mod draft;
 mod entry;
@@ -20,6 +21,7 @@ mod theme;
 
 pub use account::AccountInput;
 pub use assistant::Assistant;
+pub use backup::{Backup, BackupStore};
 pub use closing::Change;
 pub use domain::{
     Account, AccountRepository, Action, AutoKind, ClosingRepository, Draft, DraftBody, DraftLine, DraftRepository,
@@ -44,6 +46,7 @@ pub trait Store:
     + ClosingRepository
     + StockRepository
     + ThemeRepository
+    + BackupStore
     + EntriesQueryService
     + HistoryQueryService
     + PendingQueryService
@@ -60,6 +63,7 @@ impl<T> Store for T where
         + ClosingRepository
         + StockRepository
         + ThemeRepository
+        + BackupStore
         + EntriesQueryService
         + HistoryQueryService
         + PendingQueryService

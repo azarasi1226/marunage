@@ -1,15 +1,15 @@
 //! 年の締め。
 use super::{SqliteLedger, storage};
-use domain::{Balances, ClosingRepository, Error, Result};
+use domain::{Balances, ClosingRepository, Result};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 
-fn closed_through(db: &Connection) -> Result<Option<u16>> {
+pub(super) fn closed_through(db: &Connection) -> Result<Option<u16>> {
     db.query_row("SELECT MAX(year) FROM closed_years", [], |r| r.get(0)).map_err(storage)
 }
 
-/// 締めた年なら止める
+/// 保存の直前に、締めた年でないか確かめる
 pub(super) fn check_open(db: &Connection, year: u16) -> Result<()> {
-    if closed_through(db)?.is_some_and(|y| year <= y) { Err(Error::Closed(year)) } else { Ok(()) }
+    domain::check_open(closed_through(db)?, year)
 }
 
 impl ClosingRepository for SqliteLedger {

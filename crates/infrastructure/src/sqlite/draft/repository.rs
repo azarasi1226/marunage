@@ -41,9 +41,6 @@ impl DraftRepository for SqliteLedger {
     fn edit_draft(&mut self, seen: &Draft, body: &DraftBody) -> Result<()> {
         let tx = self.begin()?;
         check_seen(&tx, seen)?;
-        if seen.body.is_none() {
-            return Err(Error::Storage("削除の案は直せません".into()));
-        }
         tx.execute("DELETE FROM draft_lines WHERE draft_id=?", [seen.id]).map_err(storage)?;
         write_body(&tx, seen.id, body)?;
         tx.commit().map_err(storage)

@@ -1,9 +1,13 @@
 //! 帳簿をSQLiteに保存する。
 use domain::{Error, Result};
 use rusqlite::{Connection, TransactionBehavior};
-use std::{path::Path, time::Duration};
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 mod account;
+mod backup;
 mod closing;
 mod draft;
 mod entry;
@@ -25,6 +29,10 @@ const MIGRATIONS: [&str; 7] = [
 
 pub struct SqliteLedger {
     db: Connection,
+    /// 開いたときの、変更の数。いまと違えば、帳簿を変えている
+    opened_at: u64,
+    /// 選んでいないときの、バックアップの保存先
+    backup_folder: PathBuf,
 }
 
 fn storage(e: rusqlite::Error) -> Error {
@@ -43,24 +51,38 @@ impl SqliteLedger {
         }
         let db = Connection::open(path).map_err(storage)?;
         db.pragma_update(None, "journal_mode", "WAL").map_err(storage)?;
-        Self::setup(db)
+        // 帳簿の形を変える前に、元のまま隣に残す
+        let done = version(&db)?;
+        let old = path.with_extension(format!("v{done}.db"));
+        if (1..MIGRATIONS.len()).contains(&done) && !old.exists() {
+            backup::save(&db, &old)?;
+        }
+        Self::setup(db, path.with_file_name("backup"))
     }
     pub fn in_memory() -> Result<Self> {
-        Self::setup(Connection::open_in_memory().map_err(storage)?)
+        Self::setup(Connection::open_in_memory().map_err(storage)?, std::env::temp_dir().join("marunage-backup"))
     }
-    fn setup(mut db: Connection) -> Result<Self> {
+    /// バックアップの保存先を選んでいないときに使うフォルダ
+    pub fn with_backup_folder(self, backup_folder: PathBuf) -> Self {
+        Self { backup_folder, ..self }
+    }
+    fn setup(mut db: Connection, backup_folder: PathBuf) -> Result<Self> {
         db.busy_timeout(Duration::from_secs(5)).map_err(storage)?;
         db.pragma_update(None, "foreign_keys", true).map_err(storage)?;
         migrate(&mut db)?;
-        Ok(Self { db })
+        Ok(Self { opened_at: db.total_changes(), db, backup_folder })
     }
+}
+
+fn version(db: &Connection) -> Result<usize> {
+    let done: i64 = db.pragma_query_value(None, "user_version", |r| r.get(0)).map_err(storage)?;
+    Ok(usize::try_from(done).unwrap_or(usize::MAX))
 }
 
 /// 済んだ番号を user_version に残し、続きだけを実行する
 fn migrate(db: &mut Connection) -> Result<()> {
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate).map_err(storage)?;
-    let done: i64 = tx.pragma_query_value(None, "user_version", |r| r.get(0)).map_err(storage)?;
-    let done = usize::try_from(done).unwrap_or(usize::MAX);
+    let done = version(&tx)?;
     if done > MIGRATIONS.len() {
         return Err(Error::Storage("帳簿が、このソフトより新しい版で作られています".into()));
     }

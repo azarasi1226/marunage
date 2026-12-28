@@ -1,6 +1,6 @@
 use super::{action_text, read_action, read_side, side_text};
-use crate::sqlite::{SqliteLedger, broken, closing::check_open, storage};
-use domain::{Action, Amount, Entry, EntryBody, EntryRepository, Error, Line, Result, Revision};
+use crate::sqlite::{SqliteLedger, broken, closing::closed_through, storage};
+use domain::{Action, Amount, Date, Entry, EntryBody, EntryRepository, Error, Line, Result, Revision};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 
 impl EntryRepository for SqliteLedger {
@@ -69,19 +69,15 @@ pub(in crate::sqlite) fn write_revision(tx: &Connection, new: &Revision, draft: 
             }
         }
     };
-    // 締めた年には足せず、締めた年から動かすことも、消すこともできない
-    let old: Option<u16> = tx
+    let old: Option<Date> = tx
         .query_row(
-            "SELECT CAST(substr(date, 1, 4) AS INTEGER) FROM entry_revisions
-              WHERE entry_no=? AND date IS NOT NULL ORDER BY rev DESC LIMIT 1",
+            "SELECT date FROM entry_revisions WHERE entry_no=? AND date IS NOT NULL ORDER BY rev DESC LIMIT 1",
             [no],
-            |r| r.get(0),
+            |r| r.get::<_, String>(0)?.parse().map_err(broken),
         )
         .optional()
         .map_err(storage)?;
-    for year in new.body.as_ref().map(|b| b.date().year()).into_iter().chain(old) {
-        check_open(tx, year)?;
-    }
+    new.check_open(old, closed_through(tx)?)?;
     for (i, l) in new.body.iter().flat_map(|b| b.lines()).enumerate() {
         let name: String = tx
             .query_row("SELECT name FROM accounts WHERE id=?", [l.account_id()], |r| r.get(0))

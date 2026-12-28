@@ -1,4 +1,5 @@
 use super::EntryBody;
+use crate::{Date, Result, check_open};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
@@ -49,8 +50,38 @@ impl Revision {
         Self::change(no, rev, Action::Restore, Some(body), "")
     }
 
+    /// 締めた年には足せず、締めた年から動かすことも、消すこともできない。
+    /// `old` は今の日付、`through` は締めている一番新しい年
+    pub fn check_open(&self, old: Option<Date>, through: Option<u16>) -> Result<()> {
+        let new = self.body.as_ref().map(EntryBody::date);
+        new.into_iter().chain(old).try_for_each(|date| check_open(through, date.year()))
+    }
+
     fn change(no: i64, rev: i64, action: Action, body: Option<EntryBody>, reason: &str) -> Self {
         let reason = Some(reason.trim()).filter(|r| !r.is_empty()).map(str::to_owned);
         Self { opening: false, target: Some((no, rev)), action, body, reason }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Amount, Error, Line, Side};
+
+    #[test]
+    fn closed_years_stay_as_they_are() {
+        let date = |year| Date::new(year, 6, 13).unwrap();
+        let line = |side, id| Line::new(side, id, Amount::new(5).unwrap()).unwrap();
+        let body =
+            |year| EntryBody::new(date(year), "電気代", "", vec![line(Side::Debit, 1), line(Side::Credit, 2)]).unwrap();
+        let (closed, open) = (Some(date(2027)), Some(date(2028)));
+        let check = |new: Revision, old| new.check_open(old, Some(2027));
+        assert_eq!(check(Revision::create(body(2027)), None), Err(Error::Closed(2027)));
+        assert_eq!(check(Revision::create(body(2028)), None), Ok(()));
+        assert_eq!(check(Revision::update(1, 1, body(2028), ""), closed), Err(Error::Closed(2027)));
+        assert_eq!(check(Revision::update(1, 1, body(2027), ""), open), Err(Error::Closed(2027)));
+        assert_eq!(check(Revision::delete(1, 1, ""), closed), Err(Error::Closed(2027)));
+        assert_eq!(check(Revision::delete(1, 1, ""), open), Ok(()));
+        assert_eq!(Revision::create(body(2020)).check_open(None, None), Ok(()));
     }
 }

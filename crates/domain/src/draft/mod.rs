@@ -121,6 +121,11 @@ pub struct Draft {
 }
 
 impl Draft {
+    /// 削除の案には、直す内容がない
+    pub fn check_edit(&self) -> Result<()> {
+        if self.body.is_some() { Ok(()) } else { Err(Error::DeleteDraft) }
+    }
+
     /// 承認できない理由。承認できるなら `None`
     pub fn problem(&self) -> Option<Error> {
         self.revision().err()

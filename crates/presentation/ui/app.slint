@@ -8,7 +8,7 @@ import { BooksPage } from "books.slint";
 import { ImportPage } from "import.slint";
 import { SettingsPage } from "settings.slint";
 import { ChatPanel } from "chat.slint";
-import { ClosedStrip, BehindStrip, CloseDialog, ReopenDialog, PrintDialog } from "closing.slint";
+import { ClosedStrip, BehindStrip, CloseDialog, ReopenDialog, PrintDialog, RestoreDialog } from "closing.slint";
 
 export { Data }
 
@@ -275,5 +275,6 @@ export component AppWindow inherits Window {
     if Data.closing > 0: CloseDialog { }
     if Data.also-open != "": ReopenDialog { }
     if Data.printing: PrintDialog { }
+    if Data.restoring >= 0: RestoreDialog { }
     RenameOutside { }
 }

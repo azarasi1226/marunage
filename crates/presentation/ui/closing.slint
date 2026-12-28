@@ -102,3 +102,11 @@ export component PrintDialog inherits Dialog {
     Button { text: "このままPDFにする"; clicked => { Data.printing = false; } }
     Button { text: Data.behind + "年を締めてからPDFにする"; primary: true; clicked => { Data.printing = false; Data.close-year(Data.behind); } }
 }
+
+// 帳簿をバックアップに戻すとき
+export component RestoreDialog inherits Dialog {
+    title: Data.backups[Data.restoring].made + "の帳簿に戻す";
+    text: "このあとに入れた仕訳や設定はなくなります。いまの帳簿は、戻す前に保存しておきます。";
+    Button { text: "やめる"; clicked => { Data.restoring = -1; } }
+    Button { text: "戻す"; primary: true; clicked => { Data.restore-backup(Data.restoring); Data.restoring = -1; } }
+}

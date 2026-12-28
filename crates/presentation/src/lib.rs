@@ -1,6 +1,6 @@
 //! 画面(Slint)。入力を渡して機能を呼び、返ってきたものを表示するだけ。
 //! 決まりや計算をここに書かない。
-use application::{Account, AutoEntryView, Ledger, Place, Result, Theme, format_yen};
+use application::{Account, AutoEntryView, Backup, Ledger, Place, Result, Theme, format_yen};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
 use std::{
     cell::{Cell, RefCell},
@@ -9,6 +9,7 @@ use std::{
 use ui::{AppWindow, Data};
 
 mod accounts;
+mod backup;
 mod books;
 mod journal;
 mod settings;
@@ -41,6 +42,8 @@ struct App {
     choices: RefCell<Vec<Place>>,
     /// 開始残高の、見ている版
     opening_rev: Cell<i64>,
+    /// 一覧に出しているバックアップ
+    backups: RefCell<Vec<Backup>>,
 }
 
 /// 画面を開き、閉じられるまで動かす
@@ -69,11 +72,13 @@ pub fn run(ledger: Ledger, today: Today) -> std::result::Result<(), Box<dyn std:
         deleted: Cell::default(),
         choices: RefCell::default(),
         opening_rev: Cell::default(),
+        backups: RefCell::default(),
     });
     accounts::wire(&app, &data);
     journal::wire(&app, &data);
     books::wire(&app, &data);
     settings::wire(&app, &data);
+    backup::wire(&app, &data);
     split::wire(&window);
     app.load(true)?;
     data.set_ledger(app.index_of("普通預金"));
@@ -98,7 +103,11 @@ impl App {
                 accounts::show(self, data)?;
                 books::show(self, data)?;
                 journal::show(self, data)?;
-                if settings { settings::show(self, data) } else { Ok(()) }
+                if settings {
+                    settings::show(self, data)?;
+                    backup::show(self, data);
+                }
+                Ok(())
             })();
             data.set_version(data.get_version() + 1);
         });

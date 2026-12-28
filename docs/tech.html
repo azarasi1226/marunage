@@ -66,13 +66,15 @@
 <tr><td>中核のテスト</td><td>WSLで<code>cargo test</code>。画面なしで動く</td></tr>
 <tr><td>Windows用のビルド</td><td>WSLから<code>cargo-xwin</code>。<code>azarasi-voice</code>と同じ方法</td></tr>
 <tr><td>画面のテスト</td><td>判断や計算は中核に置いて<code>cargo test</code>で確かめる。見た目と操作は、Windowsで動かして確認する</td></tr>
-<tr><td>データベースの更新</td><td><code>crates/infrastructure/migrations/</code>を番号順に実行し、済んだ番号を<code>PRAGMA user_version</code>に残す。更新の前にバックアップを取る</td></tr>
+<tr><td>データベースの更新</td><td><code>crates/infrastructure/migrations/</code>を番号順に実行し、済んだ番号を<code>PRAGMA user_version</code>に残す。更新の前に、元の帳簿を隣に<code>.v5.db</code>のような名前で残す</td></tr>
 </tbody></table></div>
 
 <h2>バージョン</h2>
 <div class="scroll"><table><thead><tr><th>名前</th><th>安定版</th><th>ライセンス</th></tr></thead><tbody>
 <tr><td><a href="https://crates.io/crates/slint">slint</a></td><td>1.19.1</td><td>GPL-3.0、無料ライセンス、有料版から選ぶ</td></tr>
 <tr><td><a href="https://crates.io/crates/rusqlite">rusqlite</a></td><td>0.44.0</td><td>MIT</td></tr>
+<tr><td><a href="https://crates.io/crates/rfd">rfd</a></td><td>0.18.0</td><td>MIT。フォルダを選ぶ窓</td></tr>
+<tr><td><a href="https://crates.io/crates/dirs">dirs</a></td><td>7.0.0</td><td>MITかApache-2.0。ドキュメントなどの場所</td></tr>
 <tr><td><a href="https://crates.io/crates/rmcp">rmcp</a></td><td>3.17.0</td><td>Apache-2.0</td></tr>
 <tr><td>csv / encoding_rs / typst</td><td>1.4.0 / 0.8.44 / 0.15.1</td><td>未確認</td></tr>
 </tbody></table></div>

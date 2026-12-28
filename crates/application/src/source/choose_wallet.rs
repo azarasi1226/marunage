@@ -1,15 +1,14 @@
 use crate::{AccountRepository, Result, SourceRepository};
-use domain::{Role, find_account, role_id};
+use domain::find_account;
 
-/// どの口座やカードかを決める。`None` なら、個人のお金
+/// 何で払ったかを決める
 pub fn choose_wallet(
     store: &mut (impl SourceRepository + AccountRepository + ?Sized),
     id: i64,
-    account_id: Option<i64>,
+    account_id: i64,
 ) -> Result<()> {
     let mut source = store.find_source(id)?;
     let accounts = store.accounts()?;
-    let id = account_id.map_or_else(|| role_id(&accounts, Role::OwnerLoan), Ok)?;
-    source.choose_account(find_account(&accounts, id)?)?;
+    source.choose_account(find_account(&accounts, account_id)?)?;
     store.save_source(&source).map(|_| ())
 }

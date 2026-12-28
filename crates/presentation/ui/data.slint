@@ -21,14 +21,14 @@ export struct Bundle { first: int, name: string, count: int, total: string, reas
 export struct Group { bundles: [Bundle], count: int, twins: int, all-checked: bool } // twins=二重かもしれないものの数
 // 1回の依頼
 export struct Request { title: string, made: string, count: int, asking: int } // asking=確認が必要な残りの件数
-// 明細か領収書のファイル。size=明細の件数か、領収書の金額 days=期間か日付 note=店の名前や、読めなかった理由など account=どの口座か。accounts の番号 wallet=account が -1 のときに出す名前 receipt=領収書か own=個人のお金も選べるか
-export struct File { id: int, name: string, size: string, days: string, note: string, state: int, account: int, wallet: string, receipt: bool, own: bool } // 0=これから仕分ける 1=同じファイル 2=読んでいる 3=読めない
+// 明細か領収書のファイル。size=明細の件数か、領収書の金額 days=期間か日付 note=店の名前や、読めなかった理由など account=どの口座か。accounts の番号 receipt=領収書か own=事業主借も選べるか
+export struct File { id: int, name: string, size: string, days: string, note: string, state: int, account: int, receipt: bool, own: bool } // 0=これから仕分ける 1=同じファイル 2=読んでいる 3=読めない
 // 仕訳の版。title=「1版 作成」など
 export struct Version { title: string, made: string, detail: string }
 // 科目。kind は kinds の番号。place=帳票の中の場所 shown=選ぶときに出すか fixed=計算に使うので変えられない own=自分で足した share=家事按分で仕事に使う割合(%)。按分しなければ空
 export struct Account { name: string, reading: string, kind: int, place: string, shown: bool, fixed: bool, own: bool, share: string }
-// 1つの分類の科目。ids は accounts の番号
-export struct AccountGroup { kind: int, ids: [int], addable: bool }
+// 1つの分類の科目。ids は accounts の番号 note=1つだけの科目に添える説明
+export struct AccountGroup { kind: int, ids: [int], addable: bool, note: string }
 // 借方か貸方の1行。account は accounts の番号。まだ選んでいなければ -1
 export struct Leg { account: int, amount: string }
 // 仕訳。rev=見ている版 auto=自動で計算した行。0=人が入れた 1=家事按分 2=前の年からの繰り越し 3=使い始めの残高
@@ -119,7 +119,7 @@ export global Data {
     in-out property <[AccountGroup]> charts; // 設定に出す全部
     in-out property <[AccountGroup]> hits; // 選ぶ欄に出す分
     in-out property <int> hit: -1; // Enterで決まる科目
-    // true なら、選ぶときに出さない科目も最初から並べる。最後は、並べる分類 0=すべて 1=資産と負債 2=費用
+    // true なら、選ぶときに出さない科目も最初から並べる。最後は、並べる分類 0=すべて 1=資産と負債 2=費用 3=支払い方法 4=支払い方法と事業主借
     callback search-account(string, bool, int);
     callback show-account(int); // 次から選ぶときに出す
     callback move-hit(int);

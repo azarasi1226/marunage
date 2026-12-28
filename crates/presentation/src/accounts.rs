@@ -1,10 +1,12 @@
 //! 科目を選ぶ欄と、設定の科目。
 use super::{App, list};
 use crate::ui::{Account as Row, AccountGroup, Data};
-use application::{Account, AccountInput, Kind, Place, Result, Statement};
+use application::{Account, AccountInput, Kind, Place, Result, Role, Statement};
 use slint::{Model, SharedString};
 use std::rc::Rc;
 
+/// 支払い方法で、事業主借に添える説明
+const OWN_MONEY: &str = "個人の財布・口座・カードで払ったとき";
 const AS_IS: &str = "そのままの名前で載せる";
 /// 画面での分類の順番
 const KINDS: [Kind; 5] = [Kind::Revenue, Kind::Expense, Kind::Asset, Kind::Liability, Kind::Equity];
@@ -40,7 +42,7 @@ fn groups(app: &App, hits: &[Account], keep: impl Fn(&Kind) -> bool) -> slint::M
     list(KINDS.iter().enumerate().filter(|(_, k)| keep(k)).map(|(i, kind)| {
         let ids = hits.iter().filter(|a| a.kind == *kind).map(|a| app.index(a.id));
         // 資本は事業主借と元入金だけなので、足せない
-        AccountGroup { kind: i as i32, ids: list(ids), addable: *kind != Kind::Equity }
+        AccountGroup { kind: i as i32, ids: list(ids), addable: *kind != Kind::Equity, note: "".into() }
     }))
 }
 
@@ -73,14 +75,20 @@ pub fn wire(app: &Rc<App>, data: &Data) {
                 1 => matches!(account.kind, Kind::Asset | Kind::Liability) && !account.is_fixed(),
                 2 => account.kind == Kind::Expense,
                 // はじめは支払いに使う科目だけを並べ、検索ではほかの資産と負債も出す
-                3 if blank => account.is_wallet(&a.places),
-                3 => matches!(account.kind, Kind::Asset | Kind::Liability) && !account.is_fixed(),
+                4 if account.role == Some(Role::OwnerLoan) => true,
+                3 | 4 if blank => account.is_wallet(&a.places),
+                3 | 4 => matches!(account.kind, Kind::Asset | Kind::Liability) && !account.is_fixed(),
                 _ => true,
             };
             let found: Vec<_> = found.unwrap_or_default().into_iter().filter(keep).collect();
             // Enterで決まる科目
             data.set_hit(found.first().filter(|_| !blank).map_or(-1, |first| a.index(first.id)));
-            data.set_hits(groups(&a, &found, |k| found.iter().any(|a| a.kind == *k)));
+            let groups = groups(&a, &found, |k| found.iter().any(|a| a.kind == *k));
+            let own = groups.iter().position(|g| scope == 4 && KINDS[g.kind as usize] == Kind::Equity);
+            if let Some((i, group)) = own.and_then(|i| Some((i, groups.row_data(i)?))) {
+                groups.set_row_data(i, AccountGroup { note: OWN_MONEY.into(), ..group });
+            }
+            data.set_hits(groups);
         });
     });
     let a = app.clone();

@@ -22,9 +22,8 @@ component FileRow inherits Row {
         width: 170px;
         if root.waiting && !Data.sorting && !Data.complete: AccountSelect {
             account: root.file.account;
-            hint: root.file.wallet;
-            extra: root.file.own ? "個人のお金" : "";
-            scope: 3;
+            hint: "選ぶ";
+            scope: root.file.own ? 4 : 3;
             chosen(i) => { Data.choose-wallet(root.file.id, i); }
         }
         // 仕分けられないときは、代わりにその印を出す
@@ -38,7 +37,7 @@ component FileRow inherits Row {
                 fill: root.file.state == 3 ? Theme.remove-bg : Theme.panel;
             }
         }
-        if root.waiting && Data.sorting && !Data.complete: Label { text: root.file.account >= 0 ? Data.accounts[root.file.account].name : root.file.wallet; min-width: 0px; }
+        if root.waiting && Data.sorting && !Data.complete: Label { text: root.file.account >= 0 ? Data.accounts[root.file.account].name : "選ぶ"; min-width: 0px; }
     }
     Center {
         width: 28px;

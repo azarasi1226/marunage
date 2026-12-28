@@ -178,7 +178,7 @@ impl Ledger {
         source::save_read(&mut *self.store, read)
     }
 
-    pub fn choose_wallet(&mut self, id: i64, account_id: Option<i64>) -> Result<()> {
+    pub fn choose_wallet(&mut self, id: i64, account_id: i64) -> Result<()> {
         source::choose_wallet(&mut *self.store, id, account_id)
     }
 

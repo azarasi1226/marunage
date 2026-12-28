@@ -18,9 +18,6 @@ use std::{
     time::Duration,
 };
 
-/// 事業のものではない財布や口座から払ったときの、画面での名前
-const PRIVATE: &str = "個人のお金";
-
 const SAME: i32 = 1;
 const READING: i32 = 2;
 const FAILED: i32 = 3;
@@ -128,8 +125,6 @@ pub fn show(app: &App, data: &Data) -> Result<()> {
         account: -1,
         ..Default::default()
     });
-    // 事業主借は、画面では選べる名前にする
-    let private = app.index_of("事業主借");
     let saved = sources.iter().map(|s| File {
         id: s.id as i32,
         name: (&s.name).into(),
@@ -142,8 +137,7 @@ pub fn show(app: &App, data: &Data) -> Result<()> {
         state: 0,
         receipt: s.kind == SourceKind::Receipt,
         own: s.kind != SourceKind::Csv,
-        wallet: if app.index(s.account_id) == private { PRIVATE } else { "選ぶ" }.into(),
-        account: Some(app.index(s.account_id)).filter(|i| *i != private).unwrap_or(-1),
+        account: app.index(s.account_id),
     });
     let (papers, files): (Vec<_>, Vec<_>) = passing.chain(saved).partition(|f| f.receipt);
     data.set_papers(list(papers));
@@ -378,7 +372,7 @@ pub fn wire(app: &Rc<App>, data: &Data) {
     });
     let a = app.clone();
     data.on_choose_wallet(move |id, account| {
-        let chosen = a.ledger.borrow_mut().choose_wallet(id.into(), (account >= 0).then(|| a.account_id(account)));
+        let chosen = a.ledger.borrow_mut().choose_wallet(id.into(), a.account_id(account));
         a.intake.borrow_mut().error = chosen.err().map(|e| e.to_string()).unwrap_or_default();
         update(&a);
     });

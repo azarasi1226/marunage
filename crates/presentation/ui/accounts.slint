@@ -26,7 +26,7 @@ export component AccountSelect inherits Rectangle {
     in property <int> account: -1; // -1 はまだ選んでいない
     in property <string> hint: "科目を選ぶ";
     in property <string> extra; // 科目のほかに選べるもの
-    in property <int> scope; // 並べる分類。0=すべて 1=資産と負債 2=費用 3=支払い方法
+    in property <int> scope; // 並べる分類。0=すべて 1=資産と負債 2=費用 3=支払い方法 4=支払い方法と事業主借
     in property <bool> all; // 選ぶときに出さない科目も最初から並べる。帳簿を見るときに使う
     callback chosen(int); // extra を選んだら -1
     function open() {
@@ -112,7 +112,7 @@ export component AccountSelect inherits Rectangle {
                             VerticalLayout {
                                 horizontal-stretch: 1;
                                 for r in ceil(g.ids.length / 4): HorizontalLayout {
-                                    for c in 4: Cell {
+                                    for c in g.note == "" ? 4 : 1: Cell {
                                         property <int> at: r * 4 + c;
                                         property <int> id: at < g.ids.length ? g.ids[at] : -1;
                                         text: id < 0 ? "" : Data.accounts[id].name;
@@ -120,6 +120,7 @@ export component AccountSelect inherits Rectangle {
                                         current: id >= 0 && id == (Data.hit >= 0 ? Data.hit : root.account);
                                         clicked => { root.pick(id); }
                                     }
+                                    if g.note != "": Sub { text: g.note; horizontal-stretch: 3; preferred-width: 0px; min-width: 0px; font-size: 13px; }
                                 }
                             }
                         }

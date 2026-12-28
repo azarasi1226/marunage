@@ -180,8 +180,8 @@ fn bad_files_and_answers_change_nothing() {
     assert_eq!(d.sort(id, &ai(SORTED)), Err(Error::NoWallet));
     let find = |d: &Desk, name: &str| d.ledger.accounts().unwrap().into_iter().find(|a| a.name == name).unwrap().id;
     let (fee, card) = (find(&d, "通信費"), find(&d, "未払金"));
-    assert_eq!(d.ledger.choose_wallet(id, Some(fee)), Err(Error::NotWallet));
-    d.ledger.choose_wallet(id, Some(card)).unwrap();
+    assert_eq!(d.ledger.choose_wallet(id, fee), Err(Error::NotWallet));
+    d.ledger.choose_wallet(id, card).unwrap();
     assert!(d.sort(id, &ai("だめ")).is_err());
     assert!(d.ledger.pending().unwrap().is_empty() && d.first().id == id);
     d.ledger.remove_source(id).unwrap();
@@ -300,7 +300,7 @@ fn a_receipt_and_its_statement_are_twins() {
     // 別の領収書どうしは、同じ金額でも別の買い物とみなす。払ったところも違うとき
     let c = d.read("c.png", png(2), &receipt).unwrap().unwrap();
     let cash = d.ledger.accounts().unwrap().into_iter().find(|a| a.name == "現金").unwrap().id;
-    d.ledger.choose_wallet(c, Some(cash)).unwrap();
+    d.ledger.choose_wallet(c, cash).unwrap();
     d.sort(c, &ai(sorted)).unwrap();
     assert!(all(&d).last().unwrap().draft.twin.is_none());
 }

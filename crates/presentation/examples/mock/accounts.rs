@@ -121,7 +121,9 @@ fn groups(data: &Data, hit: impl Fn(&Account) -> bool) -> Vec<AccountGroup> {
         VecModel::from_iter(hits)
     };
     // 資本は事業主借と元入金だけなので、足せない
-    (0..=EQUITY).map(|kind| AccountGroup { kind, ids: ModelRc::new(ids(kind)), addable: kind != EQUITY }).collect()
+    (0..=EQUITY)
+        .map(|kind| AccountGroup { kind, ids: ModelRc::new(ids(kind)), addable: kind != EQUITY, note: "".into() })
+        .collect()
 }
 
 /// 設定の一覧を作り直す

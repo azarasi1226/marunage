@@ -35,7 +35,7 @@ fn read(db: &Connection, id: i64) -> rusqlite::Result<Draft> {
             .prepare_cached("SELECT side, account_id, amount FROM draft_lines WHERE draft_id=? ORDER BY line_no")?
             .query_map([id], |r| {
                 let amount = r.get::<_, Option<i64>>(2)?.map(Amount::new).transpose().map_err(broken)?;
-                Ok(DraftLine { side: read_side(r, 0)?, account_id: r.get(1)?, amount })
+                Ok(DraftLine { side: read_side(r, 0)?, account_id: r.get::<_, Option<i64>>(1)?.unwrap_or(0), amount })
             })?
             .collect::<rusqlite::Result<_>>()?;
         Some(DraftBody { date, summary, partner, lines })

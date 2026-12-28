@@ -14,6 +14,7 @@ pub fn find(app: &App, ledger: &Ledger, year: u16) -> Result<Recurrings> {
 fn row(r: &RecurringView) -> Rule {
     let state = |s| match s {
         MonthState::Came => 1,
+        MonthState::Waiting => 2,
         MonthState::Missing => 3,
         MonthState::Blank => 4,
         MonthState::Excused => 5,

@@ -916,27 +916,7 @@ fn render(window: &AppWindow, state: &State, notice: &str) {
     }
     count_missing(&data);
 
-    // 並びが同じなら、変わったカードだけを描き直す
-    let old = data.get_groups();
-    let ids =
-        |g: &Group| -> Vec<Vec<i32>> { g.bundles.iter().map(|b| b.cards.iter().map(|c| c.id).collect()).collect() };
-    if old.row_count() != groups.len() {
-        data.set_groups(ModelRc::new(VecModel::from(groups.to_vec())));
-        return;
-    }
-    for (i, new) in groups.into_iter().enumerate() {
-        let was = old.row_data(i).unwrap();
-        if ids(&was) != ids(&new) {
-            old.set_row_data(i, new);
-            continue;
-        }
-        for (n, b) in new.bundles.iter().enumerate() {
-            let cards = was.bundles.row_data(n).unwrap().cards;
-            update(&cards, b.cards.iter());
-            put(&was.bundles, n, Bundle { cards, ..b });
-        }
-        put(&old, i, Group { bundles: was.bundles, ..new });
-    }
+    presentation::review::put_groups(&data, groups.to_vec());
 }
 
 fn show_waiting(data: &Data) {

@@ -189,6 +189,7 @@ pub fn wire(app: &Rc<App>, data: &Data) {
                 Ok((changes, stock_missing, missing)) => {
                     data.set_stock_missing(stock_missing);
                     data.set_last_missing(missing as i32);
+                    data.set_last_waiting(super::review::left(&a, year as u16) as i32);
                     data.set_changes(list(changes.into_iter().map(row)));
                     data.set_closing(year);
                 }

@@ -5,7 +5,7 @@ use std::collections::HashSet;
 mod repository;
 pub use repository::DraftRepository;
 
-/// 下書きの行。金額は未定でもよい
+/// 下書きの行。科目が決まっていなければ `account_id` は0。金額も未定でよい
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DraftLine {
     pub side: Side,
@@ -25,6 +25,9 @@ pub struct DraftBody {
 impl DraftBody {
     /// 帳簿に入れられる形にする。足りないものがあれば理由を返す
     pub fn complete(&self) -> Result<EntryBody> {
+        if self.lines.iter().any(|l| l.account_id == 0) {
+            return Err(Error::NoAccount);
+        }
         let lines = self
             .lines
             .iter()
@@ -34,6 +37,33 @@ impl DraftBody {
             })
             .collect::<Result<_>>()?;
         EntryBody::new(self.date.ok_or(Error::BadDate)?, &self.summary, &self.partner, lines)
+    }
+
+    /// 決まっていない科目を入れる
+    pub fn choose(mut self, account: impl Fn(Side) -> i64) -> Self {
+        self.lines.iter_mut().filter(|l| l.account_id == 0).for_each(|l| l.account_id = account(l.side));
+        self
+    }
+
+    /// 決まっていない金額を入れる
+    pub fn fill(mut self, amount: Amount) -> Self {
+        self.lines.iter_mut().filter(|l| l.amount.is_none()).for_each(|l| l.amount = Some(amount));
+        self
+    }
+
+    /// 借方と貸方に、科目が1つずつか
+    pub fn is_simple(&self) -> bool {
+        matches!(&self.lines[..], [a, b] if a.side != b.side)
+    }
+
+    /// 金額はそのままで、科目だけを `other` にそろえる。科目が1つずつのものどうしに限る
+    pub fn with_accounts_of(mut self, other: &Self) -> Self {
+        if self.is_simple() && other.is_simple() {
+            for l in &mut self.lines {
+                l.account_id = other.lines.iter().find(|o| o.side == l.side).map_or(l.account_id, |o| o.account_id);
+            }
+        }
+        self
     }
 }
 
@@ -92,11 +122,8 @@ pub struct NewDraftSet {
 
 impl NewDraftSet {
     pub fn new(title: &str, drafts: Vec<NewDraft>) -> Result<Self> {
-        let title = title.trim();
-        if title.is_empty() {
-            return Err(Error::EmptyTitle);
-        }
-        if drafts.is_empty() { Err(Error::Empty) } else { Ok(Self { title: title.into(), drafts }) }
+        let title = read_title(title)?;
+        if drafts.is_empty() { Err(Error::Empty) } else { Ok(Self { title, drafts }) }
     }
     pub fn title(&self) -> &str {
         &self.title
@@ -104,6 +131,12 @@ impl NewDraftSet {
     pub fn drafts(&self) -> &[NewDraft] {
         &self.drafts
     }
+}
+
+/// 題名は空にできない
+pub fn read_title(s: &str) -> Result<String> {
+    let title = s.trim();
+    if title.is_empty() { Err(Error::EmptyTitle) } else { Ok(title.into()) }
 }
 
 /// 承認待ちの下書き
@@ -121,9 +154,9 @@ pub struct Draft {
 }
 
 impl Draft {
-    /// 削除の案には、直す内容がない
-    pub fn check_edit(&self) -> Result<()> {
-        if self.body.is_some() { Ok(()) } else { Err(Error::DeleteDraft) }
+    /// 直す内容。削除の案にはない
+    pub fn editable(&self) -> Result<&DraftBody> {
+        self.body.as_ref().ok_or(Error::DeleteDraft)
     }
 
     /// 承認できない理由。承認できるなら `None`
@@ -157,4 +190,33 @@ pub fn approve_all<'a>(seen: &[&'a Draft]) -> Result<Vec<(&'a Draft, Revision)>>
         }
     }
     seen.iter().map(|d| Ok((*d, d.revision()?))).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn blanks_are_filled_without_touching_the_rest() {
+        let amount = |n| Some(Amount::new(n).unwrap());
+        let line = |side, account_id, amount| DraftLine { side, account_id, amount };
+        let body =
+            |lines| DraftBody { date: Date::new(2027, 6, 13).ok(), summary: "a".into(), partner: "".into(), lines };
+        let blank = body(vec![line(Side::Debit, 0, None), line(Side::Credit, 2, None)]);
+        assert_eq!(blank.complete(), Err(Error::NoAccount));
+        let chosen = blank.choose(|side| if side == Side::Debit { 1 } else { 9 });
+        assert_eq!(chosen.complete(), Err(Error::BadAmount));
+        let done = chosen.fill(Amount::new(500).unwrap());
+        assert!(done.complete().is_ok());
+
+        let other = body(vec![line(Side::Credit, 7, amount(3)), line(Side::Debit, 5, amount(3))]);
+        let same = done.clone().with_accounts_of(&other);
+        assert_eq!(same.lines, [line(Side::Debit, 5, amount(500)), line(Side::Credit, 7, amount(500))]);
+        let split = body(vec![
+            line(Side::Debit, 5, amount(1)),
+            line(Side::Debit, 6, amount(2)),
+            line(Side::Credit, 7, amount(3)),
+        ]);
+        assert_eq!(done.clone().with_accounts_of(&split), done);
+    }
 }

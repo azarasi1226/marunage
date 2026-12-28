@@ -16,9 +16,10 @@ mod ratio;
 mod recurring;
 mod report;
 mod stock;
+mod sync;
 mod theme;
 
-const MIGRATIONS: [&str; 8] = [
+const MIGRATIONS: [&str; 9] = [
     include_str!("../../migrations/0001_init.sql"),
     include_str!("../../migrations/0002_accounts.sql"),
     include_str!("../../migrations/0003_opening.sql"),
@@ -27,6 +28,7 @@ const MIGRATIONS: [&str; 8] = [
     include_str!("../../migrations/0006_stock.sql"),
     include_str!("../../migrations/0007_preferences.sql"),
     include_str!("../../migrations/0008_watches.sql"),
+    include_str!("../../migrations/0009_draft_blank_account.sql"),
 ];
 
 pub struct SqliteLedger {

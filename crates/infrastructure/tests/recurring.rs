@@ -30,6 +30,7 @@ fn look(l: &Ledger, year: u16) -> (Vec<RecurringView>, String) {
         MonthState::Came => 'o',
         MonthState::Missing => 'x',
         MonthState::Excused => '-',
+        MonthState::Waiting => 'w',
         MonthState::Blank => '.',
     };
     let signs: String = all.items.iter().flat_map(|r| &r.months).map(|m| sign(m.state)).collect();

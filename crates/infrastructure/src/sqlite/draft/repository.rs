@@ -38,11 +38,19 @@ impl DraftRepository for SqliteLedger {
         Ok(set)
     }
 
-    fn edit_draft(&mut self, seen: &Draft, body: &DraftBody) -> Result<()> {
+    fn rename_drafts(&mut self, set: i64, title: &str) -> Result<()> {
+        let changed =
+            self.db.execute("UPDATE change_sets SET title=? WHERE id=?", params![title, set]).map_err(storage)?;
+        if changed == 1 { Ok(()) } else { Err(Error::Conflict) }
+    }
+
+    fn edit_drafts(&mut self, items: &[(&Draft, DraftBody)]) -> Result<()> {
         let tx = self.begin()?;
-        check_seen(&tx, seen)?;
-        tx.execute("DELETE FROM draft_lines WHERE draft_id=?", [seen.id]).map_err(storage)?;
-        write_body(&tx, seen.id, body)?;
+        for (seen, body) in items {
+            check_seen(&tx, seen)?;
+            tx.execute("DELETE FROM draft_lines WHERE draft_id=?", [seen.id]).map_err(storage)?;
+            write_body(&tx, seen.id, body)?;
+        }
         tx.commit().map_err(storage)
     }
 
@@ -98,16 +106,17 @@ fn write_body(db: &Connection, id: i64, body: &DraftBody) -> Result<()> {
     )
     .map_err(storage)?;
     for (i, l) in body.lines.iter().enumerate() {
+        let account = Some(l.account_id).filter(|id| *id != 0);
         let known = db
             .query_row("SELECT 1 FROM accounts WHERE id=? AND is_active=1", [l.account_id], |_| Ok(()))
             .optional()
             .map_err(storage)?;
-        if known.is_none() {
+        if account.is_some() && known.is_none() {
             return Err(Error::UnknownAccount);
         }
         db.execute(
             "INSERT INTO draft_lines (draft_id, line_no, side, account_id, amount) VALUES (?,?,?,?,?)",
-            params![id, i as i64 + 1, side_text(l.side), l.account_id, l.amount.map(Amount::yen)],
+            params![id, i as i64 + 1, side_text(l.side), account, l.amount.map(Amount::yen)],
         )
         .map_err(storage)?;
     }

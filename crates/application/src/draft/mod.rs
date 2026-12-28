@@ -3,18 +3,24 @@ use crate::{EntryInput, Result};
 use domain::{Amount, Date, DraftBody, DraftLine, text::half_width};
 
 mod approve;
+mod choose_account;
 mod edit_draft;
+mod fill_amount;
 mod pending;
 mod propose;
 mod reject;
+mod rename_drafts;
 mod view;
 pub(crate) use approve::approve;
+pub(crate) use choose_account::choose_account;
 pub(crate) use edit_draft::edit_draft;
+pub(crate) use fill_amount::fill_amount;
 pub use pending::PendingQueryService;
 pub(crate) use pending::pending;
 pub(crate) use propose::propose;
 pub use propose::{DraftInput, Proposal};
 pub(crate) use reject::reject;
+pub(crate) use rename_drafts::rename_drafts;
 pub use view::{DraftSet, DraftView};
 
 /// 空欄は空欄のまま残し、入っているものだけを読む

@@ -3,7 +3,7 @@
 use crate::{
     Account, AccountInput, Backup, Books, Change, Date, Draft, DraftSet, EntryInput, EntryView, Filter, Kind, Month,
     Opening, Place, Posting, Ratio, Recurring, Recurrings, Result, Store, Theme, account, backup, closing, draft,
-    entry, opening, ratio, recurring, report, stock, theme,
+    entry, opening, ratio, recurring, report, stock, sync, theme,
 };
 use std::path::{Path, PathBuf};
 
@@ -113,8 +113,20 @@ impl Ledger {
         draft::approve(&mut *self.store, seen)
     }
 
-    pub fn edit_draft(&mut self, seen: &Draft, year: u16, input: &EntryInput) -> Result<()> {
-        draft::edit_draft(&mut *self.store, seen, year, input)
+    pub fn choose_account(&mut self, seen: &[&Draft], account_id: Option<i64>) -> Result<()> {
+        draft::choose_account(&mut *self.store, seen, account_id)
+    }
+
+    pub fn edit_draft(&mut self, seen: &Draft, year: u16, input: &EntryInput, others: &[&Draft]) -> Result<()> {
+        draft::edit_draft(&mut *self.store, seen, year, input, others)
+    }
+
+    pub fn fill_amount(&mut self, seen: &Draft, amount: &str) -> Result<()> {
+        draft::fill_amount(&mut *self.store, seen, amount)
+    }
+
+    pub fn rename_drafts(&mut self, set: i64, title: &str) -> Result<()> {
+        draft::rename_drafts(&mut *self.store, set, title)
     }
 
     pub fn reject(&mut self, ids: &[i64]) -> Result<()> {
@@ -223,6 +235,12 @@ impl Ledger {
 
     pub fn stock_missing(&self, year: u16) -> Result<bool> {
         stock::stock_missing(&*self.store, year)
+    }
+
+    // ほかのソフトによる変更
+
+    pub fn outside_changes(&self) -> Result<i64> {
+        sync::outside_changes(&*self.store)
     }
 
     // 画面の配色

@@ -1,4 +1,5 @@
-use crate::{Draft, EntryView};
+use crate::{Draft, EntryView, LineView};
+use domain::text::without_dates;
 
 /// 画面に出す、承認待ちの下書き
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -6,6 +7,35 @@ pub struct DraftView {
     pub draft: Draft,
     /// 変更前の仕訳。追加なら `None`
     pub before: Option<EntryView>,
+    /// 承認したあとの行。科目の名前は、今のもの。削除なら、消す仕訳の行
+    pub lines: Vec<LineView>,
+}
+
+impl DraftView {
+    /// 「電気代 6月分」なら「電気代」。同じものを並べるときに使う
+    pub fn name(&self) -> String {
+        let summary = match (&self.draft.body, &self.before) {
+            (Some(body), _) => &body.summary,
+            (None, Some(before)) => &before.summary,
+            _ => return String::new(),
+        };
+        let name = without_dates(summary);
+        if name.is_empty() { summary.clone() } else { name }
+    }
+
+    /// `2027-06-13` の形。決まっていなければ空
+    pub fn date(&self) -> String {
+        match (&self.draft.body, &self.before) {
+            (Some(body), _) => body.date.map(|d| d.to_string()).unwrap_or_default(),
+            (None, Some(before)) => before.date.clone(),
+            _ => String::new(),
+        }
+    }
+
+    /// 借方の合計。決まっていなければ0
+    pub fn total(&self) -> i64 {
+        self.lines.iter().filter(|l| l.side == crate::Side::Debit).map(|l| l.amount).sum()
+    }
 }
 
 /// 1回の依頼で作られた下書きのまとまり

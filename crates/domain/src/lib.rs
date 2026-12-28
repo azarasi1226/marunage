@@ -24,7 +24,7 @@ pub use account::{
 pub use amount::Amount;
 pub use closing::{ClosingRepository, Closings, carry_over, check_open};
 pub use date::Date;
-pub use draft::{Draft, DraftBody, DraftLine, DraftRepository, NewDraft, NewDraftSet, approve_all};
+pub use draft::{Draft, DraftBody, DraftLine, DraftRepository, NewDraft, NewDraftSet, approve_all, read_title};
 pub use entry::{Action, Entry, EntryBody, EntryRepository, Line, Revision, Side};
 pub use error::{Error, Result};
 pub use month::Month;

@@ -1,5 +1,7 @@
 //! AIが案を出し、人が承認するまでを確かめる
-use application::{Action, Assistant, DraftInput, DraftView, EntryInput, Error, Ledger, LineInput, Proposal, Side};
+use application::{
+    Action, Assistant, DraftInput, DraftView, EntryInput, Error, Ledger, LineInput, MonthState, Proposal, Side,
+};
 use infrastructure::SqliteLedger;
 use std::path::PathBuf;
 
@@ -104,11 +106,11 @@ fn blank_amount_is_filled_before_approval() {
     assert!(d.ledger.approve(&[&old[1].draft, &old[0].draft]).is_err());
     assert!(d.summaries().is_empty());
 
-    d.ledger.edit_draft(&old[0].draft, 2027, &d.entry("ガス代", "3,000", "2,000")).unwrap();
+    d.ledger.edit_draft(&old[0].draft, 2027, &d.entry("ガス代", "3,000", "2,000"), &[]).unwrap();
     assert!(d.drafts()[0].draft.problem().is_some());
-    d.ledger.edit_draft(&d.drafts()[0].draft, 2027, &d.entry("ガス代", "3,000", "3,000")).unwrap();
+    d.ledger.edit_draft(&d.drafts()[0].draft, 2027, &d.entry("ガス代", "3,000", "3,000"), &[]).unwrap();
     // 直す前の画面からは操作できない
-    assert!(matches!(d.ledger.edit_draft(&old[0].draft, 2027, &d.entry("x", "1", "1")), Err(Error::Conflict)));
+    assert!(matches!(d.ledger.edit_draft(&old[0].draft, 2027, &d.entry("x", "1", "1"), &[]), Err(Error::Conflict)));
     let now = d.drafts();
     d.ledger.approve(&[&now[0].draft]).unwrap();
     assert_eq!(d.ledger.entries(2027).unwrap()[0].total(), 3000);
@@ -163,4 +165,60 @@ fn refuses_bad_proposals() {
     assert!(matches!(d.ledger.approve(&[&both[0].draft, &both[1].draft]), Err(Error::SameEntry(n)) if n == no));
     d.ledger.approve(&[&both[1].draft]).unwrap();
     assert!(d.drafts()[0].draft.outdated);
+}
+
+#[test]
+fn unknown_accounts_are_chosen_together() {
+    let mut d = Desk::new("choose");
+    let mut unknown = d.entry("オンラインストア", "1850", "1850");
+    unknown.lines[0].account_id = 0;
+    let list = ["6/1", "6/2", "6/3"].map(|date| Proposal::Create(EntryInput { date: date.into(), ..unknown.clone() }));
+    let set = d.propose(list.to_vec()).unwrap();
+    let before = d.ledger.outside_changes().unwrap();
+    d.ai.pending().unwrap();
+    assert_eq!(d.ledger.outside_changes().unwrap(), before);
+    let old = d.drafts();
+    assert!(old.iter().all(|x| x.draft.problem() == Some(Error::NoAccount)));
+    let id = |name: &str| d.ledger.accounts().unwrap().into_iter().find(|a| a.name == name).unwrap().id;
+    let supplies = id("消耗品費");
+    d.ledger.choose_account(&[&old[0].draft, &old[1].draft], Some(supplies)).unwrap();
+    d.ledger.choose_account(&[&old[2].draft], None).unwrap();
+    let now = d.drafts();
+    let names: Vec<_> = now.iter().map(|x| x.lines[0].account_name.as_str()).collect();
+    assert_eq!(names, ["消耗品費", "消耗品費", "事業主貸"]);
+    // 1件でも古ければ、どれも変えない
+    assert_eq!(d.ledger.choose_account(&[&now[0].draft, &old[1].draft], None), Err(Error::Conflict));
+
+    // 1件を直し、ほかは科目だけをそろえる
+    let input = EntryInput { date: "6/9".into(), ..d.entry("文房具", "900", "900") };
+    d.ledger.edit_draft(&now[0].draft, 2027, &input, &[&now[1].draft]).unwrap();
+    let now = d.drafts();
+    let shown: Vec<_> = now.iter().map(|x| (x.name(), x.date(), x.total(), x.lines[0].account_name.clone())).collect();
+    let row = |name: &str, date: &str, total, account: &str| (name.into(), date.into(), total, account.into());
+    assert_eq!(shown[0], row("文房具", "2027-06-09", 900, "水道光熱費"));
+    assert_eq!(shown[1], row("オンラインストア", "2027-06-02", 1850, "水道光熱費"));
+
+    d.ledger.rename_drafts(set, " 買い物 ").unwrap();
+    assert_eq!(d.ledger.rename_drafts(set, " "), Err(Error::EmptyTitle));
+    assert_eq!(d.ledger.pending().unwrap()[0].title, "買い物");
+    // AIが案を出すと、画面から分かる
+    d.propose(vec![Proposal::Create(d.entry("ガス代", "", ""))]).unwrap();
+    assert_ne!(d.ledger.outside_changes().unwrap(), before);
+    d.ledger.fill_amount(&d.drafts()[3].draft, "3,200").unwrap();
+    assert_eq!(d.drafts()[3].draft.problem(), None);
+}
+
+#[test]
+fn waiting_drafts_are_not_missing() {
+    let mut d = Desk::new("waiting");
+    for month in 1..=3 {
+        let entry = EntryInput { date: format!("{month}/13"), ..d.entry("電気代", "5000", "5000") };
+        d.ledger.register(2027, &entry).unwrap();
+    }
+    let may = EntryInput { date: "5/14".into(), ..d.entry("電気代 5月分", "", "") };
+    d.propose(vec![Proposal::Create(may)]).unwrap();
+    let all = d.ledger.recurrings(2027, application::Date::new(2027, 7, 1).unwrap()).unwrap();
+    let months = &all.items[0].months;
+    assert_eq!((months[3].state, months[4].state), (MonthState::Missing, MonthState::Waiting));
+    assert_eq!((months[4].draft, all.missing), (Some(d.drafts()[0].draft.id), 2));
 }

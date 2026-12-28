@@ -201,11 +201,11 @@ export component AppWindow inherits Window {
                 VerticalLayout {
                     padding: 12px;
                     spacing: 4px;
-                    for i in Data.complete ? [0, 1, 2, 3, 4] : [1, 2, 3]: item := NavItem {
+                    for i in Data.complete ? [0, 1, 2, 3, 4] : [0, 1, 2, 3]: item := NavItem {
                         text: ["承認待ち", "仕訳", "抜けチェック", "帳簿と決算書", "明細とレシート"][i];
                         icon: root.icons[i];
                         // 承認待ちは、下書きが残っている間はAIがなくても使える
-                        needs-ai: !Data.connected && (i == 4 || (i == 0 && Data.waiting == 0 && root.page != 0));
+                        needs-ai: Data.complete && !Data.connected && (i == 4 || (i == 0 && Data.waiting == 0 && root.page != 0));
                         property <bool> tip: self.needs-ai && self.has-hover;
                         changed tip => {
                             if tip { root.tip-y = item.absolute-position.y; root.tip = i; } else if root.tip == i { root.tip = -1; }

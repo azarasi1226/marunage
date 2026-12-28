@@ -7,7 +7,7 @@ export struct CardSide { names: string, amounts: string, before: string, unknown
 export struct Card {
     id: int,
     kind: int, // 0=確認が必要 1=追加 2=変更 3=削除
-    need: int, // 0=なし 1=科目が不明 2=二重かも 3=抜けている月
+    need: int, // 0=なし 1=科目が不明 2=二重かも 3=金額が不明か、抜けている月 4=直す 5=却下するだけ
     alert: string,
     name: string, date: string, amount: string,
     debit: CardSide, credit: CardSide,

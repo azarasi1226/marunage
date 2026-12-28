@@ -3,6 +3,7 @@ use crate::{Amount, Date, EntryBody, Error, Line, Month, Result, Side};
 use std::collections::BTreeSet;
 
 mod find;
+use find::slot;
 mod key;
 mod repository;
 mod watch;
@@ -49,6 +50,8 @@ pub enum MonthState {
     /// 来ない月か、まだ日が来ていない
     Blank,
     Came,
+    /// 承認待ちの下書きがある
+    Waiting,
     Missing,
     /// 来なくてよいと、人が決めた
     Excused,
@@ -67,6 +70,11 @@ impl Recurring {
         } else {
             MonthState::Excused
         })
+    }
+
+    /// 同じものなら、何月の分か
+    pub fn month_of(&self, happened: &Happened) -> Option<Month> {
+        if RecurringKey::of(happened)? == self.key { slot(happened, self.day) } else { None }
     }
 
     /// その月の、いつもの日

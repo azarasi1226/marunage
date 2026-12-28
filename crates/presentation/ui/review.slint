@@ -97,17 +97,16 @@ component CardView inherits Rectangle {
             Label { text: root.card.name; font-weight: 700; horizontal-stretch: 1; min-width: 0px; }
             Sub { text: root.card.date; }
         }
-        if root.card.need != 3: Label { text: root.card.amount + "円"; font-size: 20px; }
+        if root.card.need != 3: Label { text: root.card.amount + "円"; font-size: 20px; min-width: 0px; }
         if root.card.need == 3: LineEdit { placeholder-text: "金額を入れる"; accepted(t) => { Data.fill(root.card.id, t); } }
         SideView { label: "借方"; side: root.card.debit; chosen(name) => { Data.choose-account(root.card.id, name); } }
         SideView { label: "貸方"; side: root.card.credit; chosen(name) => { Data.choose-account(root.card.id, name); } }
         Rectangle { vertical-stretch: 1; }
         HorizontalLayout {
             spacing: 6px;
-            if root.card.need < 2 && root.card.kind != 3: Button { text: "直す"; horizontal-stretch: 1; clicked => { Data.edit(root.card.id); } }
+            if (root.card.need < 2 || root.card.need == 4) && root.card.kind != 3: Button { text: "直す"; horizontal-stretch: 1; clicked => { Data.edit(root.card.id); } }
             if root.card.need == 2: Button { text: "二重ではない"; horizontal-stretch: 1; clicked => { Data.settle(root.card.id); } }
-            if root.card.need == 3: Button { text: "なしでよい"; horizontal-stretch: 1; clicked => { Data.reject(root.card.id); } }
-            if root.card.need != 3: Button { text: "却下"; horizontal-stretch: 1; clicked => { Data.reject(root.card.id); } }
+            Button { text: "却下"; horizontal-stretch: 1; clicked => { Data.reject(root.card.id); } }
         }
     }
 }
@@ -331,7 +330,7 @@ export component ReviewPage inherits Rectangle {
                     clicked => { Data.check-all(0, !self.checked); }
                 }
                 Label { text: Data.notice; color: Theme.accent; horizontal-stretch: 1; min-width: 0px; }
-                Button { text: Data.picked + "件を承認"; primary: true; enabled: Data.picked > 0 && !Data.closed; clicked => { Data.approve(); } }
+                Button { text: Data.picked + "件を承認"; primary: true; enabled: Data.picked > 0; clicked => { Data.approve(); } }
             }
         }
     }

@@ -13,6 +13,7 @@ mod backup;
 mod books;
 mod journal;
 mod missing;
+pub mod review;
 mod settings;
 pub mod split;
 
@@ -47,6 +48,9 @@ struct App {
     backups: RefCell<Vec<Backup>>,
     /// 抜けチェックに出しているもの
     recurrings: RefCell<Vec<RecurringView>>,
+    review: RefCell<review::Desk>,
+    /// 最後に読んだときの、ほかのソフトによる変更の数
+    outside: Cell<i64>,
 }
 
 /// 画面を開き、閉じられるまで動かす
@@ -54,7 +58,7 @@ pub fn run(ledger: Ledger, today: Today) -> std::result::Result<(), Box<dyn std:
     let window = AppWindow::new()?;
     let data = window.global::<Data>();
     data.set_claude(false);
-    data.set_waiting(0);
+    review::clear(&data);
     window.set_page(1);
     if let Some(theme) = ledger.saved_theme()? {
         window.set_theme(if theme == Theme::Dark { 2 } else { 1 });
@@ -75,16 +79,28 @@ pub fn run(ledger: Ledger, today: Today) -> std::result::Result<(), Box<dyn std:
         opening_rev: Cell::default(),
         backups: RefCell::default(),
         recurrings: RefCell::default(),
+        review: RefCell::default(),
+        outside: Cell::default(),
     });
     accounts::wire(&app, &data);
     journal::wire(&app, &data);
     missing::wire(&app, &data);
+    review::wire(&app, &data);
     books::wire(&app, &data);
     settings::wire(&app, &data);
     backup::wire(&app, &data);
     split::wire(&window);
     app.load(true)?;
     data.set_ledger(app.index_of("普通預金"));
+    // AIが案を出したら、開いたままの画面にも出す
+    let watcher = slint::Timer::default();
+    let a = app.clone();
+    watcher.start(slint::TimerMode::Repeated, std::time::Duration::from_secs(1), move || {
+        let now = a.ledger.borrow().outside_changes();
+        if now.is_ok_and(|n| n != a.outside.get()) {
+            a.refresh();
+        }
+    });
     window.run()?;
     Ok(())
 }
@@ -99,6 +115,7 @@ impl App {
 
     /// 帳簿を読み直して、画面をそろえる。`settings` なら、設定の入力欄も作り直す
     fn load(&self, settings: bool) -> Result<()> {
+        self.outside.set(self.ledger.borrow().outside_changes()?);
         *self.accounts.borrow_mut() = self.ledger.borrow().all_accounts()?;
         let mut result = Ok(());
         self.with(|_, data| {
@@ -107,6 +124,7 @@ impl App {
                 books::show(self, data)?;
                 journal::show(self, data)?;
                 missing::show(self, data)?;
+                review::show(self, data)?;
                 if settings {
                     settings::show(self, data)?;
                     backup::show(self, data);

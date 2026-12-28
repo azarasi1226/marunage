@@ -4,9 +4,10 @@ use crate::sqlite::{
     entry::{COLUMNS, views},
     storage,
 };
-use application::{DraftSet, DraftView, EntryView, PendingQueryService};
-use domain::Result;
+use application::{DraftSet, DraftView, EntryView, LineView, PendingQueryService};
+use domain::{AccountRepository, Amount, Result};
 use rusqlite::Connection;
+use std::collections::HashMap;
 
 impl PendingQueryService for SqliteLedger {
     fn pending(&self) -> Result<Vec<DraftSet>> {
@@ -14,7 +15,7 @@ impl PendingQueryService for SqliteLedger {
         let tx = self.db.unchecked_transaction().map_err(storage)?;
         let mut sets = tx
             .prepare_cached(
-                "SELECT id, title, created_by, created_at FROM change_sets
+                "SELECT id, title, created_by, strftime('%Y-%m-%d %H:%M', created_at, 'localtime') FROM change_sets
                   WHERE id IN (SELECT change_set_id FROM drafts WHERE status='pending') ORDER BY id",
             )
             .and_then(|mut st| {
@@ -25,6 +26,7 @@ impl PendingQueryService for SqliteLedger {
                 .collect::<rusqlite::Result<Vec<_>>>()
             })
             .map_err(storage)?;
+        let names: HashMap<i64, String> = self.accounts()?.into_iter().map(|a| (a.id, a.name.to_string())).collect();
         for set in &mut sets {
             let ids = tx
                 .prepare_cached("SELECT id FROM drafts WHERE change_set_id=? AND status='pending' ORDER BY id")
@@ -32,8 +34,28 @@ impl PendingQueryService for SqliteLedger {
                 .map_err(storage)?;
             for id in ids {
                 if let Some(draft) = read_draft(&tx, id)? {
-                    let before = before(&tx, draft.target).map_err(storage)?;
-                    set.drafts.push(DraftView { draft, before });
+                    let mut before = before(&tx, draft.target).map_err(storage)?;
+                    // 科目の名前が変わっただけのときに、変更に見えないようにする
+                    for l in before.iter_mut().flat_map(|b| &mut b.lines) {
+                        if let Some(name) = names.get(&l.account_id) {
+                            l.account_name.clone_from(name);
+                        }
+                    }
+                    let lines = match (&draft.body, &before) {
+                        (Some(body), _) => body
+                            .lines
+                            .iter()
+                            .map(|l| LineView {
+                                side: l.side,
+                                account_id: l.account_id,
+                                account_name: names.get(&l.account_id).cloned().unwrap_or_default(),
+                                amount: l.amount.map_or(0, Amount::yen),
+                            })
+                            .collect(),
+                        (None, Some(before)) => before.lines.clone(),
+                        _ => vec![],
+                    };
+                    set.drafts.push(DraftView { draft, before, lines });
                 }
             }
         }

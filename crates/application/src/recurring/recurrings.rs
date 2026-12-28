@@ -1,4 +1,4 @@
-use crate::{AccountRepository, MonthState, Recurring, Result, WatchRepository};
+use crate::{AccountRepository, Action, MonthState, PendingQueryService, Recurring, Result, Side, WatchRepository};
 use domain::{Date, Happened, Month, find_recurring};
 
 pub trait HappenedQueryService {
@@ -12,6 +12,8 @@ pub struct MonthView {
     pub month: Month,
     pub state: MonthState,
     pub date: Date,
+    /// 承認待ちの下書き
+    pub draft: Option<i64>,
 }
 
 /// 決まって来るものと、その年の1月から12月
@@ -32,7 +34,7 @@ pub struct Recurrings {
 
 /// その年に決まって来るものと、抜けている月を、帳簿から見つける
 pub fn recurrings(
-    store: &(impl HappenedQueryService + AccountRepository + WatchRepository + ?Sized),
+    store: &(impl HappenedQueryService + PendingQueryService + AccountRepository + WatchRepository + ?Sized),
     year: u16,
     today: Date,
 ) -> Result<Recurrings> {
@@ -44,12 +46,19 @@ pub fn recurrings(
     // 年1回のものは前の2年から見つける。12月の分が翌年にずれることもある
     let mut found = find_recurring(store.happened(year - 2, year + 1)?);
     found.sort_by_key(|r| (r.every, r.day));
+    let waiting = waiting(store)?;
     let mut all = Recurrings::default();
     for item in found {
         let watch = store.watch(&item.key)?;
         let view = |n| {
             let month = Month::new(year, n)?;
-            Ok(MonthView { month, state: item.state(month, today, &watch)?, date: item.date(month)? })
+            let mut state = item.state(month, today, &watch)?;
+            let draft = waiting.iter().find(|(_, h)| item.month_of(h) == Some(month)).map(|(id, _)| *id);
+            let draft = draft.filter(|_| state != MonthState::Came);
+            if draft.is_some() {
+                state = MonthState::Waiting;
+            }
+            Ok(MonthView { month, state, date: item.date(month)?, draft })
         };
         let months = (1..=12).map(view).collect::<Result<Vec<_>>>()?;
         if months.iter().any(|m| m.state != MonthState::Blank) {
@@ -59,4 +68,18 @@ pub fn recurrings(
         }
     }
     Ok(all)
+}
+
+/// 承認待ちの、追加の案。日付や科目が決まっていないものは数えない
+fn waiting(query: &(impl PendingQueryService + ?Sized)) -> Result<Vec<(i64, Happened)>> {
+    let read = |d: crate::Draft| {
+        let body = d.body.filter(|_| d.action == Action::Create)?;
+        let on = |side| body.lines.iter().filter(move |l| l.side == side).map(|l| l.account_id).collect();
+        let (debits, credits) = (on(Side::Debit), on(Side::Credit));
+        Some((
+            d.id,
+            Happened { date: body.date?, summary: body.summary, partner: body.partner, debits, credits, amount: 0 },
+        ))
+    };
+    Ok(query.pending()?.into_iter().flat_map(|s| s.drafts).filter_map(|d| read(d.draft)).collect())
 }

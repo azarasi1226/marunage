@@ -1,5 +1,5 @@
-use super::{Happened, Recurring, RecurringKey, SLACK, key::plain};
-use crate::Month;
+use super::{Happened, Recurring, RecurringKey, SLACK};
+use crate::{Month, text::without_dates};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// 帳簿から、決まって来るものを探す。迷うものは出さない
@@ -26,7 +26,7 @@ fn read(key: RecurringKey, mut items: Vec<Happened>) -> Option<Recurring> {
     let (every, came) = [1, 2, 3, 6, 12].into_iter().find_map(|every| Some((every, rhythm(&slots, every)?)))?;
     let recent: BTreeSet<i64> = items.iter().rev().take(3).map(|h| h.amount).collect();
     let last = items.pop()?;
-    let name = plain(&last.summary);
+    let name = without_dates(&last.summary);
     Some(Recurring { key, name, last, steady: recent.len() == 1, day, every, start: *came.first()?, came })
 }
 
@@ -43,7 +43,7 @@ fn usual_day(items: &[Happened]) -> Option<u8> {
 }
 
 /// 何月の分か。いつもの日が一番近い月にするので、月末の分が翌月の初めにずれてもよい
-fn slot(h: &Happened, day: u8) -> Option<Month> {
+pub(super) fn slot(h: &Happened, day: u8) -> Option<Month> {
     let gap = |m: &Month| m.day(day).ok().map(|d| (d.number() - h.date.number()).abs());
     let month = Month::of(h.date);
     [month, month.plus(-1), month.plus(1)].into_iter().filter(|m| gap(m).is_some()).min_by_key(gap)

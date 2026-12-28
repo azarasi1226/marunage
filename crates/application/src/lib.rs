@@ -21,6 +21,7 @@ mod ratio;
 mod recurring;
 mod report;
 mod stock;
+mod sync;
 mod text;
 mod theme;
 
@@ -39,6 +40,7 @@ pub use ledger::Ledger;
 pub use opening::{FirstYearQueryService, Opening};
 pub use recurring::{HappenedQueryService, MonthView, RecurringView, Recurrings};
 pub use report::{AutoEntryView, Balance, BalanceSheet, Books, Item, Posting, Profit, Section, TotalsQueryService};
+pub use sync::OutsideChangesQueryService;
 pub use text::{format_yen, read_yen};
 pub use theme::{Theme, ThemeRepository};
 
@@ -62,6 +64,7 @@ pub trait Store:
     + TotalsQueryService
     + FirstYearQueryService
     + HappenedQueryService
+    + OutsideChangesQueryService
 {
 }
 impl<T> Store for T where
@@ -81,5 +84,6 @@ impl<T> Store for T where
         + TotalsQueryService
         + FirstYearQueryService
         + HappenedQueryService
+        + OutsideChangesQueryService
 {
 }

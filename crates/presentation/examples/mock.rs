@@ -867,7 +867,7 @@ fn chat(window: &AppWindow, gas: i32, card: i32) {
         let data = window.global::<Data>();
         data.invoke_stop();
         data.set_chat(-1);
-        data.set_chat_title("新しいチャット".into());
+        data.set_chat_title("".into());
         data.set_messages(ModelRc::default());
         data.set_listing(false);
     });

@@ -14,8 +14,6 @@ use std::{
     time::Duration,
 };
 
-const NEW: &str = "新しいチャット";
-
 pub struct Talk {
     ai: Arc<dyn Ai>,
     /// 履歴に出している番号
@@ -123,7 +121,7 @@ pub(crate) fn show(app: &App, data: &Data) -> Result<()> {
     })));
     let at = talk.open.and_then(|id| talk.ids.iter().position(|i| *i == id));
     data.set_chat(at.map_or(-1, |i| i as i32));
-    data.set_chat_title(talk.view.as_ref().map_or(NEW, |v| &v.title).into());
+    data.set_chat_title(talk.view.as_ref().map_or("", |v| &v.title).into());
     talk.render(data);
     Ok(())
 }

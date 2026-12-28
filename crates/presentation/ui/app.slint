@@ -17,7 +17,6 @@ component NavItem inherits Rectangle {
     in property <string> icon; // 24×24の枠に描く線
     in property <int> count;
     in property <bool> current;
-    in property <length> stroke: 1.6px; // 線の太さ。細かい記号は細くする
     in property <bool> needs-ai; // AIをつなぐまで使えない
     out property <bool> has-hover: area.has-hover;
     callback clicked();
@@ -37,7 +36,7 @@ component NavItem inherits Rectangle {
                 viewbox-height: 24;
                 commands: root.icon;
                 stroke: root.current ? Theme.accent : Theme.sub;
-                stroke-width: root.stroke;
+                stroke-width: 1.6px;
             }
         }
         Text { text: root.text; color: root.current ? Theme.accent : root.needs-ai ? Theme.sub : Theme.ink; font-weight: root.current ? 700 : 400; vertical-alignment: center; horizontal-stretch: 1; }
@@ -134,11 +133,11 @@ export component AppWindow inherits Window {
     default-font-family: "Yu Gothic UI";
     background: Theme.page;
 
-    // メニューの記号。丸に「印」のハンコ、鉛筆、1行だけ印のない一覧、開いた本、受け皿への矢印
+    // メニューの記号。重なる紙にチェック、鉛筆、虫眼鏡、開いた本、受け皿への矢印
     property <[string]> icons: [
-        "M 12 1.6 A 10.4 10.4 0 1 1 11.99 1.6 Z M 10.6 6.2 L 6.8 7.6 V 15.6 L 11 14.8 M 6.8 11.4 H 10.6 M 13.8 18.8 V 7.4 H 17.4 V 12.8 C 17.4 13.8 16.8 14 15.9 13.8",
+        "M 16.5 3 H 3 V 16.5 M 7.5 7.5 H 21 V 21 H 7.5 Z M 10.8 14.4 L 13.4 17 L 18 11.8",
         "M 5 19 L 5.8 15.2 L 15.8 5.2 L 18.8 8.2 L 8.8 18.2 Z M 13.6 7.4 L 16.6 10.4",
-        "M 3.5 6 L 5.3 7.8 L 8.7 4.2 M 12 6 H 20.5 M 3.5 12 L 5.3 13.8 L 8.7 10.2 M 12 12 H 20.5 M 12 18 H 20.5",
+        "M 10.5 3.5 A 7 7 0 1 1 10.49 3.5 Z M 15.6 15.6 L 21 21",
         "M 12 6.5 C 10 5 7 4.8 4 5 V 18 C 7 17.8 10 18 12 19.5 C 14 18 17 17.8 20 18 V 5 C 17 4.8 14 5 12 6.5 Z M 12 6.5 V 19.5",
         "M 12 4 V 14.7 M 7.8 10.5 L 12 14.7 L 16.2 10.5 M 4.5 15 V 19.5 H 19.5 V 15",
     ];
@@ -205,7 +204,6 @@ export component AppWindow inherits Window {
                     for i in 5: item := NavItem {
                         text: ["承認待ち", "仕訳", "抜けチェック", "帳簿と決算書", "明細と領収書"][i];
                         icon: root.icons[i];
-                        stroke: i == 0 ? 1.3px : 1.6px;
                         // 承認待ちは、下書きが残っている間はAIがなくても使える
                         needs-ai: !Data.connected && !Data.finding && (i == 4 || (Data.complete && i == 0 && Data.waiting == 0 && root.page != 0));
                         property <bool> tip: self.needs-ai && self.has-hover;

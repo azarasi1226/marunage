@@ -7,7 +7,7 @@ use std::fmt;
 
 mod books;
 mod draft;
-pub use books::{AutoEntry, AutoKind, Balance, Books, BooksRepository, Opening, Posting, Ratio};
+pub use books::{AutoEntry, AutoKind, Balance, Books, BooksRepository, Change, Opening, Posting, Ratio};
 pub use domain::{Balances, DraftBody, DraftLine, Kind, Role, Side};
 pub use draft::{Assistant, DraftInput, DraftRepository, DraftSet, DraftView, NewDraft, Proposal};
 
@@ -30,6 +30,13 @@ pub enum Error {
     /// 開始残高に入れられない科目
     NotOpening,
     SameAccount(String),
+    /// 締めた年を変えようとした
+    Closed(u16),
+    /// 先に締める年が残っている
+    CloseFirst(u16),
+    NotClosed(u16),
+    /// 何も入っていない年を締めようとした
+    NothingToClose(u16),
     Storage(String),
 }
 
@@ -48,6 +55,10 @@ impl fmt::Display for Error {
             Self::BadPercent => write!(f, "割合は0から100までの数字で入れてください"),
             Self::NotOpening => write!(f, "開始残高に入れるのは、資産と負債の科目だけです"),
             Self::SameAccount(name) => write!(f, "「{name}」が2つあります"),
+            Self::Closed(year) => write!(f, "{year}年は締めています。直すには、先に締めを外してください"),
+            Self::CloseFirst(year) => write!(f, "先に{year}年を締めてください"),
+            Self::NotClosed(year) => write!(f, "{year}年は締めていません"),
+            Self::NothingToClose(year) => write!(f, "{year}年には、まだ何も入っていません"),
             Self::Storage(e) => write!(f, "保存でエラーが起きました: {e}"),
         }
     }

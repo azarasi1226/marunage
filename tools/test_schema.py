@@ -72,6 +72,19 @@ class Schema(unittest.TestCase):
         self.put(1, 2, "update")  # 案のあとに人が直した
         self.ng("下書きと", self.put, 1, 3, "update", draft=2)
 
+    def test_closing_records(self):
+        c = self.c
+        closed = lambda: [r[0] for r in c.execute("SELECT year FROM closed_years ORDER BY year")]
+        c.execute("INSERT INTO closings(id,year,action) VALUES (1,2027,'close'),(2,2028,'close')")
+        c.execute("INSERT INTO closing_balances VALUES (1,2,500)")
+        self.assertEqual(closed(), [2027, 2028])
+        c.execute("INSERT INTO closings(year,action) VALUES (2028,'reopen')")
+        self.assertEqual(closed(), [2027])
+        self.ng("書き換え", c.execute, "UPDATE closings SET year=2026")
+        self.ng("書き換え", c.execute, "INSERT OR REPLACE INTO closing_balances VALUES (1,2,900)")
+        self.ng("消せません", c.execute, "DELETE FROM closing_balances")
+        self.ng("消せません", c.execute, "DELETE FROM closings")
+
     def test_monthly_once(self):
         self.c.execute("INSERT INTO recurring_rules(id,name,day_of_month,summary,start_month) VALUES (1,'家賃',27,'家賃','2027-01')")
         self.draft(1, "create", rule=1, month="2027-06")

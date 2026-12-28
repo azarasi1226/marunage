@@ -8,11 +8,11 @@ GROUPS = [
     ("集める", ["sources", "source_items", "recurring_rules", "recurring_rule_lines"]),
     ("下書き", ["change_sets", "drafts", "draft_lines"]),
     ("帳簿", ["entries", "entry_revisions", "entry_lines"]),
-    ("科目と決算書", ["statement_lines", "accounts", "business_ratios"]),
+    ("科目と決算書", ["statement_lines", "accounts", "business_ratios", "closings", "closing_balances"]),
 ]
 ALONE = ["setting_log", "saved_searches"]
 # 線が重なるので図では省き、欄の「→」だけで示す関係
-SKIP = {("recurring_rule_lines", "accounts"), ("draft_lines", "accounts")}
+SKIP = {("recurring_rule_lines", "accounts"), ("draft_lines", "accounts"), ("closing_balances", "accounts")}
 
 title = dict(re.findall(r"^-- @ (\w+) (.+)$", SQL, re.M))
 notes = {}
@@ -66,7 +66,7 @@ for t in pos:
 for i, (g, _) in enumerate(GROUPS): s.append(f'<text class="grp" x="{i*(W+GAP)+8}" y="26">{g}</text>')
 for t, (_, x, y, h) in pos.items():
     ref = {c: r for r, cs in fks[t] for c in cs}
-    s.append(f'<a href="#{t}"><rect class="box{" book" if t.startswith("entr") else ""}" x="{x}" y="{y}" width="{W}" height="{h}" rx="8"/>'
+    s.append(f'<a href="#{t}"><rect class="box{" book" if t.startswith(("entr", "clos")) else ""}" x="{x}" y="{y}" width="{W}" height="{h}" rx="8"/>'
              f'<text class="tt" x="{x+14}" y="{y+22}">{e(title[t])}</text><text class="tn" x="{x+14}" y="{y+40}">{t}</text></a>')
     for k, c in enumerate(cols[t]):
         yy = y + HEAD + ROW * k + 17
@@ -94,7 +94,7 @@ svg .col,svg .tn{{font-family:"Cascadia Code",Consolas,monospace}}svg .pk{{font-
 <h1>ER図</h1></header>
 <div class="er" tabindex="0" role="region" aria-label="ER図"><svg viewBox="0 0 {width} {height}" role="img" aria-label="表の関係。内容は下の表の定義と同じ">{"".join(s)}</svg></div>
 <main>
-<p>枝分かれは「多」、短い棒は「1」。緑の太枠は追記だけできる表。<code>draft_lines</code>と<code>recurring_rule_lines</code>から<code>accounts</code>への線は省略。</p>
+<p>枝分かれは「多」、短い棒は「1」。緑の太枠は追記だけできる表。<code>draft_lines</code>、<code>recurring_rule_lines</code>、<code>closing_balances</code>から<code>accounts</code>への線は省略。</p>
 <p><code>crates/infrastructure/migrations/</code>から<code>python3 tools/gen_er.py</code>で生成。</p>
 {defs}
 </main></body></html>

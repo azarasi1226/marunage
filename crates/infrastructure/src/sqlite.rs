@@ -8,10 +8,11 @@ use std::{path::Path, time::Duration};
 mod books;
 mod draft;
 
-const MIGRATIONS: [&str; 3] = [
+const MIGRATIONS: [&str; 4] = [
     include_str!("../migrations/0001_init.sql"),
     include_str!("../migrations/0002_accounts.sql"),
     include_str!("../migrations/0003_opening.sql"),
+    include_str!("../migrations/0004_closings.sql"),
 ];
 
 pub struct SqliteLedger {
@@ -202,6 +203,19 @@ fn write_revision(tx: &Connection, new: &NewRevision, draft: Option<i64>) -> Res
             }
         }
     };
+    // 締めた年には足せず、締めた年から動かすことも、消すこともできない
+    let old: Option<u16> = tx
+        .query_row(
+            "SELECT CAST(substr(date, 1, 4) AS INTEGER) FROM entry_revisions
+              WHERE entry_no=? AND date IS NOT NULL ORDER BY rev DESC LIMIT 1",
+            [no],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(storage)?;
+    for year in new.body.as_ref().map(|b| b.date().year()).into_iter().chain(old) {
+        books::check_open(tx, year)?;
+    }
     for (i, l) in new.body.iter().flat_map(|b| b.lines()).enumerate() {
         let name: String = tx
             .query_row("SELECT name FROM accounts WHERE id=?", [l.account_id], |r| r.get(0))

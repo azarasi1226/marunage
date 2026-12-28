@@ -174,3 +174,88 @@ fn opening_is_not_an_ordinary_entry() {
     assert!(matches!(l.remove(1, 1, ""), Err(Error::NotFound)));
     assert_eq!(l.opening().unwrap().rev, 1);
 }
+
+#[test]
+fn closed_year_is_locked_and_keeps_its_balance() {
+    let mut l = sample();
+    put(&mut l, 2028, "1/5", "普通預金 / 売上", 500);
+    assert!(l.books(2028).unwrap().provisional);
+    assert!(matches!(l.close(2028), Err(Error::CloseFirst(2027))));
+    assert!(matches!(l.close(2026), Err(Error::NothingToClose(2026))));
+    assert!(matches!(l.reopen(2027), Err(Error::NotClosed(2027))));
+    let before = l.books(2028).unwrap();
+    l.close(2027).unwrap();
+    // 締めても金額は変わらず、「仮」だけが外れる
+    let after = l.books(2028).unwrap();
+    assert_eq!((after.provisional, &after.balances), (false, &before.balances));
+    assert!(!l.books(2027).unwrap().provisional);
+    assert!(matches!(l.close(2027), Err(Error::Closed(2027))));
+
+    // 足す、直す、消す、割合を変える、開始残高を変える、がどれもできない
+    let rent = id(&l, "地代家賃");
+    let e = l.entries(2027).unwrap().remove(0);
+    let line = |side, name| LineInput { side, account_id: id(&l, name), amount: "1".into() };
+    let lines = vec![line(Side::Debit, "現金"), line(Side::Credit, "売上")];
+    let input =
+        |date: &str| EntryInput { date: date.into(), summary: "x".into(), partner: "".into(), lines: lines.clone() };
+    let (this, next) = (input("12/31"), input("1/1"));
+    assert!(matches!(l.register(2027, &this), Err(Error::Closed(2027))));
+    assert!(matches!(l.register(2026, &this), Err(Error::Closed(2026))));
+    assert!(matches!(l.revise(e.no, e.rev, 2027, &this, ""), Err(Error::Closed(2027))));
+    // 次の年へ動かすのも、締めた年を変えることになる
+    assert!(matches!(l.revise(e.no, e.rev, 2028, &next, ""), Err(Error::Closed(2027))));
+    assert!(matches!(l.remove(e.no, e.rev, ""), Err(Error::Closed(2027))));
+    assert!(matches!(l.set_ratio(2027, rent, "50"), Err(Error::Closed(2027))));
+    assert!(matches!(open(&mut l, 1, 2027, &[("現金", "1")]), Err(Error::Closed(2027))));
+    assert!(matches!(open(&mut l, 1, 2028, &[]), Err(Error::Closed(2027))));
+    // 次の年は直せる。締めた年へは動かせない
+    let no = l.register(2028, &next).unwrap();
+    assert!(matches!(l.revise(no, 1, 2027, &this, ""), Err(Error::Closed(2027))));
+    assert_eq!(l.books(2027).unwrap(), {
+        l.reopen(2027).unwrap();
+        l.books(2027).unwrap()
+    });
+}
+
+#[test]
+fn reopening_opens_later_years_and_shows_what_changed() {
+    let mut l = sample();
+    for year in [2027, 2028, 2029] {
+        l.close(year).unwrap();
+    }
+    assert_eq!(l.closed_through().unwrap(), Some(2029));
+    assert_eq!(l.reopen(2028).unwrap(), [2028, 2029]);
+    assert_eq!(l.closed_through().unwrap(), Some(2027));
+    assert_eq!(l.reopen(2027).unwrap(), [2027]);
+    assert_eq!(l.closed_through().unwrap(), None);
+    assert!(l.closing_changes(2027).unwrap().is_empty());
+
+    put(&mut l, 2027, "12/1", "普通預金 / 売上", 1000);
+    let changes = l.closing_changes(2027).unwrap();
+    let seen: Vec<_> = changes.iter().map(|c| (c.account.name.as_str(), c.before, c.after)).collect();
+    assert_eq!(seen, [("普通預金", 720_000, 721_000), ("元入金", 887_799, 888_799)]);
+    l.close(2027).unwrap();
+    assert!(l.closing_changes(2027).unwrap().is_empty());
+    assert_eq!(of(&l, 2028, "普通預金").0, 721_000);
+    balanced(&l, 2028);
+}
+
+#[test]
+fn draft_for_a_closed_year_is_refused() {
+    let dir = std::env::temp_dir().join(format!("marunage-closing-{}", std::process::id()));
+    let path = dir.join("ledger.db");
+    let store = || Box::new(SqliteLedger::open(&path).unwrap());
+    let (mut l, mut ai) = (Ledger::new(store()), application::Assistant::new(store(), "AI"));
+    put(&mut l, 2027, "6/25", "普通預金 / 売上", 400_000);
+    let e = l.entries(2027).unwrap().remove(0);
+    let proposal = application::Proposal::Delete { no: e.no, rev: e.rev };
+    ai.propose(2027, "消す", &[application::DraftInput { proposal, reason: "二重".into() }]).unwrap();
+    l.close(2027).unwrap();
+    let sets = l.pending().unwrap();
+    assert!(matches!(l.approve(&[&sets[0].drafts[0]]), Err(Error::Closed(2027))));
+    assert_eq!((l.entries(2027).unwrap().len(), l.pending().unwrap().len()), (1, 1));
+    l.reopen(2027).unwrap();
+    l.approve(&[&sets[0].drafts[0]]).unwrap();
+    drop((l, ai));
+    std::fs::remove_dir_all(dir).unwrap();
+}

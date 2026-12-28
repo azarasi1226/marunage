@@ -24,7 +24,15 @@ pub trait BooksRepository {
     fn first_year(&self) -> Result<Option<u16>>;
     /// その年に効いている割合。その年に決めていなければ、前の年のものを引き継ぐ
     fn ratios(&self, year: u16) -> Result<Vec<Ratio>>;
+    /// 締めた年なら [`Error::Closed`]
     fn set_ratio(&mut self, year: u16, ratio: Ratio) -> Result<()>;
+    /// 締めている一番新しい年。それより前の年も、すべて締めた扱いになる
+    fn closed_through(&self) -> Result<Option<u16>>;
+    /// その年を最後に締めたときの、翌年に移す残高。締めを外したあとも残る
+    fn last_closing(&self, year: u16) -> Result<Option<Balances>>;
+    fn close(&mut self, year: u16, next: &Balances) -> Result<()>;
+    /// その年から後の締めを全部外し、外した年を返す
+    fn reopen(&mut self, from: u16) -> Result<Vec<u16>>;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,8 +68,18 @@ pub struct Books {
     pub balances: Vec<Balance>,
     /// 売上などの合計 − 費用の合計。青色申告特別控除を引く前
     pub profit: i64,
+    /// 前の年を締めていないので、年初の残高がまだ変わるかもしれない
+    pub provisional: bool,
     /// 日付の古い順
     pub auto: Vec<AutoEntry>,
+}
+
+/// 前に締めたときから変わった、翌年に移す残高。符号は [`Balance`] と同じ
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Change {
+    pub account: Account,
+    pub before: i64,
+    pub after: i64,
 }
 
 /// 総勘定元帳の1行
@@ -83,6 +101,8 @@ struct Year {
     accounts: Vec<Account>,
     opening: Balances,
     first: bool,
+    /// 年初の残高が、締めていない年から計算したものか
+    provisional: bool,
     totals: Balances,
     /// 科目の番号と、私用分
     shares: Vec<(i64, i64)>,
@@ -91,6 +111,12 @@ struct Year {
 impl Year {
     fn role(&self, role: Role) -> Result<i64> {
         role_id(&self.accounts, role)
+    }
+
+    /// 翌年に移す残高
+    fn next(&self) -> Result<Balances> {
+        let about = |id| self.accounts.iter().find(|a| a.id == id).map(|a| (a.kind, a.role));
+        Ok(carry_over(&self.closing()?, about, self.role(Role::Capital)?))
     }
 
     /// 家事按分のあとの、年末の残高
@@ -146,8 +172,6 @@ fn role_id(accounts: &[Account], role: Role) -> Result<i64> {
 
 fn load(repo: &dyn Repository, year: u16) -> Result<Year> {
     let accounts = repo.accounts()?;
-    let about = |id| accounts.iter().find(|a| a.id == id).map(|a| (a.kind, a.role));
-    let capital = role_id(&accounts, Role::Capital)?;
     let shares = |year, totals: &Balances| -> Result<Vec<(i64, i64)>> {
         let ratios = repo.ratios(year)?;
         let share = |(id, bp): Ratio| (id, private_share(totals.get(&id).copied().unwrap_or(0), bp));
@@ -167,15 +191,22 @@ fn load(repo: &dyn Repository, year: u16) -> Result<Year> {
     if year < start {
         opening.clear();
     }
-    for y in start..year {
+    let mut from = start;
+    // 締めた年があれば、そのとき保存した残高から始める
+    if let Some(closed) = repo.closed_through()?.map(|y| y.min(year.saturating_sub(1))).filter(|y| *y >= start) {
+        opening = repo.last_closing(closed)?.ok_or_else(|| Error::Storage("締めた残高がありません".into()))?;
+        from = closed + 1;
+    }
+    let provisional = from < year;
+    for y in from..year {
         let totals = repo.totals(y)?;
         let shares = shares(y, &totals)?;
-        let past = Year { accounts: accounts.clone(), opening, first: false, totals, shares };
-        opening = carry_over(&past.closing()?, about, capital);
+        let past = Year { accounts: accounts.clone(), opening, first: false, provisional, totals, shares };
+        opening = past.next()?;
     }
     let totals = repo.totals(year)?;
     let shares = shares(year, &totals)?;
-    Ok(Year { opening, first: year == start, totals, shares, accounts })
+    Ok(Year { opening, first: year == start, provisional, totals, shares, accounts })
 }
 
 fn year_of(date: &str) -> Result<u16> {
@@ -198,7 +229,7 @@ impl Ledger {
             .filter(|(id, _)| y.accounts.iter().any(|a| a.id == **id && a.kind.in_profit()))
             .map(|(_, n)| -n)
             .sum();
-        Ok(Books { balances, profit, auto: y.auto(year)? })
+        Ok(Books { balances, profit, provisional: y.provisional, auto: y.auto(year)? })
     }
 
     /// 総勘定元帳。自動の仕訳も含めて、日付の古い順に返す
@@ -227,6 +258,46 @@ impl Ledger {
             rows.push(Posting { no, auto: kind, date, summary, others, debit, credit, balance });
         }
         Ok(rows)
+    }
+
+    /// 締めている一番新しい年
+    pub fn closed_through(&self) -> Result<Option<u16>> {
+        self.repo.closed_through()
+    }
+
+    /// 年を締める。残高を保存し、その年を直せなくする。古い年から順に締める
+    pub fn close(&mut self, year: u16) -> Result<()> {
+        let start = match self.repo.opening()?.filter(|e| e.action != Action::Delete) {
+            Some(e) => Some(year_of(&e.date)?),
+            None => self.repo.first_year()?,
+        };
+        let start = start.filter(|s| *s <= year).ok_or(Error::NothingToClose(year))?;
+        match self.repo.closed_through()? {
+            Some(y) if y >= year => return Err(Error::Closed(year)),
+            Some(y) if y + 1 < year => return Err(Error::CloseFirst(y + 1)),
+            None if start < year => return Err(Error::CloseFirst(start)),
+            _ => {}
+        }
+        let next = load(&*self.repo, year)?.next()?;
+        self.repo.close(year, &next)
+    }
+
+    /// 締めを外す。残高は後の年に続くので、それより後の年の締めも外し、外した年を返す
+    pub fn reopen(&mut self, year: u16) -> Result<Vec<u16>> {
+        if self.repo.closed_through()?.is_none_or(|y| y < year) {
+            return Err(Error::NotClosed(year));
+        }
+        self.repo.reopen(year)
+    }
+
+    /// 前に締めたときから、翌年に移す残高がどう変わったか。一度も締めていなければ空
+    pub fn closing_changes(&self, year: u16) -> Result<Vec<Change>> {
+        let Some(old) = self.repo.last_closing(year)? else { return Ok(vec![]) };
+        let y = load(&*self.repo, year)?;
+        let new = y.next()?;
+        let get = |from: &Balances, a: &Account| a.kind.sign() * from.get(&a.id).copied().unwrap_or(0);
+        let change = |a: &Account| Change { before: get(&old, a), after: get(&new, a), account: a.clone() };
+        Ok(y.accounts.iter().map(change).filter(|c| c.before != c.after).collect())
     }
 
     pub fn ratios(&self, year: u16) -> Result<Vec<Ratio>> {

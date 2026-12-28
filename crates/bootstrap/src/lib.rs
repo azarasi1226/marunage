@@ -20,7 +20,7 @@ pub fn open_ledger(book: &Path) -> application::Result<SqliteLedger> {
     let store = SqliteLedger::open(book)?;
     Ok(match dirs::document_dir() {
         Some(documents) if book.parent() == Some(&folder()) => {
-            store.with_backup_folder(documents.join("まるなげ確定申告(試作)"))
+            store.with_backup_folder(documents.join("まるなげ会計(試作)"))
         }
         _ => store,
     })

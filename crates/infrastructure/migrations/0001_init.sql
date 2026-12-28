@@ -1,4 +1,4 @@
--- まるなげ確定申告 データベースの原本(SQLite)
+-- まるなげ会計 データベースの原本(SQLite)
 -- 接続するたびに PRAGMA foreign_keys = ON を実行すること。
 -- 「--」の説明は tools/gen_er.py が読み取り、docs/er.html を作る。
 

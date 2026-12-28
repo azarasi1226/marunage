@@ -1,6 +1,10 @@
 # 手元にMacがないので、GitHubのMacでビルドとテストをする
 name: Mac
 on: push
+# 続けて上げたら、最新のものだけを確かめる
+concurrency:
+  group: mac
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:

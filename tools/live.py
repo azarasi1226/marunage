@@ -72,7 +72,15 @@ def main():
                 pass
 
     def launch():
-        shutil.copyfile(OUT / TARGET / "release/examples/mock.exe", mirror / EXE)
+        # 閉じた直後は、Windowsがまだファイルをつかんでいることがある
+        for left in reversed(range(20)):
+            try:
+                shutil.copyfile(OUT / TARGET / "release/examples/mock.exe", mirror / EXE)
+                break
+            except PermissionError:
+                if not left:
+                    raise
+                time.sleep(0.25)
         line = " ".join([f"{drive} && {EXE}", *sys.argv[1:]])
         return subprocess.Popen(["cmd.exe", "/c", line], cwd="/mnt/c")
 

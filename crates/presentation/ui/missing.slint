@@ -36,16 +36,6 @@ export component MissingPage inherits VerticalLayout {
     if Data.rules.length > 0: ScrollView {
         vertical-stretch: 1;
         Rectangle {
-            // 今日の線。ここから右は、まだ来ていない。ますの字に重ならないように、後ろに引く
-            if Data.today-month > 0: Rectangle {
-                x: parent.width - 20px - 12px - 454px + (Data.today-month - 1) * 38px + Data.today-day / 31 * 36px;
-                y: 20px;
-                width: 2px;
-                height: rows.preferred-height - 40px;
-                background: Theme.accent;
-                accessible-role: image;
-                accessible-label: "今日";
-            }
             rows := VerticalLayout {
                 alignment: start;
                 padding: 20px;
@@ -112,6 +102,14 @@ export component MissingPage inherits VerticalLayout {
                         }
                     }
                 }
+            }
+            // 今月と来月の境目の線。ここから右は、まだ来ていない
+            if Data.today-month > 0 && Data.today-month < 12: Rectangle {
+                x: parent.width - 20px - 12px - 456px + Data.today-month * 38px;
+                y: 20px;
+                width: 2px;
+                height: rows.preferred-height - 40px;
+                background: Theme.accent;
             }
         }
     }

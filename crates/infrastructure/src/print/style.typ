@@ -32,12 +32,5 @@
 #let num(s) = align(right, s)
 #let small(s) = text(size: 8pt, fill: note, s)
 
-// 見出しの行と、その下の科目
-#let part(p, columns) = {
-  let money(i) = if columns == 4 { (num(i.opening), num(i.amount)) } else { (num(i.amount),) }
-  let top = table.hline(stroke: 0.7pt + black)
-  (top, text(weight: "bold", p.name), [], ..money(p).map(m => text(weight: "bold", m)), table.hline(stroke: thin))
-  for i in p.items { (pad(left: 1em, i.name), small(i.formal), ..money(i)) }
-}
 #let rule = table.hline(stroke: thin)
 #let heads(..names) = names.pos().map(n => small(n))

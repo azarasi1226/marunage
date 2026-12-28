@@ -1,7 +1,7 @@
 use super::postings::{journal, post};
-use super::{BalanceSheet, JournalRow, Posting, Profit, books, load_year};
+use super::{BalanceSheet, JournalRow, Posting, ProfitForm, books, load_year};
 use crate::{
-    AccountRepository, ClosingRepository, Date, EntriesQueryService, FirstYearQueryService, OpeningRepository, Place,
+    AccountRepository, ClosingRepository, Date, EntriesQueryService, FirstYearQueryService, OpeningRepository,
     RatioRepository, Result, StockRepository, TotalsQueryService,
 };
 use std::path::Path;
@@ -13,9 +13,7 @@ pub struct Printout {
     pub made: Date,
     /// 締めていない年は、あとで数字が変わるかもしれない
     pub closed: bool,
-    pub profit: Profit,
-    /// 青色申告特別控除を引く前の利益
-    pub gain: i64,
+    pub profit: ProfitForm,
     pub balance_sheet: BalanceSheet,
     pub journal: Vec<JournalRow>,
     /// 総勘定元帳。動きのあった科目の名前と、その中身
@@ -90,10 +88,6 @@ where
 {
     let books = books(store, year)?;
     let places = store.places()?;
-    let mut profit = books.profit_statement(&places);
-    // e-Taxに写しやすいように、経費を用紙の順にする
-    let place = |id| books.balances.iter().find(|b| b.account.id == id).map(|b| b.account.place);
-    profit.costs.items.sort_by_key(|i| places.iter().position(|p: &Place| Some(p.id) == place(i.account_id)));
     let (y, _) = load_year(store, year)?;
     let journal = journal(&y, year, store.entries(year)?)?;
     let ledger = y.accounts.iter().map(|a| (a.name.to_string(), post(&journal, a))).filter(|(_, p)| !p.is_empty());
@@ -101,8 +95,7 @@ where
         year,
         made,
         closed: store.closed_through()?.is_some_and(|y| year <= y),
-        profit,
-        gain: books.profit,
+        profit: ProfitForm::new(&books.profit_statement(&places), books.profit, &places, &y.accounts, &journal),
         balance_sheet: books.balance_sheet(&places),
         ledger: ledger.collect(),
         journal,

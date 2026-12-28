@@ -64,8 +64,19 @@ fn a_year_on_paper() {
     let line = |side, name| LineInput { side, account_id: id(&l, name), amount: "700".into() };
     let lines = vec![line(Side::Debit, "消耗品費"), line(Side::Credit, "現金")];
     l.register(2027, &EntryInput { date: "8/1".into(), summary: odd, partner: "#店".into(), lines }).unwrap();
+    put(&mut l, 2027, "8/2", "現金 / 雑収入", 2000);
+    put(&mut l, 2027, "8/3", "売上 / 現金", 1000);
+    put(&mut l, 2027, "8/4", "仕入 / 現金", 3000);
+    put(&mut l, 2027, "8/5", "諸会費 / 現金", 400);
     let (books, p) = (l.books(2027).unwrap(), l.printout(2027, Date::new(2028, 2, 1).unwrap()).unwrap());
-    assert!(!p.closed && p.gain == books.profit);
+    assert!(!p.closed && p.profit.gain == books.profit);
+    let f = &p.profit;
+    assert_eq!((f.sales, f.months[5], f.months[7], f.other), (401_000, (400_000, 0), (-1000, 3000), 2000));
+    assert_eq!(f.months.iter().map(|m| m.0).sum::<i64>() + f.home + f.other, f.sales);
+    assert_eq!(f.costs.rows.iter().map(|r| r.1).sum::<i64>(), f.costs.total);
+    // 用紙にない科目は最後。使っていない行も載る
+    let names: Vec<_> = f.costs.rows.iter().map(|r| r.0.as_str()).collect();
+    assert_eq!((names[0], names[17], names[18], names.len()), ("租税公課", "雑費", "諸会費", 19));
     for (name, rows) in &p.ledger {
         assert_eq!(rows.last().unwrap().balance, of(&l, 2027, name).1, "{name}");
         assert_eq!(rows, &l.postings(2027, id(&l, name)).unwrap());

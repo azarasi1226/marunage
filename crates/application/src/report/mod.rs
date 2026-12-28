@@ -8,6 +8,7 @@ mod books;
 mod load_year;
 mod postings;
 mod printout;
+mod profit_form;
 mod profit_statement;
 pub(crate) use auto_entries::auto_entries;
 pub use balance_sheet::BalanceSheet;
@@ -18,6 +19,7 @@ pub(crate) use postings::postings;
 pub use postings::{JournalRow, Posting};
 pub(crate) use printout::printout;
 pub use printout::{Pages, Picture, Printer, Printout, Sheet};
+pub use profit_form::{FormPart, ProfitForm};
 pub use profit_statement::Profit;
 
 /// 画面に出す、自動で計算した仕訳

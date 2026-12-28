@@ -46,8 +46,8 @@ pub use ledger::Ledger;
 pub use opening::{FirstYearQueryService, Opening};
 pub use recurring::{HappenedQueryService, MonthView, RecurringView, Recurrings};
 pub use report::{
-    AutoEntryView, Balance, BalanceSheet, Books, Item, JournalRow, Pages, Picture, Posting, Printer, Printout, Profit,
-    Section, Sheet, TotalsQueryService,
+    AutoEntryView, Balance, BalanceSheet, Books, FormPart, Item, JournalRow, Pages, Picture, Posting, Printer,
+    Printout, Profit, ProfitForm, Section, Sheet, TotalsQueryService,
 };
 pub use source::{
     PastItem, PastItemsQueryService, ReadJob, SortJob, Sorted, SourceContent, SourceFile, SourceFiles, SourceView,

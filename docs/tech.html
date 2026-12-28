@@ -27,6 +27,7 @@
 <tr><td>SQLiteの操作</td><td>rusqlite(SQLite同梱)</td><td>SQLをそのまま書ける。SQLiteの版をこちらで決められる</td><td>sqlx:非同期が主で、1人用のアプリには仕組みが大きい。ORM:トリガーやビューを生かしにくい</td></tr>
 <tr><td>AIとの接続</td><td>MCP公式のRust SDK(rmcp)、stdio方式</td><td>AIアプリが必要なときに起動するので、通信の口を開けずに済む</td><td>HTTP方式:常に動かしておく必要があり、認証も要る</td></tr>
 <tr><td>チャット欄</td><td>Claude Code(<code>claude -p</code>)、Codex(<code>codex app-server</code>)</td><td>利用者のログインを使うので、APIキーがいらない</td><td>API直接:キーと従量課金が必要。ACP:Claude側に別のアダプタが必要</td></tr>
+<tr><td>領収書の読み取り</td><td>つないだAI</td><td>ネットにある写真15枚で試し、金額は全部、日付も印字ならほぼ読めた。手書きにも使える</td><td>PC内の文字認識:どれが合計かを、店ごとの書き方から見分けにくい</td></tr>
 <tr><td>CSV</td><td>csv + encoding_rs</td><td>日本の銀行に多いShift_JISも読める</td><td>自作:引用符や改行の扱いで間違えやすい</td></tr>
 </tbody></table></div>
 
@@ -44,7 +45,6 @@
 <h2>未決定</h2>
 <div class="scroll"><table><thead><tr><th>項目</th><th>候補</th><th>決め方</th></tr></thead><tbody>
 <tr><td>帳簿のPDF</td><td>Typst(有力)、krilla</td><td>段階4で総勘定元帳を作り、ページ番号と表の折り返しを確かめる</td></tr>
-<tr><td>レシートの読み取り</td><td>つないだAIに任せる、PC内の文字認識</td><td>段階3で、実際のレシートの正しさと、画像を外に送ってよいかで決める</td></tr>
 <tr><td>自動更新と署名</td><td>付けない、GitHubで配る</td><td>ほかの人に配ると決めたときに考える</td></tr>
 </tbody></table></div>
 
@@ -76,6 +76,9 @@
 <tr><td><a href="https://crates.io/crates/rfd">rfd</a></td><td>0.18.0</td><td>MIT。フォルダを選ぶ窓</td></tr>
 <tr><td><a href="https://crates.io/crates/dirs">dirs</a></td><td>7.0.0</td><td>MITかApache-2.0。ドキュメントなどの場所</td></tr>
 <tr><td><a href="https://crates.io/crates/rmcp">rmcp</a></td><td>3.17.0</td><td>Apache-2.0</td></tr>
+<tr><td>image</td><td>0.25.10</td><td>MITかApache-2.0。領収書の写真を縮める</td></tr>
+<tr><td>base64</td><td>0.23.1</td><td>MITかApache-2.0。写真をClaude Codeに渡す</td></tr>
+<tr><td>opener</td><td>0.9.0</td><td>MITかApache-2.0。領収書をいつものソフトで開く</td></tr>
 <tr><td>csv</td><td>1.4.0</td><td>UnlicenseかMIT</td></tr>
 <tr><td>encoding_rs</td><td>0.8.44</td><td>(Apache-2.0かMIT)とBSD-3-Clause</td></tr>
 <tr><td>sha2</td><td>0.11.3</td><td>MITかApache-2.0。同じファイルを見分ける</td></tr>

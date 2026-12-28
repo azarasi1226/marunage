@@ -37,7 +37,8 @@ pub use opening::{OpeningBalance, OpeningRepository};
 pub use ratio::{BusinessRatio, Ratio, RatioRepository};
 pub use recurring::{Happened, MonthState, Recurring, RecurringKey, Watch, WatchRepository, find_recurring};
 pub use source::{
-    Layout, MoneyColumns, Sorting, Source, SourceGroup, SourceItem, SourceRepository, SourceState, source_key,
+    Layout, MoneyColumns, Receipt, Sorting, Source, SourceGroup, SourceItem, SourceKind, SourceRepository, SourceState,
+    source_key,
 };
 pub use stock::{Stock, StockRepository};
 pub use year::{AutoEntry, AutoKind, AutoLine, Balances, Year};

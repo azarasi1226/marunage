@@ -1,9 +1,9 @@
 //! 明細のファイルを読み、AIの答えから下書きを作るまでを確かめる
 use application::{
-    Ai, EntryInput, Error, Heard, Ledger, LineInput, Message, Prompt, Result, Side, SourceFiles, SourceState,
+    Ai, Date, EntryInput, Error, Heard, Ledger, LineInput, Message, Prompt, Result, Side, SourceFiles, SourceState,
     SourceView,
 };
-use infrastructure::{CsvFiles, SqliteLedger};
+use infrastructure::{LocalFiles, SqliteLedger};
 use std::{
     path::PathBuf,
     sync::{Mutex, atomic::AtomicBool},
@@ -31,6 +31,10 @@ impl Ai for Script {
 
 fn ai(answer: &'static str) -> Script {
     Script { answer, asked: Mutex::default() }
+}
+
+fn today() -> Date {
+    Date::new(2027, 12, 28).unwrap()
 }
 
 struct Desk {
@@ -67,15 +71,15 @@ impl Desk {
         let _ = std::fs::remove_dir_all(&dir);
         Self { ledger: Ledger::new(Box::new(SqliteLedger::open(&dir.join("a.db")).unwrap())), dir }
     }
-    fn read(&mut self, name: &str, text: &str, ai: &dyn Ai) -> Result<Option<i64>> {
+    fn read(&mut self, name: &str, text: impl AsRef<[u8]>, ai: &dyn Ai) -> Result<Option<i64>> {
         let path = self.dir.join(name);
         std::fs::write(&path, text).unwrap();
-        let Some(job) = self.ledger.start_reading(CsvFiles.open(&path)?)? else { return Ok(None) };
+        let Some(job) = self.ledger.start_reading(LocalFiles.open(&path)?, today())? else { return Ok(None) };
         let read = job.run(ai, &AtomicBool::new(false))?;
         self.ledger.save_read(&read).map(Some)
     }
     fn sort(&mut self, id: i64, ai: &dyn Ai) -> Result<i64> {
-        let sorted = self.ledger.start_sorting(id)?.run(ai, &AtomicBool::new(false))?;
+        let sorted = self.ledger.start_sorting(&[id], today())?.run(ai, &AtomicBool::new(false))?;
         self.ledger.save_sorted(&sorted)
     }
     fn first(&self) -> SourceView {
@@ -165,7 +169,7 @@ fn bad_files_and_answers_change_nothing() {
     assert_eq!(d.read("a.csv", BANK, &ai("{}")), Err(Error::NotStatement));
     assert!(matches!(d.read("a.csv", BANK, &ai("分かりません")), Err(Error::Ai(_))));
     assert_eq!(d.read("a.csv", "名前,住所\na,b\n", &ai(LAYOUT)), Err(Error::NotStatement));
-    assert!(matches!(CsvFiles.open(&d.dir.join("ない.csv")), Err(Error::File(_))));
+    assert!(matches!(LocalFiles.open(&d.dir.join("ない.csv")), Err(Error::File(_))));
     assert!(d.ledger.sources().unwrap().is_empty());
 
     // 口座が分からなければ、選ぶまで仕分けない
@@ -174,8 +178,8 @@ fn bad_files_and_answers_change_nothing() {
     assert_eq!(d.sort(id, &ai(SORTED)), Err(Error::NoWallet));
     let find = |d: &Desk, name: &str| d.ledger.accounts().unwrap().into_iter().find(|a| a.name == name).unwrap().id;
     let (fee, card) = (find(&d, "通信費"), find(&d, "未払金"));
-    assert_eq!(d.ledger.choose_wallet(id, fee), Err(Error::NotWallet));
-    d.ledger.choose_wallet(id, card).unwrap();
+    assert_eq!(d.ledger.choose_wallet(id, Some(fee)), Err(Error::NotWallet));
+    d.ledger.choose_wallet(id, Some(card)).unwrap();
     assert!(d.sort(id, &ai("だめ")).is_err());
     assert!(d.ledger.pending().unwrap().is_empty() && d.first().state == SourceState::Waiting);
     d.ledger.remove_source(id).unwrap();
@@ -218,4 +222,52 @@ fn the_same_payment_is_not_added_twice() {
     assert_eq!(twins(&d), [false, false, true, false]);
     let seen = all(&d);
     d.ledger.approve(&[&seen[3].draft]).unwrap();
+}
+
+#[test]
+fn receipts_are_sorted_together() {
+    let mut d = Desk::new("receipt");
+    let png = |shade: u8| {
+        let mut out = std::io::Cursor::new(vec![]);
+        image::RgbImage::from_pixel(2000, 1000, image::Rgb([shade; 3]))
+            .write_to(&mut out, image::ImageFormat::Png)
+            .unwrap();
+        out.into_inner()
+    };
+    let one = ai(
+        r#"{"receipts": [{"date": "2027-06-01", "total": 1080, "shop": "文具店", "items": "ペン", "paid": "card"}]}"#,
+    );
+    let two = ai(r#"{"receipts": [{"date": "2005-05-13", "total": 500, "shop": null, "items": null, "paid": null},
+                         {"date": null, "total": null, "shop": "店", "items": null, "paid": "cash"}]}"#);
+    let a = d.read("a.png", png(1), &one).unwrap().unwrap();
+    let b = d.read("b.jpg", png(2), &two).unwrap().unwrap();
+    let paper = one.asked.lock().unwrap()[0].paper.clone().unwrap();
+    let size = image::load_from_memory(&paper.data).unwrap();
+    assert_eq!((size.width(), size.height()), (1568, 784));
+    assert_eq!(d.read("c.jpg", png(3), &ai(r#"{"receipts": []}"#)), Err(Error::NoReceipt));
+    assert_eq!(d.read("d.heic", b"\0\0\0\x18ftypheic", &ai("")), Err(Error::BadPhoto));
+
+    let shown: Vec<_> = d.ledger.sources().unwrap().iter().map(|s| (s.count, s.total, s.from.clone())).collect();
+    assert_eq!(shown, [(2, 500, String::new()), (1, 1080, "2027-06-01".into())]);
+    let sorted = r#"{"items": [{"no": 1, "account": "消耗品費", "summary": "文房具", "reason": "ペン"}]}"#;
+    let sorted = d.ledger.start_sorting(&[a, b], today()).unwrap().run(&ai(sorted), &AtomicBool::new(false)).unwrap();
+    d.ledger.save_sorted(&sorted).unwrap();
+    let set = d.ledger.pending().unwrap().remove(0);
+    assert_eq!(set.title, "領収書 3枚");
+    let shown: Vec<_> = set
+        .drafts
+        .iter()
+        .map(|x| (x.name(), x.lines[0].account_name.as_str(), x.lines[1].account_name.as_str(), x.total()))
+        .collect();
+    let row = |name: &str, debit, credit, yen| (name.into(), debit, credit, yen);
+    assert_eq!(
+        shown,
+        [
+            row("文房具", "消耗品費", "未払金", 1080),
+            row("領収書 (紙の日付は2005-05-13)", "", "事業主借", 500),
+            row("店", "", "事業主借", 0),
+        ]
+    );
+    assert!(set.drafts[0].paper.as_ref().unwrap().ends_with("a.png") && set.drafts[0].draft.problem().is_none());
+    assert!(d.ledger.sources().unwrap().iter().all(|s| s.state == SourceState::Sorted));
 }

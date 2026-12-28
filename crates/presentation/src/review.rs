@@ -64,6 +64,15 @@ fn need(d: &DraftView) -> (i32, String) {
     }
 }
 
+/// 小見出し。領収書は1枚ずつ店が違うので、科目でまとめる
+fn heading(d: &DraftView) -> String {
+    match d.lines.iter().find(|l| l.side == Side::Debit).filter(|_| d.paper.is_some()) {
+        Some(l) if l.account_id == 0 => "領収書".into(),
+        Some(l) => l.account_name.clone(),
+        None => d.name().to_string(),
+    }
+}
+
 fn side(new: &[LineView], old: Option<&[LineView]>, side: Side) -> CardSide {
     fn on(lines: &[LineView], side: Side) -> Vec<&LineView> {
         lines.iter().filter(|l| l.side == side).collect()
@@ -102,7 +111,7 @@ impl Desk {
     }
     /// 同じ小見出しの下に並んでいるもの
     fn row(&self, id: i64) -> Vec<&DraftView> {
-        let key = |d: &DraftView| (Self::group(d), need(d), d.name());
+        let key = |d: &DraftView| (Self::group(d), need(d), heading(d));
         let Some(me) = self.drafts().iter().find(|d| d.draft.id == id).map(key) else { return vec![] };
         self.drafts().iter().filter(|d| key(d) == me).collect()
     }
@@ -116,6 +125,7 @@ impl Desk {
             need,
             alert: alert.into(),
             twin: d.twin.as_ref().map(|t| format!("{} {}", date(app, &t.date), t.summary)).unwrap_or_default().into(),
+            paper: d.paper.is_some(),
             name: d.name().into(),
             date: date(app, &d.date()),
             amount: amount(d).into(),
@@ -136,14 +146,14 @@ impl Desk {
             r.sort_by_key(|d| d.date());
             let total: i64 = r.iter().map(|d| d.total()).sum();
             let mut reasons: Vec<&str> = vec![];
-            for d in r.iter() {
+            for d in r.iter().filter(|d| d.paper.is_none()) {
                 if !reasons.contains(&d.draft.reason.as_str()) {
                     reasons.push(&d.draft.reason);
                 }
             }
             Bundle {
                 first: r[0].draft.id as i32,
-                name: r[0].name().into(),
+                name: heading(r[0]).into(),
                 count: r.len() as i32,
                 total: if total == 0 { "".into() } else { format!("合計 {}円", yen(total)).into() },
                 reason: reasons.join("、").into(),
@@ -327,6 +337,12 @@ pub(crate) fn wire(app: &Rc<App>, data: &Data) {
         act(&a, |ledger, desk| ledger.fill_amount(&find(desk, id)?.draft, &amount).map(|()| "金額を入れました".into()));
     });
     let a = app.clone();
+    data.on_open_paper(move |id| {
+        let paper = find(&a.review.borrow(), id).map(|d| d.paper.clone().unwrap_or_default());
+        let end = paper.and_then(|p| a.intake.borrow().files.show(p.as_ref()));
+        a.with(|_, data| data.set_notice(end.err().map(|e| e.to_string()).unwrap_or_default().into()));
+    });
+    let a = app.clone();
     data.on_approve(move || {
         act(&a, |ledger, desk| {
             let picked: Vec<&Draft> = desk.drafts().iter().filter(|d| desk.checked(d)).map(|d| &d.draft).collect();
@@ -377,7 +393,11 @@ fn wire_editor(app: &Rc<App>, data: &Data) {
             data.set_debits(legs(Side::Debit));
             data.set_credits(legs(Side::Credit));
             data.set_gap("".into());
-            data.set_form(DraftForm { date: date(&a, &d.date()), summary: (&body.summary).into() });
+            data.set_form(DraftForm {
+                date: date(&a, &d.date()),
+                summary: (&body.summary).into(),
+                reason: if d.paper.is_some() { (&d.draft.reason).into() } else { "".into() },
+            });
             data.set_siblings(others(&desk, d).len() as i32);
             data.set_form_error("".into());
             data.set_editing(id);
@@ -399,7 +419,12 @@ fn wire_editor(app: &Rc<App>, data: &Data) {
 /// 科目を一緒にそろえられる、同じ名前のほかの下書き
 fn others<'a>(desk: &'a Desk, me: &DraftView) -> Vec<&'a Draft> {
     let simple = |d: &&DraftView| d.draft.body.as_ref().is_some_and(application::DraftBody::is_simple);
-    desk.row(me.draft.id).into_iter().filter(|d| d.draft.id != me.draft.id).filter(simple).map(|d| &d.draft).collect()
+    desk.row(me.draft.id)
+        .into_iter()
+        .filter(|d| d.draft.id != me.draft.id && d.paper.is_none())
+        .filter(simple)
+        .map(|d| &d.draft)
+        .collect()
 }
 
 fn save(app: &App, data: &Data, together: bool) -> Result<usize> {

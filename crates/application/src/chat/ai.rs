@@ -9,6 +9,21 @@ pub struct Prompt {
     pub text: String,
     /// 帳簿を読み、案を出す道具を使わせるか
     pub books: bool,
+    /// 一緒に見せる画像
+    pub paper: Option<Paper>,
+}
+
+/// 領収書の画像かPDF
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Paper {
+    pub kind: PaperKind,
+    pub data: Vec<u8>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PaperKind {
+    Jpeg,
+    Pdf,
 }
 
 /// AIから届くもの

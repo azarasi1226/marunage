@@ -1,8 +1,11 @@
 use super::{DATA, ask};
 use crate::{
-    Account, AccountRepository, Ai, DraftRepository, Error, HappenedQueryService, Kind, Result, SourceRepository,
+    Account, AccountRepository, Ai, Date, DraftRepository, Error, HappenedQueryService, Kind, Result, SourceKind,
+    SourceRepository,
 };
-use domain::{Happened, Sorting, Source, SourceGroup, find_account, source_key, text::without_dates};
+use domain::{
+    Happened, NewDraft, NewDraftSet, Sorting, Source, SourceGroup, find_account, source_key, text::without_dates,
+};
 use serde::Deserialize;
 use std::{
     collections::{HashMap, HashSet},
@@ -25,7 +28,7 @@ pub trait PastItemsQueryService {
     fn past_items(&self) -> Result<Vec<PastItem>>;
 }
 
-const GUIDE: &str = r#"個人事業主の青色申告の帳簿です。銀行かカードの明細を、相手ごとに1行にまとめて見せます。それぞれの科目と摘要を、JSONだけで答えてください。
+const GUIDE: &str = r#"個人事業主の青色申告の帳簿です。{what}。それぞれの科目と摘要を、JSONだけで答えてください。
 {"items": [{"no": 1, "account": "科目", "summary": "摘要", "reason": "理由"}]}
 - 全部の no に答えます。
 - account は、下の科目の一覧の名前をそのまま使います。過去の仕訳に同じ支払いがあれば、科目と摘要をそろえます。
@@ -33,48 +36,54 @@ const GUIDE: &str = r#"個人事業主の青色申告の帳簿です。銀行か
 - 事業と関係ないことが明らかな出金は「事業主貸」、入金は「事業主借」です。預金の利息は「事業主借」です。
 - 国民年金、国民健康保険、所得税、住民税は「事業主貸」です。
 - 銀行の明細にあるカードの引き落としは、「未払金」です。カードの利用は、カードの明細で経費にします。
-- 家事按分は年末に自動で計算されるので、考えなくて構いません。
+{rule}- 家事按分は年末に自動で計算されるので、考えなくて構いません。
 - summary は、何のお金かが分かる短い言葉。例: 電気代。店の名前しか分からなければ、読みやすくした店の名前。日付や番号は入れません。
 - reason は、そう考えた理由を20字くらいで。"#;
+
+const RECEIPT: &str = "- 食事や食料品は、仕事の相手とのものか分からないので、account を null にします。\n- 領収書の summary は、店の名前と買ったものを短く並べます。例: ヨドバシカメラ プリンターのインク。\n";
 
 /// AIに見せる、過去の仕訳の種類の数
 const PAST: usize = 200;
 
 /// 科目を、AIに聞くところ。時間がかかるので、保存先とは切り離して動かせる
 pub struct SortJob {
-    source: Source,
+    kind: SourceKind,
+    sources: Vec<Source>,
     accounts: Vec<Account>,
     past_items: Vec<PastItem>,
     past: Vec<Happened>,
 }
 
-/// 科目の決まった明細
+/// 科目の決まった下書き
 pub struct Sorted {
-    source: Source,
-    title: String,
     by: String,
-    sortings: Vec<Sorting>,
+    set: NewDraftSet,
 }
 
-pub fn start_sorting<S>(store: &S, id: i64) -> Result<SortJob>
+/// 明細は1つずつ、領収書は何枚でもまとめて、1つの依頼にする
+pub fn start_sorting<S>(store: &S, ids: &[i64], today: Date) -> Result<SortJob>
 where
     S: SourceRepository + AccountRepository + PastItemsQueryService + HappenedQueryService + ?Sized,
 {
-    let source = store.find_source(id)?;
-    let (from, to) = source.period().ok_or(Error::NotStatement)?;
-    if source.account_id == 0 {
+    let sources = ids.iter().map(|id| store.find_source(*id)).collect::<Result<Vec<_>>>()?;
+    let kind = sources.first().ok_or(Error::Empty)?.kind;
+    if sources.iter().any(|s| s.account_id == 0) {
         return Err(Error::NoWallet);
     }
+    let years = || sources.iter().filter_map(Source::period).flat_map(|(from, to)| [from, to]).chain([today]);
+    let (from, to) = (years().min().unwrap_or(today), years().max().unwrap_or(today));
     let mut past = store.happened(from.year() - 1, to.year())?;
     past.reverse();
     let mut accounts = store.accounts()?;
-    accounts.retain(|a| (a.shown && !a.is_auto()) || a.id == source.account_id);
-    Ok(SortJob { source, accounts, past_items: store.past_items()?, past })
+    accounts.retain(|a| (a.shown && !a.is_auto()) || sources.iter().any(|s| s.account_id == a.id));
+    // 領収書は、同じ店でも買ったものが違うので、前の科目をそのまま使わない
+    let past_items = if kind == SourceKind::Csv { store.past_items()? } else { vec![] };
+    Ok(SortJob { kind, sources, accounts, past_items, past })
 }
 
 /// 下書きにする。全部できるか、何も変えないかのどちらか
 pub fn save_sorted(drafts: &mut dyn DraftRepository, sorted: &Sorted) -> Result<i64> {
-    drafts.add_drafts(&sorted.by, &sorted.source.drafts(&sorted.title, &sorted.sortings)?)
+    drafts.add_drafts(&sorted.by, &sorted.set)
 }
 
 #[derive(Deserialize)]
@@ -93,26 +102,31 @@ struct Line {
 impl SortJob {
     /// 前と同じ相手は前の科目にし、残りだけをAIに聞く
     pub fn run(self, ai: &dyn Ai, stop: &AtomicBool) -> Result<Sorted> {
-        let groups = self.source.groups();
+        let groups: Vec<_> = self.sources.iter().flat_map(Source::groups).collect();
         let before = self.before();
         let known: Vec<_> = groups.iter().map(|g| before.get(&(g.key.clone(), g.items[0].out))).collect();
         let asking: Vec<_> = groups.iter().enumerate().filter(|(i, _)| known[*i].is_none()).collect();
         let mut answers: HashMap<usize, Line> = HashMap::new();
         if !asking.is_empty() {
-            let answer: Answer = ask(ai, self.guide(), question(&asking), stop)?;
+            let answer: Answer = ask(ai, self.guide(), self.question(&asking), None, stop)?;
             answers.extend(answer.items.into_iter().map(|l| (l.no, l)));
         }
         let sortings = groups.iter().enumerate().map(|(i, g)| match known[i] {
-            Some(past) => {
-                Sorting {
-                    account_id: past.account_id, summary: name(&past.summary), reason: reason(g, "前と同じ科目")
-                }
-            }
+            Some(past) => Sorting {
+                account_id: past.account_id,
+                summary: name(&past.summary),
+                reason: self.reason(g, "前と同じ科目"),
+            },
             None => self.read(g, answers.get(&(i + 1))),
         });
-        let sortings = sortings.collect();
-        let title = self.title()?;
-        Ok(Sorted { title, by: ai.name().into(), sortings, source: self.source })
+        let mut sortings: Vec<Sorting> = sortings.collect();
+        let mut drafts: Vec<NewDraft> = vec![];
+        for source in &self.sources {
+            let rest = sortings.split_off(source.groups().len());
+            drafts.extend(source.drafts(&sortings)?);
+            sortings = rest;
+        }
+        Ok(Sorted { by: ai.name().into(), set: NewDraftSet::new(&self.title(), drafts)? })
     }
 
     /// 同じ相手をいつも同じ科目にしてきたものだけ
@@ -136,7 +150,7 @@ impl SortJob {
         Sorting {
             account_id,
             summary: filled(line.and_then(|l| l.summary.as_ref())).unwrap_or_else(|| group.items[0].text.clone()),
-            reason: reason(group, &filled(line.and_then(|l| l.reason.as_ref())).unwrap_or_default()),
+            reason: self.reason(group, &filled(line.and_then(|l| l.reason.as_ref())).unwrap_or_default()),
         }
     }
 
@@ -145,8 +159,15 @@ impl SortJob {
             let names: Vec<_> = self.accounts.iter().filter(|a| a.kind == kind).map(|a| a.name.as_str()).collect();
             names.join("、")
         };
-        let wallet = self.account_name(self.source.account_id);
-        let mut text = format!("{GUIDE}\n- {DATA}\n\nこの明細の口座: {wallet}\n\n科目\n");
+        let (what, rule) = match self.kind {
+            SourceKind::Csv => ("銀行かカードの明細を、相手ごとに1行にまとめて見せます", ""),
+            SourceKind::Receipt => ("領収書の、店の名前と買ったものを見せます", RECEIPT),
+        };
+        let guide = GUIDE.replace("{what}", what).replace("{rule}", rule);
+        let mut text = format!("{guide}\n- {DATA}\n\n科目\n");
+        if let (SourceKind::Csv, [source]) = (self.kind, &self.sources[..]) {
+            text = format!("{guide}\n- {DATA}\n\nこの明細の口座: {}\n\n科目\n", self.account_name(source.account_id));
+        }
         let kinds = [
             ("収益", Kind::Revenue),
             ("費用", Kind::Expense),
@@ -173,18 +194,36 @@ impl SortJob {
         find_account(&self.accounts, id).map_or("(使っていない科目)", |a| a.name.as_str())
     }
 
-    /// 「普通預金の明細 1/5〜12/28」の形
-    fn title(&self) -> Result<String> {
-        let (from, to) = self.source.period().ok_or(Error::NotStatement)?;
-        let wallet = self.account_name(self.source.account_id);
-        Ok(format!("{wallet}の明細 {}/{}〜{}/{}", from.month(), from.day(), to.month(), to.day()))
+    /// 「普通預金の明細 1/5〜12/28」か「領収書 12枚」の形
+    fn title(&self) -> String {
+        match (self.kind, &self.sources[..]) {
+            (SourceKind::Csv, [source]) => {
+                let wallet = self.account_name(source.account_id);
+                let days = source
+                    .period()
+                    .map(|(from, to)| format!(" {}/{}〜{}/{}", from.month(), from.day(), to.month(), to.day()));
+                format!("{wallet}の明細{}", days.unwrap_or_default())
+            }
+            _ => format!("領収書 {}枚", self.sources.iter().map(|s| s.items.len()).sum::<usize>()),
+        }
+    }
+
+    /// 承認するときに、もとの文章も読めるようにする
+    fn reason(&self, group: &SourceGroup, why: &str) -> String {
+        let what = if self.kind == SourceKind::Csv { "明細" } else { "領収書" };
+        format!("{what}「{}」 {why}", group.items[0].text).trim_end().into()
+    }
+
+    fn question(&self, groups: &[(usize, &SourceGroup)]) -> String {
+        let what = if self.kind == SourceKind::Csv { "明細" } else { "領収書" };
+        question(what, groups)
     }
 }
 
-fn question(groups: &[(usize, &SourceGroup)]) -> String {
-    let mut text = String::from("no | 向き | 件数 | 金額 | 明細\n");
+fn question(what: &str, groups: &[(usize, &SourceGroup)]) -> String {
+    let mut text = format!("no | 向き | 件数 | 金額 | {what}\n");
     for (i, g) in groups {
-        let yen = || g.items.iter().map(|i| i.amount.yen());
+        let yen = || g.items.iter().filter_map(|i| i.amount).map(|a| a.yen());
         let (min, max) = (yen().min().unwrap_or(0), yen().max().unwrap_or(0));
         let amount = if min == max { format!("{min}円") } else { format!("{min}〜{max}円") };
         let way = if g.items[0].out { "出金" } else { "入金" };
@@ -197,9 +236,4 @@ fn question(groups: &[(usize, &SourceGroup)]) -> String {
 fn name(summary: &str) -> String {
     let name = without_dates(summary);
     if name.is_empty() { summary.into() } else { name }
-}
-
-/// 承認するときに、明細の原文も読めるようにする
-fn reason(group: &SourceGroup, why: &str) -> String {
-    format!("明細「{}」 {why}", group.items[0].text).trim_end().into()
 }

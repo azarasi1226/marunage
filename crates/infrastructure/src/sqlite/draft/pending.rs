@@ -56,12 +56,18 @@ impl PendingQueryService for SqliteLedger {
                         (None, Some(before)) => before.lines.clone(),
                         _ => vec![],
                     };
-                    set.drafts.push(DraftView { draft, before, twin, lines });
+                    set.drafts.push(DraftView { paper: paper(&tx, id).map_err(storage)?, draft, before, twin, lines });
                 }
             }
         }
         Ok(sets)
     }
+}
+
+fn paper(db: &Connection, id: i64) -> rusqlite::Result<Option<String>> {
+    let sql = "SELECT (SELECT s.path FROM source_items i JOIN sources s ON s.id = i.source_id
+                        WHERE i.id = d.source_item_id AND s.kind='receipt') FROM drafts d WHERE d.id=?";
+    db.prepare_cached(sql)?.query_row([id], |r| r.get(0))
 }
 
 /// 二重かもしれない仕訳の、今の内容

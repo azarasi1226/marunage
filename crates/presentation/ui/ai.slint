@@ -24,7 +24,7 @@ export component AiSettings inherits VerticalLayout {
         padding-left: 12px;
         spacing: 8px;
         Sub { text: "AIをつなぐとできること"; }
-        for text in !Data.complete ? ["「1〜12月のガス代を入れて」とチャットで頼む", "「去年より増えた経費は?」と聞く"] : ["1年分の明細を、まとめて仕訳の下書きにする", "レシートの写真から、日付と金額と科目を入れる", "「1〜12月のガス代を入れて」とチャットで頼む"]: HorizontalLayout {
+        for text in ["1年分の明細を、まとめて仕訳の下書きにする", "領収書の写真から、日付と金額と科目を入れる", "「1〜12月のガス代を入れて」とチャットで頼む"]: HorizontalLayout {
             spacing: 8px;
             Text { text: "✓"; color: Theme.accent; font-weight: 700; }
             Text { text: text; color: Theme.ink; horizontal-stretch: 1; }
@@ -34,7 +34,7 @@ export component AiSettings inherits VerticalLayout {
         AiRow { name: "Claude Code"; maker: "Anthropic"; ready: Data.claude; guide: "https://code.claude.com/docs/ja/setup"; }
         if Data.complete: AiRow { name: "Codex"; maker: "OpenAI"; ready: Data.codex; guide: "https://developers.openai.com/codex/cli"; }
     }
-    Sub { text: "頼んだことと、答えるのに要る仕訳だけがAIに送られます"; }
+    Sub { text: "頼んだこと、入れた明細や領収書、答えるのに要る仕訳だけがAIに送られます"; }
     if !Data.claude || (Data.complete && !Data.codex): HorizontalLayout {
         alignment: end;
         Button { text: Data.finding ? "探しています" : "入れたので、もう一度探す"; primary: !Data.connected; enabled: !Data.finding; clicked => { Data.find-ai(); } }

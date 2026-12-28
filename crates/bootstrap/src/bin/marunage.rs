@@ -2,7 +2,7 @@
 //! 引数で帳簿のファイルを選べる: marunage.exe 帳簿.db
 #![cfg_attr(windows, windows_subsystem = "windows")]
 use application::Ledger;
-use infrastructure::{ClaudeCode, CsvFiles};
+use infrastructure::{ClaudeCode, LocalFiles};
 use std::{error::Error, sync::Arc};
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -12,5 +12,5 @@ fn main() -> Result<(), Box<dyn Error>> {
     // AIは、隣にあるMCPサーバーを通して同じ帳簿を読む
     let server = std::env::current_exe()?.with_file_name("marunage-mcp.exe");
     let ai = ClaudeCode::new(&book, server, &bootstrap::folder().join("ai"));
-    presentation::run(Ledger::new(Box::new(bootstrap::open_ledger(&book)?)), Arc::new(ai), Arc::new(CsvFiles), today)
+    presentation::run(Ledger::new(Box::new(bootstrap::open_ledger(&book)?)), Arc::new(ai), Arc::new(LocalFiles), today)
 }

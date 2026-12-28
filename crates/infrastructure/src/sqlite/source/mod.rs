@@ -1,10 +1,14 @@
-//! 取り込んだ明細。
-use domain::SourceState;
+//! 取り込んだ明細と領収書。
+use domain::{SourceKind, SourceState};
 use rusqlite::Row;
 
 mod past_items;
 mod repository;
 mod sources;
+
+fn read_kind(r: &Row, i: usize) -> rusqlite::Result<SourceKind> {
+    Ok(if r.get_ref(i)?.as_str()? == "receipt" { SourceKind::Receipt } else { SourceKind::Csv })
+}
 
 /// 仕分けたか、下書きが残っているかから決める。[`STATE`] と組で使う
 fn read_state(r: &Row, sorted: usize, live: usize) -> rusqlite::Result<SourceState> {

@@ -1,6 +1,6 @@
 // 画面に出すデータ。ここにある初期値はモックの見本で、すべて架空
 // 「直す」の窓の中身。科目と金額は debits と credits に入る
-export struct DraftForm { date: string, summary: string }
+export struct DraftForm { date: string, summary: string, reason: string } // reason=領収書から読んだこと
 // カードに出す借方か貸方。科目は1行に1つ。amounts は科目が分かれているときだけ、before は変わったときだけ入る
 export struct CardSide { names: string, amounts: string, before: string, unknown: bool }
 // 1枚のカード。必ず下書き1件
@@ -10,6 +10,7 @@ export struct Card {
     need: int, // 0=なし 1=科目が不明 2=二重かも 3=金額が不明か、抜けている月 4=直す 5=却下するだけ
     alert: string,
     twin: string, // 二重かもしれない、帳簿にある仕訳
+    paper: bool, // もとの領収書を開けるか
     name: string, date: string, amount: string,
     debit: CardSide, credit: CardSide,
     checked: bool,
@@ -20,8 +21,8 @@ export struct Bundle { first: int, name: string, count: int, total: string, reas
 export struct Group { bundles: [Bundle], count: int, twins: int, all-checked: bool } // twins=二重かもしれないものの数
 // 1回の依頼
 export struct Request { title: string, made: string, count: int, asking: int } // asking=確認が必要な残りの件数
-// 明細のファイル。note=読めなかった理由など account=どの口座か。accounts の番号
-export struct File { id: int, name: string, info: string, note: string, state: int, account: int } // 0=まだ 1=仕分け済み 2=同じファイル 3=読んでいる 4=読めない 5=却下済み
+// 明細か領収書のファイル。note=店の名前や、読めなかった理由など account=どの口座か。accounts の番号 wallet=account が -1 のときに出す名前 own=個人のお金も選べるか
+export struct File { id: int, name: string, info: string, note: string, state: int, account: int, wallet: string, own: bool } // 0=まだ 1=仕分け済み 2=同じファイル 3=読んでいる 4=読めない 5=却下済み
 // 仕訳の版。title=「1版 作成」など
 export struct Version { title: string, made: string, detail: string }
 // 科目。kind は kinds の番号。place=帳票の中の場所 shown=選ぶときに出すか fixed=計算に使うので変えられない own=自分で足した share=家事按分で仕事に使う割合(%)。按分しなければ空
@@ -87,6 +88,7 @@ export global Data {
     callback settle-bundle(int);
     callback reject-twins();
     callback fill(int, string);
+    callback open-paper(int); // もとの領収書を開く
 
     // 直しているカード。なければ -1
     in-out property <int> editing: -1;

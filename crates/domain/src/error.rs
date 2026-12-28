@@ -56,6 +56,10 @@ pub enum Error {
     NothingAsked,
     /// 日付と金額のそろった行が、1つもなかった
     NotStatement,
+    /// 写真に領収書がなかった
+    NoReceipt,
+    /// 読めない形式の写真
+    BadPhoto,
     /// 取り込み済みのファイル
     SameFile,
     /// どの口座の明細か決まっていない
@@ -110,8 +114,10 @@ impl fmt::Display for Error {
             Self::ManyAccounts => write!(f, "科目が3つ以上あるので、仕訳の画面で入れてください"),
             Self::NothingAsked => write!(f, "頼みたいことを入れてください"),
             Self::NotStatement => write!(f, "明細として読めませんでした"),
+            Self::NoReceipt => write!(f, "領収書が見つかりませんでした"),
+            Self::BadPhoto => write!(f, "この写真は開けません。JPGかPNGにして入れてください"),
             Self::SameFile => write!(f, "取り込み済みのファイルです"),
-            Self::NoWallet => write!(f, "どの口座やカードの明細か選んでください"),
+            Self::NoWallet => write!(f, "どの口座やカードか選んでください"),
             Self::NotWallet => write!(f, "口座に選べるのは、資産と負債の科目だけです"),
             Self::File(e) => write!(f, "ファイルを開けませんでした: {e}"),
             Self::Stopped => write!(f, "途中でやめました"),

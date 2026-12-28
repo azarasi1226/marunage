@@ -4,5 +4,5 @@ mod files;
 mod sqlite;
 
 pub use ai::ClaudeCode;
-pub use files::CsvFiles;
+pub use files::LocalFiles;
 pub use sqlite::SqliteLedger;

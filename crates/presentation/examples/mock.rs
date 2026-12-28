@@ -109,6 +109,7 @@ impl Draft {
             kind: self.group() as i32,
             need: self.need as i32,
             twin: if self.need == Need::Duplicate { "6/10 SUICA".into() } else { "".into() },
+            paper: false,
             alert: self.alert.into(),
             name: self.name.as_str().into(),
             date: self.date.trim_start_matches('0').replace("-0", "/").replace('-', "/").into(),
@@ -487,7 +488,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let mut state = st.borrow_mut();
         let siblings = state.row(id).len() - 1;
         let d = state.find(id);
-        data.set_form(DraftForm { date: d.card().date, summary: d.name.as_str().into() });
+        data.set_form(DraftForm { date: d.card().date, summary: d.name.as_str().into(), reason: "".into() });
         show_split(&data, &d.split);
         data.set_siblings(siblings as i32);
         data.set_form_error("".into());

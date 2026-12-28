@@ -8,6 +8,7 @@ impl PastItemsQueryService for SqliteLedger {
         let sql = "
             SELECT i.description, i.amount < 0, c.summary, l.account_id
               FROM source_items i
+              JOIN sources s ON s.id = i.source_id AND s.kind='csv'
               JOIN drafts d ON d.source_item_id = i.id AND d.action='create' AND d.status='approved'
               JOIN entry_revisions r ON r.draft_id = d.id
               JOIN current_entries c ON c.entry_no = r.entry_no

@@ -1,4 +1,4 @@
-// 明細とレシートの取り込み
+// 明細と領収書の取り込み
 import { Button, ScrollView, Spinner } from "std-widgets.slint";
 import { Theme, Label, Sub, Row, Tag, Center } from "parts.slint";
 import { AccountSelect } from "accounts.slint";
@@ -20,11 +20,12 @@ component FileRow inherits Row {
         width: 170px;
         if root.waiting && !Data.sorting && !Data.complete: AccountSelect {
             account: root.file.account;
-            hint: "口座を選ぶ";
+            hint: root.file.wallet;
+            extra: root.file.own ? "個人のお金" : "";
             scope: 1;
             chosen(i) => { Data.choose-wallet(root.file.id, i); }
         }
-        if (!root.waiting || Data.sorting) && !Data.complete && root.file.account >= 0: Label { text: Data.accounts[root.file.account].name; min-width: 0px; }
+        if (!root.waiting || Data.sorting) && !Data.complete: Label { text: root.file.account >= 0 ? Data.accounts[root.file.account].name : root.file.wallet; min-width: 0px; }
     }
     Center {
         width: 150px;
@@ -66,7 +67,7 @@ export component ImportPage inherits VerticalLayout {
             VerticalLayout {
                 alignment: center;
                 spacing: 8px;
-                Label { text: Data.complete ? "銀行やカードの明細、レシートの画像をここに入れる" : "銀行やカードの明細のCSV"; horizontal-alignment: center; }
+                Label { text: "銀行やカードの明細のCSV、領収書の写真かPDF"; horizontal-alignment: center; }
                 Sub { text: "1年分でも、何ファイルでもまとめて入れられます"; horizontal-alignment: center; }
                 HorizontalLayout { alignment: center; Button { text: "ファイルを選ぶ"; enabled: Data.connected && !Data.sorting; clicked => { Data.pick-files(); } } }
             }

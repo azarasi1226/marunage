@@ -1,21 +1,34 @@
-use super::{DATA, ask};
-use crate::{Account, AccountRepository, Ai, Error, Kind, Result, SourceRepository};
-use domain::{Layout, MoneyColumns, Source};
+use super::{DATA, ask, read_receipt::ReceiptJob};
+use crate::{
+    Account, AccountRepository, Ai, Date, Error, HappenedQueryService, Kind, Paper, Result, Role, SourceRepository,
+};
+use domain::{Layout, MoneyColumns, Source, role_id};
 use serde::Deserialize;
 use std::{fmt::Write, path::Path, sync::atomic::AtomicBool};
 
-/// 開いた明細のファイル
+/// 開いたファイル
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SourceFile {
     pub name: String,
     /// 中身の照合値
     pub digest: String,
-    pub rows: Vec<Vec<String>>,
+    pub path: String,
+    pub content: SourceContent,
 }
 
-/// このPCにある明細のファイル
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SourceContent {
+    /// 明細の行
+    Rows(Vec<Vec<String>>),
+    /// 領収書
+    Paper(Paper),
+}
+
+/// このPCにある、明細と領収書のファイル
 pub trait SourceFiles: Send + Sync {
     fn open(&self, path: &Path) -> Result<SourceFile>;
+    /// 領収書を、いつものソフトで開いて見せる
+    fn show(&self, path: &Path) -> Result<()>;
 }
 
 const GUIDE: &str = r#"銀行かカードの明細のCSVの、はじめの部分を見せます。どの列に何があるかを、JSONだけで答えてください。
@@ -35,25 +48,57 @@ const GUIDE: &str = r#"銀行かカードの明細のCSVの、はじめの部分
 const ROWS: usize = 20;
 const CELL: usize = 40;
 
-/// 列の意味を、AIに聞くところ。時間がかかるので、保存先とは切り離して動かせる
-pub struct ReadJob {
-    file: SourceFile,
+/// AIに読んでもらうところ。時間がかかるので、保存先とは切り離して動かせる
+pub enum ReadJob {
+    Csv(CsvJob),
+    Receipt(ReceiptJob),
+}
+
+/// 列の意味を、AIに聞くところ
+pub struct CsvJob {
+    name: String,
+    digest: String,
+    rows: Vec<Vec<String>>,
     wallets: Vec<Account>,
 }
 
 /// 同じファイルを取り込んでいれば断る。前の下書きを全部却下していれば、もう一度仕分けられるようにして `None` を返す
 pub fn start_reading(
-    store: &mut (impl SourceRepository + AccountRepository + ?Sized),
+    store: &mut (impl SourceRepository + AccountRepository + HappenedQueryService + ?Sized),
     file: SourceFile,
+    today: Date,
 ) -> Result<Option<ReadJob>> {
     if let Some(mut same) = store.same_source(&file.digest)? {
         same.reopen()?;
         store.save_source(&same)?;
         return Ok(None);
     }
-    let mut wallets = store.accounts()?;
-    wallets.retain(|a| a.shown && a.role.is_none() && matches!(a.kind, Kind::Asset | Kind::Liability));
-    Ok(Some(ReadJob { file, wallets }))
+    let SourceFile { name, digest, path, content } = file;
+    let mut accounts = store.accounts()?;
+    Ok(Some(match content {
+        SourceContent::Rows(rows) => {
+            accounts.retain(|a| a.shown && a.role.is_none() && matches!(a.kind, Kind::Asset | Kind::Liability));
+            ReadJob::Csv(CsvJob { name, digest, rows, wallets: accounts })
+        }
+        SourceContent::Paper(paper) => {
+            let own = role_id(&accounts, Role::OwnerLoan)?;
+            let find = |name: &str| accounts.iter().find(|a| a.shown && a.name == name).map(|a| a.id);
+            // 事業用の現金を使ってきた人だけ、現金にする
+            let past = store.happened(today.year() - 1, today.year())?;
+            let cash = find("現金").filter(|id| past.iter().any(|h| h.credits.contains(id))).unwrap_or(own);
+            let card = find("未払金").unwrap_or(own);
+            ReadJob::Receipt(ReceiptJob { name, digest, path, paper, today, accounts, card, cash })
+        }
+    }))
+}
+
+impl ReadJob {
+    pub fn run(self, ai: &dyn Ai, stop: &AtomicBool) -> Result<Source> {
+        match self {
+            Self::Csv(job) => job.run(ai, stop),
+            Self::Receipt(job) => job.run(ai, stop),
+        }
+    }
 }
 
 pub fn save_read(sources: &mut dyn SourceRepository, source: &Source) -> Result<i64> {
@@ -92,11 +137,11 @@ enum Money {
     },
 }
 
-impl ReadJob {
-    pub fn run(self, ai: &dyn Ai, stop: &AtomicBool) -> Result<Source> {
+impl CsvJob {
+    fn run(self, ai: &dyn Ai, stop: &AtomicBool) -> Result<Source> {
         let names: Vec<_> = self.wallets.iter().map(|a| a.name.as_str()).collect();
         let guide = format!("{GUIDE}\n- {DATA}\n\n科目: {}", names.join("、"));
-        let answer: Answer = ask(ai, guide, self.sample(), stop)?;
+        let answer: Answer = ask(ai, guide, self.sample(), None, stop)?;
         let date = answer.date.filter(|d| !d.is_empty()).ok_or(Error::NotStatement)?;
         let money = match answer.money.ok_or(Error::NotStatement)? {
             Money::Split { out, into } => MoneyColumns::Split { out, into },
@@ -105,7 +150,7 @@ impl ReadJob {
             Money::Marked { column, mark, out, into } => MoneyColumns::Marked { amount: column, mark, out, into },
         };
         let layout = Layout { date, text: answer.text, money };
-        let mut source = Source::new(&self.file.name, &self.file.digest, &layout, &self.file.rows)?;
+        let mut source = Source::new(&self.name, &self.digest, &layout, &self.rows)?;
         if let Some(account) = self.wallets.iter().find(|a| answer.account.as_deref() == Some(a.name.as_str())) {
             source.choose_account(account)?;
         }
@@ -113,8 +158,8 @@ impl ReadJob {
     }
 
     fn sample(&self) -> String {
-        let mut text = format!("ファイル名: {}\n", self.file.name);
-        for row in self.file.rows.iter().take(ROWS) {
+        let mut text = format!("ファイル名: {}\n", self.name);
+        for row in self.rows.iter().take(ROWS) {
             for (i, cell) in row.iter().enumerate() {
                 let cell: String = cell.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(CELL).collect();
                 let _ = write!(text, "[{i}]{cell} ");

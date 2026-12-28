@@ -9,6 +9,8 @@ pub struct DraftView {
     pub before: Option<EntryView>,
     /// 二重かもしれない、帳簿にある仕訳
     pub twin: Option<EntryView>,
+    /// もとの領収書の画像の場所
+    pub paper: Option<String>,
     /// 承認したあとの行。科目の名前は、今のもの。削除なら、消す仕訳の行
     pub lines: Vec<LineView>,
 }

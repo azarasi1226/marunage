@@ -1,7 +1,7 @@
-//! 明細の取り込み。AIは別のスレッドで1つずつ動かす。
-use super::{App, list, review};
+//! 明細と領収書の取り込み。AIは別のスレッドで1つずつ動かす。
+use super::{App, list, review, yen};
 use crate::ui::{Data, File};
-use application::{Ai, Error, Result, Sorted, Source, SourceFiles, SourceState, SourceView};
+use application::{Ai, Date, Error, Result, Sorted, Source, SourceFiles, SourceKind, SourceState, SourceView};
 use slint::{ComponentHandle, Timer, TimerMode};
 use std::{
     collections::VecDeque,
@@ -16,14 +16,20 @@ use std::{
     time::Duration,
 };
 
+/// 事業のものではない財布や口座から払ったときの、画面での名前
+const PRIVATE: &str = "個人のお金";
+
 const FINISHED: i32 = 1;
 const SAME: i32 = 2;
 const READING: i32 = 3;
 const FAILED: i32 = 4;
 
+/// 選べるファイル
+const KINDS: [&str; 8] = ["csv", "txt", "tsv", "jpg", "jpeg", "png", "webp", "pdf"];
+
 pub struct Intake {
     ai: Arc<dyn Ai>,
-    files: Arc<dyn SourceFiles>,
+    pub(crate) files: Arc<dyn SourceFiles>,
     /// 帳簿には残さない行。読んでいるファイルと、取り込めなかったファイル
     passing: Vec<Passing>,
     queue: VecDeque<Task>,
@@ -42,7 +48,7 @@ struct Passing {
 
 enum Task {
     Read(PathBuf),
-    Sort(i64),
+    Sort(Vec<i64>),
 }
 
 struct Run {
@@ -118,27 +124,41 @@ pub fn show(app: &App, data: &Data) -> Result<()> {
         account: -1,
         ..Default::default()
     });
+    // 事業主借は、画面では選べる名前にする
+    let private = app.index_of("事業主借");
     let saved = sources.iter().map(|s| File {
         id: s.id as i32,
         name: (&s.name).into(),
-        info: format!("{}件  {}〜{}", s.count, review::date(app, &s.from), review::date(app, &s.to)).into(),
-        note: if s.unread == 0 {
-            "".into()
-        } else {
-            format!("日付か金額の読めない{}行を除きました", s.unread).into()
+        info: info(app, s).into(),
+        note: match s.kind {
+            SourceKind::Receipt => (&s.text).into(),
+            SourceKind::Csv if s.unread == 0 => "".into(),
+            SourceKind::Csv => format!("日付か金額の読めない{}行を除きました", s.unread).into(),
         },
+        own: s.kind == SourceKind::Receipt,
+        wallet: if app.index(s.account_id) == private { PRIVATE } else { "口座を選ぶ" }.into(),
         state: match s.state {
             SourceState::Waiting => 0,
             SourceState::Sorted => FINISHED,
             SourceState::Rejected => 5,
         },
-        account: app.index(s.account_id),
+        account: Some(app.index(s.account_id)).filter(|i| *i != private).unwrap_or(-1),
     });
     data.set_files(list(passing.chain(saved)));
     data.set_can_sort(sources.iter().any(ready));
     data.set_sorting(intake.sorting());
     data.set_file_error((&intake.error).into());
     Ok(())
+}
+
+fn info(app: &App, s: &SourceView) -> String {
+    let day = |d: &str| if d.is_empty() { "日付が不明".into() } else { review::date(app, d) };
+    let total = if s.total == 0 { "金額が不明".into() } else { format!("{}円", yen(s.total)) };
+    match s.kind {
+        SourceKind::Csv => format!("{}件  {}〜{}", s.count, day(&s.from), day(&s.to)),
+        SourceKind::Receipt if s.count > 1 => format!("{}枚  {total}", s.count),
+        SourceKind::Receipt => format!("{total}  {}", day(&s.from)),
+    }
 }
 
 /// 口座が決まっていて、まだ仕分けていない
@@ -156,23 +176,24 @@ fn update(app: &App) {
 
 /// 次の1つを始める。始められないものは理由を残して、その次へ進む
 fn next(app: &App) {
+    let Ok(today) = Date::new(app.today.year, app.today.month, app.today.day) else { return };
     while app.intake.borrow().run.is_none() {
         let Some(task) = app.intake.borrow_mut().queue.pop_front() else { break };
         match task {
             Task::Read(path) => {
                 let file = app.intake.borrow().files.open(&path);
-                let job = file.and_then(|file| app.ledger.borrow_mut().start_reading(file));
+                let job = file.and_then(|file| app.ledger.borrow_mut().start_reading(file, today));
                 let mut intake = app.intake.borrow_mut();
                 match job {
                     Ok(Some(job)) => intake.start(Task::Read(path), |ai, stop| Done::Read(job.run(ai, stop))),
                     end => intake.finish(&path, end.map(|_| ())),
                 }
             }
-            Task::Sort(id) => {
-                let job = app.ledger.borrow().start_sorting(id);
+            Task::Sort(ids) => {
+                let job = app.ledger.borrow().start_sorting(&ids, today);
                 let mut intake = app.intake.borrow_mut();
                 match job {
-                    Ok(job) => intake.start(Task::Sort(id), |ai, stop| Done::Sorted(job.run(ai, stop))),
+                    Ok(job) => intake.start(Task::Sort(ids), |ai, stop| Done::Sorted(job.run(ai, stop))),
                     Err(e) => intake.error = e.to_string(),
                 }
             }
@@ -252,7 +273,7 @@ pub fn wire(app: &Rc<App>, data: &Data) {
     data.on_pick_files(move || {
         let Some(window) = a.window.upgrade() else { return };
         let dialog = rfd::FileDialog::new().set_parent(&window.window().window_handle());
-        let Some(paths) = dialog.add_filter("明細のCSV", &["csv", "txt", "tsv"]).pick_files() else { return };
+        let Some(paths) = dialog.add_filter("明細と領収書", &KINDS).pick_files() else { return };
         let mut intake = a.intake.borrow_mut();
         intake.error.clear();
         // 前の結果を片付ける
@@ -270,7 +291,12 @@ pub fn wire(app: &Rc<App>, data: &Data) {
         let mut intake = a.intake.borrow_mut();
         intake.error.clear();
         // 一覧は新しい順なので、入れた順に戻す
-        intake.queue.extend(sources.iter().rev().filter(|s| ready(s)).map(|s| Task::Sort(s.id)));
+        let (papers, books): (Vec<_>, Vec<_>) =
+            sources.iter().rev().filter(|s| ready(s)).partition(|s| s.kind == SourceKind::Receipt);
+        intake.queue.extend(books.iter().map(|s| Task::Sort(vec![s.id])));
+        if !papers.is_empty() {
+            intake.queue.push_back(Task::Sort(papers.iter().map(|s| s.id).collect()));
+        }
         drop(intake);
         listen(&a);
     });
@@ -281,7 +307,7 @@ pub fn wire(app: &Rc<App>, data: &Data) {
     });
     let a = app.clone();
     data.on_choose_wallet(move |id, account| {
-        let chosen = a.ledger.borrow_mut().choose_wallet(id.into(), a.account_id(account));
+        let chosen = a.ledger.borrow_mut().choose_wallet(id.into(), (account >= 0).then(|| a.account_id(account)));
         a.intake.borrow_mut().error = chosen.err().map(|e| e.to_string()).unwrap_or_default();
         update(&a);
     });

@@ -164,21 +164,21 @@ impl Ledger {
         draft::pending(&*self.store)
     }
 
-    // 明細の取り込み
+    // 明細と領収書の取り込み
 
     pub fn sources(&self) -> Result<Vec<SourceView>> {
         source::sources(&*self.store)
     }
 
-    pub fn start_reading(&mut self, file: SourceFile) -> Result<Option<ReadJob>> {
-        source::start_reading(&mut *self.store, file)
+    pub fn start_reading(&mut self, file: SourceFile, today: Date) -> Result<Option<ReadJob>> {
+        source::start_reading(&mut *self.store, file, today)
     }
 
     pub fn save_read(&mut self, read: &Source) -> Result<i64> {
         source::save_read(&mut *self.store, read)
     }
 
-    pub fn choose_wallet(&mut self, id: i64, account_id: i64) -> Result<()> {
+    pub fn choose_wallet(&mut self, id: i64, account_id: Option<i64>) -> Result<()> {
         source::choose_wallet(&mut *self.store, id, account_id)
     }
 
@@ -186,8 +186,8 @@ impl Ledger {
         source::remove_source(&mut *self.store, id)
     }
 
-    pub fn start_sorting(&self, id: i64) -> Result<SortJob> {
-        source::start_sorting(&*self.store, id)
+    pub fn start_sorting(&self, ids: &[i64], today: Date) -> Result<SortJob> {
+        source::start_sorting(&*self.store, ids, today)
     }
 
     pub fn save_sorted(&mut self, sorted: &Sorted) -> Result<i64> {

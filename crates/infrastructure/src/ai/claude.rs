@@ -1,5 +1,6 @@
 use super::deed::deed;
-use application::{Ai, Error, Heard, Message, Prompt, Result};
+use application::{Ai, Error, Heard, Message, PaperKind, Prompt, Result};
+use base64::{Engine, prelude::BASE64_STANDARD};
 use serde_json::{Value, json};
 use std::{
     collections::HashSet,
@@ -38,6 +39,8 @@ const ARGS: [&str; 19] = [
     "--verbose",
     "--include-partial-messages",
 ];
+/// 画像を渡すときは、JSONで頼む
+const WITH_PAPER: [&str; 2] = ["--input-format", "stream-json"];
 const GUIDE: [&str; 2] = ["--system-prompt-file", "guide.txt"];
 
 #[derive(Clone)]
@@ -84,7 +87,7 @@ impl ClaudeCode {
         let mcp = json!({"mcpServers": if prompt.books { books } else { json!({}) }});
         std::fs::write(folder.join("mcp.json"), mcp.to_string())?;
         std::fs::write(folder.join("guide.txt"), &prompt.guide)?;
-        let args = ARGS.iter().chain(&GUIDE);
+        let args = ARGS.iter().chain(WITH_PAPER.iter().filter(|_| prompt.paper.is_some())).chain(&GUIDE);
         let mut command = match place {
             Place::Here(program) => {
                 let mut c = quiet(program);
@@ -134,7 +137,7 @@ impl Ai for ClaudeCode {
                 }
             });
             // 相手が先に終わっていれば書けないが、その理由は下で受け取る
-            let _ = to.map(|mut to| to.write_all(prompt.text.as_bytes()));
+            let _ = to.map(|mut to| to.write_all(message(prompt).as_bytes()));
             let mut listener = Listener::default();
             for line in from.into_iter().flat_map(|f| BufReader::new(f).lines()) {
                 let Ok(line) = line else { break };
@@ -150,6 +153,18 @@ impl Ai for ClaudeCode {
             listener.end.unwrap_or_else(|| Err(Error::Ai("AIが途中で終わりました。もう一度頼んでください".into())))
         })
     }
+}
+
+/// 頼みごとを、Claude Codeが読む形にする
+fn message(prompt: &Prompt) -> String {
+    let Some(paper) = &prompt.paper else { return prompt.text.clone() };
+    let (kind, media) = match paper.kind {
+        PaperKind::Jpeg => ("image", "image/jpeg"),
+        PaperKind::Pdf => ("document", "application/pdf"),
+    };
+    let source = json!({"type": "base64", "media_type": media, "data": BASE64_STANDARD.encode(&paper.data)});
+    let content = json!([{"type": kind, "source": source}, {"type": "text", "text": prompt.text}]);
+    format!("{}\n", json!({"type": "user", "message": {"role": "user", "content": content}}))
 }
 
 /// 1行ずつ届く知らせを読む

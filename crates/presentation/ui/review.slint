@@ -5,6 +5,20 @@ import { SplitEditor } from "split.slint";
 import { AccountSelect } from "accounts.slint";
 import { Data, Card, CardSide, Bundle, Group, Request } from "data.slint";
 
+// もとの領収書を開くボタン
+component PaperButton inherits Rectangle {
+    callback clicked();
+    width: 28px;
+    height: 28px;
+    border-radius: 5px;
+    background: area.has-hover ? Theme.line : transparent;
+    accessible-role: button;
+    accessible-label: "領収書を開く";
+    accessible-action-default => { root.clicked(); }
+    Path { width: 14px; height: 18px; viewbox-width: 14; viewbox-height: 18; commands: "M 1 1 H 13 V 17 L 11 15.5 L 9 17 L 7 15.5 L 5 17 L 3 15.5 L 1 17 Z M 4 5 H 10 M 4 8.5 H 10"; stroke: Theme.accent; stroke-width: 1.5px; }
+    area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
 // 変更前か変更後の科目
 component Change inherits Rectangle {
     in property <string> text;
@@ -98,8 +112,12 @@ component CardView inherits Rectangle {
             Sub { text: root.card.date; }
         }
         if root.card.twin != "": Text { text: "帳簿: " + root.card.twin; color: root.ink; font-size: 13px; overflow: elide; min-width: 0px; }
-        if root.card.need != 3: Label { text: root.card.amount + "円"; font-size: 20px; min-width: 0px; }
-        if root.card.need == 3: LineEdit { placeholder-text: "金額を入れる"; accepted(t) => { Data.fill(root.card.id, t); } }
+        HorizontalLayout {
+            spacing: 6px;
+            if root.card.need != 3: Label { text: root.card.amount + "円"; font-size: 20px; horizontal-stretch: 1; min-width: 0px; }
+            if root.card.need == 3: LineEdit { placeholder-text: "金額を入れる"; horizontal-stretch: 1; accepted(t) => { Data.fill(root.card.id, t); } }
+            if root.card.paper: Center { PaperButton { clicked => { Data.open-paper(root.card.id); } } }
+        }
         SideView { label: "借方"; side: root.card.debit; chosen(name) => { Data.choose-account(root.card.id, name); } }
         SideView { label: "貸方"; side: root.card.credit; chosen(name) => { Data.choose-account(root.card.id, name); } }
         Rectangle { vertical-stretch: 1; }
@@ -265,6 +283,7 @@ component EditDialog inherits Rectangle {
             padding: 20px;
             spacing: 12px;
             Text { text: "下書きを直す"; color: Theme.ink; font-size: 18px; font-weight: 700; }
+            if Data.form.reason != "": Sub { text: Data.form.reason; wrap: word-wrap; }
             HorizontalLayout {
                 spacing: 10px;
                 Field { label: "日付"; horizontal-stretch: 0; LineEdit { width: 90px; text <=> Data.form.date; } }

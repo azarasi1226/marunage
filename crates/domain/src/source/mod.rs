@@ -1,6 +1,6 @@
-//! 取り込んだ明細。1行が、下書き1件のもとになる。
+//! 取り込んだ明細と領収書。明細の1行や領収書の1枚が、下書き1件のもとになる。
 use crate::{
-    Account, Amount, Date, DraftBody, DraftLine, Error, Kind, NewDraft, NewDraftSet, Result, Side, text::without_dates,
+    Account, Amount, Date, DraftBody, DraftLine, Error, Kind, NewDraft, Result, Role, Side, text::without_dates,
 };
 
 mod layout;
@@ -8,18 +8,39 @@ mod repository;
 pub use layout::{Layout, MoneyColumns};
 pub use repository::SourceRepository;
 
-/// 明細の1行
+/// 領収書の日付が、今年から何年前まで離れていてもよいか
+const RECENT: u16 = 2;
+
+/// 明細の1行か、領収書の1枚
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SourceItem {
     /// まだ保存していなければ0
     pub id: i64,
     /// ファイルの中で何行目か
     pub row: i64,
-    pub date: Date,
-    pub amount: Amount,
+    /// 領収書では、読めないことがある
+    pub date: Option<Date>,
+    pub amount: Option<Amount>,
     /// 出ていったお金か
     pub out: bool,
     /// 明細の原文
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SourceKind {
+    /// 銀行やカードの明細
+    Csv,
+    /// 領収書かレシート
+    Receipt,
+}
+
+/// 紙から読んだ、領収書の1枚
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Receipt {
+    pub date: Option<Date>,
+    pub total: Option<Amount>,
+    /// 店の名前と、買ったもの
     pub text: String,
 }
 
@@ -32,15 +53,18 @@ pub enum SourceState {
     Rejected,
 }
 
-/// 1つのファイルから読んだ明細
+/// 1つのファイルから読んだもの
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Source {
     /// まだ保存していなければ0
     pub id: i64,
+    pub kind: SourceKind,
     pub name: String,
+    /// 領収書の画像の場所。明細なら空
+    pub path: String,
     /// 中身の照合値。同じファイルを見つけるために使う
     pub digest: String,
-    /// どの口座やカードの明細か。決まっていなければ0
+    /// どの口座やカードの明細か。領収書なら、払ったところ。決まっていなければ0
     pub account_id: i64,
     pub items: Vec<SourceItem>,
     /// 日付か金額の、片方しか読めなかった行の数
@@ -70,16 +94,50 @@ impl Source {
         if items.is_empty() {
             return Err(Error::NotStatement);
         }
-        let (name, digest) = (name.into(), digest.into());
-        Ok(Self { id: 0, name, digest, account_id: 0, items, unread, state: SourceState::Waiting })
+        Ok(Self { unread, ..Self::waiting(SourceKind::Csv, name, digest, items) })
     }
 
-    /// どの口座の明細かを決める
+    /// 何年も前や先の日付は、読み違いかもしれないので空ける。紙の日付は内容に残す
+    pub fn from_receipts(name: &str, digest: &str, path: &str, receipts: Vec<Receipt>, today: Date) -> Result<Self> {
+        if receipts.is_empty() {
+            return Err(Error::NoReceipt);
+        }
+        let item = |(i, r): (usize, Receipt)| {
+            let mut text = r.text.trim().to_owned();
+            if text.is_empty() {
+                text = "領収書".into();
+            }
+            let date = r.date.filter(|d| *d <= today && d.year() + RECENT >= today.year());
+            if let (Some(paper), None) = (r.date, date) {
+                text = format!("{text} (紙の日付は{paper})");
+            }
+            SourceItem { id: 0, row: i as i64 + 1, date, amount: r.total, out: true, text }
+        };
+        let items = receipts.into_iter().enumerate().map(item).collect();
+        Ok(Self { path: path.into(), ..Self::waiting(SourceKind::Receipt, name, digest, items) })
+    }
+
+    fn waiting(kind: SourceKind, name: &str, digest: &str, items: Vec<SourceItem>) -> Self {
+        Self {
+            id: 0,
+            kind,
+            name: name.into(),
+            path: String::new(),
+            digest: digest.into(),
+            account_id: 0,
+            items,
+            unread: 0,
+            state: SourceState::Waiting,
+        }
+    }
+
+    /// どの口座の明細かを決める。領収書は、個人のお金(事業主借)で払ったことにもできる
     pub fn choose_account(&mut self, account: &Account) -> Result<()> {
         if self.state != SourceState::Waiting {
             return Err(Error::SameFile);
         }
-        if !matches!(account.kind, Kind::Asset | Kind::Liability) {
+        let own = self.kind == SourceKind::Receipt && account.role == Some(Role::OwnerLoan);
+        if !own && !matches!(account.kind, Kind::Asset | Kind::Liability) {
             return Err(Error::NotWallet);
         }
         self.account_id = account.id;
@@ -95,18 +153,19 @@ impl Source {
         Ok(())
     }
 
-    /// 最初の日と最後の日
+    /// 最初の日と最後の日。1つも読めていなければ `None`
     pub fn period(&self) -> Option<(Date, Date)> {
-        let dates = || self.items.iter().map(|i| i.date);
+        let dates = || self.items.iter().filter_map(|i| i.date);
         dates().min().zip(dates().max())
     }
 
-    /// 出てきた順に並べる
+    /// 出てきた順に並べる。領収書は、同じ店でも買ったものが違うので、1枚ずつにする
     pub fn groups(&self) -> Vec<SourceGroup<'_>> {
         let mut groups: Vec<SourceGroup> = vec![];
         for item in &self.items {
             let key = item.key();
-            match groups.iter_mut().find(|g| g.key == key && g.items[0].out == item.out) {
+            let same = |g: &SourceGroup| self.kind == SourceKind::Csv && g.key == key && g.items[0].out == item.out;
+            match groups.iter_mut().find(|g| same(g)) {
                 Some(group) => group.items.push(item),
                 None => groups.push(SourceGroup { key, items: vec![item] }),
             }
@@ -115,7 +174,7 @@ impl Source {
     }
 
     /// 1行ずつ、追加の下書きにする。`sortings` は [`Self::groups`] と同じ並び
-    pub fn drafts(&self, title: &str, sortings: &[Sorting]) -> Result<NewDraftSet> {
+    pub fn drafts(&self, sortings: &[Sorting]) -> Result<Vec<NewDraft>> {
         if self.state != SourceState::Waiting {
             return Err(Error::SameFile);
         }
@@ -133,16 +192,16 @@ impl Source {
             }
         }
         drafts.sort_by_key(|(row, _)| *row);
-        NewDraftSet::new(title, drafts.into_iter().map(|(_, d)| d).collect())
+        Ok(drafts.into_iter().map(|(_, d)| d).collect())
     }
 
     fn draft(&self, item: &SourceItem, sorting: &Sorting) -> Result<NewDraft> {
         // 口座と同じ科目では仕訳にならないので、本人に選んでもらう
         let other = if sorting.account_id == self.account_id { 0 } else { sorting.account_id };
         let (debit, credit) = if item.out { (other, self.account_id) } else { (self.account_id, other) };
-        let line = |side, account_id| DraftLine { side, account_id, amount: Some(item.amount) };
+        let line = |side, account_id| DraftLine { side, account_id, amount: item.amount };
         let body = DraftBody {
-            date: Some(item.date),
+            date: item.date,
             summary: sorting.summary.trim().into(),
             partner: String::new(),
             lines: vec![line(Side::Debit, debit), line(Side::Credit, credit)],
@@ -186,11 +245,10 @@ mod tests {
         assert_eq!(groups, [2, 1]);
         let sorting = |account_id| Sorting { account_id, summary: "a".into(), reason: "r".into() };
         let all = [sorting(7), sorting(9)];
-        assert_eq!(s.drafts("t", &all).err(), Some(Error::NoWallet));
+        assert_eq!(s.drafts(&all).err(), Some(Error::NoWallet));
         s.account_id = 9;
-        let set = s.drafts("t", &all).unwrap();
+        let set = s.drafts(&all).unwrap();
         let sides: Vec<_> = set
-            .drafts()
             .iter()
             .map(|d| {
                 let l = &d.body().unwrap().lines;
@@ -208,6 +266,28 @@ mod tests {
         s.state = SourceState::Rejected;
         s.reopen().unwrap();
         s.state = SourceState::Sorted;
-        assert_eq!((s.reopen(), s.drafts("t", &[]).err()), (Err(Error::SameFile), Some(Error::SameFile)));
+        assert_eq!((s.reopen(), s.drafts(&[]).err()), (Err(Error::SameFile), Some(Error::SameFile)));
+    }
+
+    #[test]
+    fn doubtful_dates_of_receipts_are_left_blank() {
+        let date = |y| Date::new(y, 5, 13).ok();
+        let receipt = |date, text: &str| Receipt { date, total: Amount::new(100).ok(), text: text.into() };
+        let all = vec![receipt(date(2027), "a"), receipt(date(2005), "b"), receipt(date(2028), ""), receipt(None, "")];
+        let today = Date::new(2027, 12, 1).unwrap();
+        let s = Source::from_receipts("a.jpg", "x", "", all, today).unwrap();
+        let shown: Vec<_> = s.items.iter().map(|i| (i.date, i.text.as_str())).collect();
+        let blank = |text| (None, text);
+        assert_eq!(
+            shown,
+            [
+                (date(2027), "a"),
+                blank("b (紙の日付は2005-05-13)"),
+                blank("領収書 (紙の日付は2028-05-13)"),
+                blank("領収書")
+            ]
+        );
+        assert_eq!(s.groups().len(), 4);
+        assert_eq!(Source::from_receipts("a.jpg", "x", "", vec![], today), Err(Error::NoReceipt));
     }
 }

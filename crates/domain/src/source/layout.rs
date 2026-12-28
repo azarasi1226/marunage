@@ -33,8 +33,8 @@ impl Layout {
                 (Some(date), Some((amount, out))) => items.push(SourceItem {
                     id: 0,
                     row: i as i64 + 1,
-                    date,
-                    amount,
+                    date: Some(date),
+                    amount: Some(amount),
                     out,
                     text: join(row, &self.text, " "),
                 }),
@@ -162,7 +162,7 @@ mod tests {
     fn read(money: MoneyColumns, rows: &[[&str; 4]]) -> (Vec<(i64, bool)>, usize) {
         let rows: Vec<Vec<String>> = rows.iter().map(|r| r.iter().map(|c| (*c).into()).collect()).collect();
         let (items, unread) = Layout { date: vec![0], text: vec![1], money }.read(&rows);
-        (items.iter().map(|i| (i.amount.yen(), i.out)).collect(), unread)
+        (items.iter().map(|i| (i.amount.unwrap().yen(), i.out)).collect(), unread)
     }
 
     #[test]

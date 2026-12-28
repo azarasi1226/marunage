@@ -1,24 +1,65 @@
-//! このPCにある明細のファイル。
-use application::{Error, Result, SourceFile, SourceFiles};
+//! このPCにある、明細と領収書のファイル。
+use application::{Error, Paper, PaperKind, Result, SourceContent, SourceFile, SourceFiles};
+use image::{DynamicImage, ImageDecoder, ImageReader, codecs::jpeg::JpegEncoder};
 use sha2::{Digest, Sha256};
-use std::path::Path;
+use std::{io::Cursor, path::Path};
 
-pub struct CsvFiles;
+pub struct LocalFiles;
 
-/// 1年分の明細は数百KB。間違えて選んだ大きなファイルを読まない
+/// 間違えて選んだ、大きなファイルを読まない
 const LIMIT: u64 = 20 * 1024 * 1024;
+/// AIに見せる画像の、長いほうの辺
+const SIDE: u32 = 1568;
+/// 開いて見せてよい、領収書のファイル
+const PAPERS: [&str; 5] = ["jpg", "jpeg", "png", "webp", "pdf"];
 
-impl SourceFiles for CsvFiles {
+impl SourceFiles for LocalFiles {
     fn open(&self, path: &Path) -> Result<SourceFile> {
         let failed = |e: std::io::Error| Error::File(e.to_string());
         if std::fs::metadata(path).map_err(failed)?.len() > LIMIT {
-            return Err(Error::NotStatement);
+            return Err(Error::File("大きすぎます(20MBまで)".into()));
         }
         let bytes = std::fs::read(path).map_err(failed)?;
         let digest = Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect();
         let name = path.file_name().unwrap_or_default().to_string_lossy().into();
-        Ok(SourceFile { name, digest, rows: rows(&decode(&bytes)?)? })
+        // 拡張子は当てにならないので、中身で見分ける
+        let content = match () {
+            () if bytes.starts_with(b"%PDF") => SourceContent::Paper(Paper { kind: PaperKind::Pdf, data: bytes }),
+            () if image::guess_format(&bytes).is_ok() => {
+                SourceContent::Paper(Paper { kind: PaperKind::Jpeg, data: shrink(&bytes).ok_or(Error::BadPhoto)? })
+            }
+            // iPhoneの写真(HEIC)など
+            () if bytes.get(4..8) == Some(b"ftyp") => return Err(Error::BadPhoto),
+            () => SourceContent::Rows(rows(&decode(&bytes)?)?),
+        };
+        Ok(SourceFile { name, digest, path: path.to_string_lossy().into(), content })
     }
+
+    fn show(&self, path: &Path) -> Result<()> {
+        // 場所は帳簿に書いてあるだけなので、プログラムなどは開かない
+        let kind = path.extension().unwrap_or_default().to_string_lossy().to_lowercase();
+        if !PAPERS.contains(&kind.as_str()) {
+            return Err(Error::File("写真かPDFではありません".into()));
+        }
+        if !path.is_file() {
+            return Err(Error::File("元の場所にありません".into()));
+        }
+        opener::open(path).map_err(|e| Error::File(e.to_string()))
+    }
+}
+
+/// 写真の向きを直し、AIが読める大きさにする
+fn shrink(bytes: &[u8]) -> Option<Vec<u8>> {
+    let mut decoder = ImageReader::new(Cursor::new(bytes)).with_guessed_format().ok()?.into_decoder().ok()?;
+    let orientation = decoder.orientation().ok()?;
+    let mut image = DynamicImage::from_decoder(decoder).ok()?;
+    image.apply_orientation(orientation);
+    if image.width().max(image.height()) > SIDE {
+        image = image.resize(SIDE, SIDE, image::imageops::FilterType::Triangle);
+    }
+    let mut out = vec![];
+    image.to_rgb8().write_with_encoder(JpegEncoder::new_with_quality(&mut out, 85)).ok()?;
+    Some(out)
 }
 
 /// 日本の銀行に多いShift_JISか、UTF-8かUTF-16
@@ -56,5 +97,12 @@ mod tests {
         }
         assert_eq!(rows("a\tb,c\td").unwrap(), [["a", "b,c", "d"]]);
         assert!(decode(b"PK\x03\x04\x00\x00").is_err());
+    }
+
+    #[test]
+    fn shows_only_receipts_that_exist() {
+        let why = |path: &str| LocalFiles.show(path.as_ref()).unwrap_err().to_string();
+        assert!(why("calc.exe").ends_with("写真かPDFではありません"));
+        assert!(why("ない.JPG").ends_with("元の場所にありません"));
     }
 }

@@ -30,13 +30,15 @@ mod theme;
 pub use account::AccountInput;
 pub use assistant::{AI_GUIDE, Assistant};
 pub use backup::{Backup, BackupStore};
-pub use chat::{Ai, ChatQueryService, ChatSummary, ChatView, ChatsQueryService, DraftedView, Heard, Prompt};
+pub use chat::{
+    Ai, ChatQueryService, ChatSummary, ChatView, ChatsQueryService, DraftedView, Heard, Paper, PaperKind, Prompt,
+};
 pub use closing::Change;
 pub use domain::{
     Account, AccountRepository, Action, AutoKind, Chat, ChatRepository, ClosingRepository, Date, Draft, DraftBody,
     DraftLine, DraftRepository, EntryRepository, Error, Kind, Message, Month, MonthState, OpeningRepository, Place,
-    Ratio, RatioRepository, Recurring, Result, Role, Side, Source, SourceRepository, SourceState, Statement,
-    StockRepository, WatchRepository,
+    Ratio, RatioRepository, Recurring, Result, Role, Side, Source, SourceKind, SourceRepository, SourceState,
+    Statement, StockRepository, WatchRepository,
 };
 pub use draft::{DraftInput, DraftSet, DraftView, PendingQueryService, Proposal};
 pub use entry::{EntriesQueryService, EntryInput, EntryView, Filter, HistoryQueryService, LineInput, LineView};
@@ -45,7 +47,8 @@ pub use opening::{FirstYearQueryService, Opening};
 pub use recurring::{HappenedQueryService, MonthView, RecurringView, Recurrings};
 pub use report::{AutoEntryView, Balance, BalanceSheet, Books, Item, Posting, Profit, Section, TotalsQueryService};
 pub use source::{
-    PastItem, PastItemsQueryService, ReadJob, SortJob, Sorted, SourceFile, SourceFiles, SourceView, SourcesQueryService,
+    PastItem, PastItemsQueryService, ReadJob, SortJob, Sorted, SourceContent, SourceFile, SourceFiles, SourceView,
+    SourcesQueryService,
 };
 pub use sync::OutsideChangesQueryService;
 pub use text::{format_yen, read_yen};

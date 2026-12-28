@@ -16,7 +16,7 @@ infrastructure = { path = "crates/infrastructure" }
 mcp = { path = "crates/mcp" }
 presentation = { path = "crates/presentation" }
 rusqlite = { version = "0.44.0", features = ["bundled", "backup"] }
-slint = { version = "1.19.1", default-features = false, features = ["std", "backend-winit", "renderer-software", "compat-1-2", "raw-window-handle-06"] }
+slint = { version = "1.19.1", default-features = false, features = ["std", "backend-winit", "renderer-software", "compat-1-2", "raw-window-handle-06", "unstable-winit-030"] }
 slint-build = "1.19.1"
 rfd = "0.18.0"
 csv = "1.4.0"

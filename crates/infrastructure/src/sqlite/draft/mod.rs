@@ -40,7 +40,10 @@ fn read(db: &Connection, id: i64) -> rusqlite::Result<Draft> {
             .collect::<rusqlite::Result<_>>()?;
         Some(DraftBody { date, summary, partner, lines })
     };
-    let twin = if action == Action::Create { twin(db, id)? } else { None };
+    let twin = match action {
+        Action::Create => twin(db, id)?.map_or_else(|| receipt_twin(db, id), |no| Ok(Some(no)))?,
+        _ => None,
+    };
     Ok(Draft { id, action, target, body, reason, outdated: latest != target.map(|t| t.1), twin })
 }
 
@@ -56,6 +59,29 @@ fn twin(db: &Connection, id: i64) -> rusqlite::Result<Option<i64>> {
           WHERE d.id = ?1 AND d.settled = 0 AND abs(julianday(c.date) - julianday(d.date)) <= ?2
             AND NOT EXISTS (SELECT 1 FROM entry_revisions r JOIN drafts o ON o.id = r.draft_id
                              WHERE r.entry_no = c.entry_no AND o.change_set_id = d.change_set_id)
+          ORDER BY abs(julianday(c.date) - julianday(d.date)), c.entry_no LIMIT 1",
+    )?
+    .query_row([id, TWIN_DAYS], |r| r.get(0))
+    .optional()
+}
+
+/// 領収書と、同じ買い物の明細など。払ったところの科目が違っていても見つける。
+/// カードの引き落としのような、経費ではない仕訳は数えない
+fn receipt_twin(db: &Connection, id: i64) -> rusqlite::Result<Option<i64>> {
+    db.prepare_cached(
+        "WITH receipts AS (SELECT o.id FROM drafts o JOIN source_items i ON i.id = o.source_item_id
+                             JOIN sources s ON s.id = i.source_id AND s.kind = 'receipt')
+         SELECT c.entry_no FROM drafts d
+           JOIN draft_lines l ON l.draft_id = d.id AND l.side = 'credit'
+           JOIN accounts a ON a.id = l.account_id AND a.kind IN ('asset','liability','equity')
+           JOIN entry_lines e ON e.amount = l.amount AND e.side = 'credit'
+           JOIN accounts b ON b.id = e.account_id AND b.kind IN ('asset','liability','equity')
+           JOIN current_entries c ON c.entry_no = e.entry_no AND c.rev = e.rev AND c.kind = 'normal'
+          WHERE d.id = ?1 AND d.settled = 0 AND abs(julianday(c.date) - julianday(d.date)) <= ?2
+            AND EXISTS (SELECT 1 FROM entry_lines x JOIN accounts k ON k.id = x.account_id AND k.kind = 'expense'
+                         WHERE x.entry_no = c.entry_no AND x.rev = c.rev AND x.side = 'debit')
+            AND (d.id IN receipts) <> EXISTS (SELECT 1 FROM entry_revisions r
+                                               WHERE r.entry_no = c.entry_no AND r.draft_id IN receipts)
           ORDER BY abs(julianday(c.date) - julianday(d.date)), c.entry_no LIMIT 1",
     )?
     .query_row([id, TWIN_DAYS], |r| r.get(0))

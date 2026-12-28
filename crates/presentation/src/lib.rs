@@ -107,6 +107,7 @@ pub fn run(
     split::wire(&window);
     chat::wire(&app, &data);
     source::wire(&app, &data);
+    source::take_drops(&app, &window);
     app.load(true)?;
     data.set_ledger(app.index_of("普通預金"));
     // AIが案を出したら、開いたままの画面にも出す

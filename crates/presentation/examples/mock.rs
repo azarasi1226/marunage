@@ -352,6 +352,18 @@ fn main() -> Result<(), slint::PlatformError> {
         account: -1,
         ..Default::default()
     };
+    let paper = |name: &str, shop: &str, info: &str| File {
+        name: name.into(),
+        note: shop.into(),
+        info: info.into(),
+        account: -1,
+        receipt: true,
+        ..Default::default()
+    };
+    data.set_papers(ModelRc::new(VecModel::from(vec![
+        paper("IMG_0412.jpg", "見本文具店 コピー用紙", "1,030円  12/10"),
+        paper("IMG_0413.jpg", "見本タクシー 乗車料金", "1,740円  12/18"),
+    ])));
     data.set_files(ModelRc::new(VecModel::from(vec![
         file("bank_2027.csv", bank_count, 0),
         file("card_2027.csv", from_file, 1),

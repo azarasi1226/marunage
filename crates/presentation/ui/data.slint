@@ -21,8 +21,8 @@ export struct Bundle { first: int, name: string, count: int, total: string, reas
 export struct Group { bundles: [Bundle], count: int, twins: int, all-checked: bool } // twins=二重かもしれないものの数
 // 1回の依頼
 export struct Request { title: string, made: string, count: int, asking: int } // asking=確認が必要な残りの件数
-// 明細か領収書のファイル。note=店の名前や、読めなかった理由など account=どの口座か。accounts の番号 wallet=account が -1 のときに出す名前 own=個人のお金も選べるか
-export struct File { id: int, name: string, info: string, note: string, state: int, account: int, wallet: string, own: bool } // 0=まだ 1=仕分け済み 2=同じファイル 3=読んでいる 4=読めない 5=却下済み
+// 明細か領収書のファイル。note=店の名前や、読めなかった理由など account=どの口座か。accounts の番号 wallet=account が -1 のときに出す名前 receipt=領収書か
+export struct File { id: int, name: string, info: string, note: string, state: int, account: int, wallet: string, receipt: bool } // 0=まだ 1=仕分け済み 2=同じファイル 3=読んでいる 4=読めない 5=却下済み
 // 仕訳の版。title=「1版 作成」など
 export struct Version { title: string, made: string, detail: string }
 // 科目。kind は kinds の番号。place=帳票の中の場所 shown=選ぶときに出すか fixed=計算に使うので変えられない own=自分で足した share=家事按分で仕事に使う割合(%)。按分しなければ空
@@ -98,12 +98,14 @@ export global Data {
     callback edit(int);
     callback save(bool); // true なら、同じ名前のカードの科目もそろえる
 
-    in-out property <[File]> files;
+    in-out property <[File]> papers; // 領収書
+    in-out property <[File]> files; // 明細
+    in-out property <int> dropping; // 窓の上に持ってきているファイル。0=なし 1=領収書 2=明細 3=両方
     in-out property <bool> sorting;
     in-out property <bool> can-sort;
     callback sort-files();
     in-out property <string> file-error;
-    callback pick-files();
+    callback pick-files(bool); // 領収書なら true
     callback choose-wallet(int, int); // ファイルの番号と科目
     callback remove-file(int);
     callback stop-sorting();

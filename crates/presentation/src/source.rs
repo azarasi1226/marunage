@@ -1,11 +1,13 @@
 //! 明細と領収書の取り込み。AIは別のスレッドで1つずつ動かす。
 use super::{App, list, review, yen};
-use crate::ui::{Data, File};
+use crate::ui::{AppWindow, Data, File};
 use application::{Ai, Date, Error, Result, Sorted, Source, SourceFiles, SourceKind, SourceState, SourceView};
+use slint::winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent};
 use slint::{ComponentHandle, Timer, TimerMode};
 use std::{
+    cell::RefCell,
     collections::VecDeque,
-    path::PathBuf,
+    path::{Path, PathBuf},
     rc::Rc,
     sync::{
         Arc,
@@ -25,7 +27,8 @@ const READING: i32 = 3;
 const FAILED: i32 = 4;
 
 /// 選べるファイル。HEICは読めないが、選べないと理由が分からないので並べる
-const KINDS: [&str; 10] = ["csv", "txt", "tsv", "jpg", "jpeg", "png", "webp", "pdf", "heic", "heif"];
+const PAPERS: [&str; 7] = ["jpg", "jpeg", "png", "webp", "pdf", "heic", "heif"];
+const TABLES: [&str; 3] = ["csv", "txt", "tsv"];
 
 pub struct Intake {
     ai: Arc<dyn Ai>,
@@ -42,6 +45,7 @@ pub struct Intake {
 
 struct Passing {
     path: PathBuf,
+    receipt: bool,
     state: i32,
     note: String,
 }
@@ -121,6 +125,7 @@ pub fn show(app: &App, data: &Data) -> Result<()> {
         name: p.path.file_name().unwrap_or_default().to_string_lossy().as_ref().into(),
         note: (&p.note).into(),
         state: p.state,
+        receipt: p.receipt,
         account: -1,
         ..Default::default()
     });
@@ -135,7 +140,7 @@ pub fn show(app: &App, data: &Data) -> Result<()> {
             SourceKind::Csv if s.unread == 0 => "".into(),
             SourceKind::Csv => format!("日付か金額の読めない{}行を除きました", s.unread).into(),
         },
-        own: s.kind == SourceKind::Receipt,
+        receipt: s.kind == SourceKind::Receipt,
         wallet: if app.index(s.account_id) == private { PRIVATE } else { "口座を選ぶ" }.into(),
         state: match s.state {
             SourceState::Waiting => 0,
@@ -144,7 +149,9 @@ pub fn show(app: &App, data: &Data) -> Result<()> {
         },
         account: Some(app.index(s.account_id)).filter(|i| *i != private).unwrap_or(-1),
     });
-    data.set_files(list(passing.chain(saved)));
+    let (papers, files): (Vec<_>, Vec<_>) = passing.chain(saved).partition(|f| f.receipt);
+    data.set_papers(list(papers));
+    data.set_files(list(files));
     data.set_can_sort(sources.iter().any(ready));
     data.set_sorting(intake.sorting());
     data.set_file_error((&intake.error).into());
@@ -268,22 +275,68 @@ pub fn stop(app: &App) {
     }
 }
 
+/// 写真かPDFか。中身を読む前に、どちらの一覧に出すかを決める
+fn is_paper(path: &Path) -> bool {
+    let kind = path.extension().unwrap_or_default().to_string_lossy().to_lowercase();
+    PAPERS.contains(&kind.as_str())
+}
+
+fn add(app: &Rc<App>, paths: Vec<PathBuf>) {
+    let mut intake = app.intake.borrow_mut();
+    intake.error.clear();
+    // 読めなかったものは、入れ直すか、自分で外すまで残す
+    intake.passing.retain(|p| p.state != SAME && (p.state == READING || !paths.contains(&p.path)));
+    for path in paths {
+        let receipt = is_paper(&path);
+        intake.passing.push(Passing { path: path.clone(), receipt, state: READING, note: String::new() });
+        intake.queue.push_back(Task::Read(path));
+    }
+    drop(intake);
+    listen(app);
+}
+
+/// 窓に落としたファイルを受け取る。落とした場所ではなく、種類で分ける
+pub fn take_drops(app: &Rc<App>, window: &AppWindow) {
+    let a = Rc::downgrade(app);
+    let dropped: Rc<RefCell<Vec<PathBuf>>> = Rc::default();
+    window.window().on_winit_window_event(move |_, event| {
+        let Some(app) = a.upgrade() else { return EventResult::Propagate };
+        let Some(window) = app.window.upgrade() else { return EventResult::Propagate };
+        let data = window.global::<Data>();
+        let open = data.get_connected() && !data.get_sorting();
+        match event {
+            WindowEvent::HoveredFile(path) if open => {
+                window.set_page(4);
+                data.set_dropping(data.get_dropping() | if is_paper(path) { 1 } else { 2 });
+            }
+            WindowEvent::HoveredFileCancelled => data.set_dropping(0),
+            WindowEvent::DroppedFile(path) => {
+                data.set_dropping(0);
+                if open {
+                    // 1つずつ届くので、そろってからまとめて入れる
+                    if dropped.borrow().is_empty() {
+                        let dropped = dropped.clone();
+                        Timer::single_shot(Duration::ZERO, move || add(&app, dropped.take()));
+                    }
+                    dropped.borrow_mut().push(path.clone());
+                }
+            }
+            _ => {}
+        }
+        EventResult::Propagate
+    });
+}
+
 pub fn wire(app: &Rc<App>, data: &Data) {
     let a = app.clone();
-    data.on_pick_files(move || {
+    data.on_pick_files(move |receipt| {
         let Some(window) = a.window.upgrade() else { return };
         let dialog = rfd::FileDialog::new().set_parent(&window.window().window_handle());
-        let Some(paths) = dialog.add_filter("明細と領収書", &KINDS).pick_files() else { return };
-        let mut intake = a.intake.borrow_mut();
-        intake.error.clear();
-        // 前の結果を片付ける
-        intake.passing.retain(|p| p.state == READING);
-        for path in paths {
-            intake.passing.push(Passing { path: path.clone(), state: READING, note: String::new() });
-            intake.queue.push_back(Task::Read(path));
+        let dialog =
+            if receipt { dialog.add_filter("写真とPDF", &PAPERS) } else { dialog.add_filter("CSV", &TABLES) };
+        if let Some(paths) = dialog.pick_files() {
+            add(&a, paths);
         }
-        drop(intake);
-        listen(&a);
     });
     let a = app.clone();
     data.on_sort_files(move || {

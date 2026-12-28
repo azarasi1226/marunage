@@ -30,6 +30,9 @@ impl SourceFiles for LocalFiles {
             }
             // iPhoneの写真(HEIC)など
             () if bytes.get(4..8) == Some(b"ftyp") => return Err(Error::BadPhoto),
+            () if bytes.starts_with(b"PK\x03\x04") || bytes.starts_with(b"\xD0\xCF\x11\xE0") => {
+                return Err(Error::File("Excelは、CSVで保存し直してください".into()));
+            }
             () => SourceContent::Rows(rows(&decode(&bytes)?)?),
         };
         Ok(SourceFile { name, digest, path: path.to_string_lossy().into(), content })

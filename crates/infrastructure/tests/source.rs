@@ -273,3 +273,32 @@ fn receipts_are_sorted_together() {
     assert!(set.drafts[0].paper.as_ref().unwrap().ends_with("a.png") && set.drafts[0].draft.problem().is_none());
     assert!(d.ledger.sources().unwrap().iter().all(|s| s.state == SourceState::Sorted));
 }
+
+/// 個人のお金で払ったことにした領収書と、カードの明細
+#[test]
+fn a_receipt_and_its_statement_are_twins() {
+    let mut d = Desk::new("cross");
+    let receipt =
+        ai(r#"{"receipts": [{"date": "2027-01-06", "total": 5000, "shop": "見本電器", "items": null, "paid": null}]}"#);
+    let png = |shade: u8| {
+        let mut out = std::io::Cursor::new(vec![]);
+        image::RgbImage::from_pixel(9, 9, image::Rgb([shade; 3])).write_to(&mut out, image::ImageFormat::Png).unwrap();
+        out.into_inner()
+    };
+    let sorted = r#"{"items": [{"no": 1, "account": "消耗品費", "summary": "見本", "reason": ""}]}"#;
+    let a = d.read("a.png", png(1), &receipt).unwrap().unwrap();
+    d.sort(a, &ai(sorted)).unwrap();
+    let all = |d: &Desk| d.ledger.pending().unwrap().into_iter().flat_map(|s| s.drafts).collect::<Vec<_>>();
+    d.ledger.approve(&[&all(&d)[0].draft]).unwrap();
+    // 貸方は、領収書が事業主借、明細が普通預金
+    let b = d.read("b.csv", BANK, &ai(LAYOUT)).unwrap().unwrap();
+    d.sort(b, &ai(SORTED)).unwrap();
+    let twins: Vec<_> = all(&d).iter().map(|x| x.draft.twin.is_some()).collect();
+    assert_eq!(twins, [true, false, false, false]);
+    // 別の領収書どうしは、同じ金額でも別の買い物とみなす。払ったところも違うとき
+    let c = d.read("c.png", png(2), &receipt).unwrap().unwrap();
+    let cash = d.ledger.accounts().unwrap().into_iter().find(|a| a.name == "現金").unwrap().id;
+    d.ledger.choose_wallet(c, Some(cash)).unwrap();
+    d.sort(c, &ai(sorted)).unwrap();
+    assert!(all(&d).last().unwrap().draft.twin.is_none());
+}

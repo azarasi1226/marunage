@@ -21,7 +21,7 @@ component FileRow inherits Row {
         if root.waiting && !Data.sorting && !Data.complete: AccountSelect {
             account: root.file.account;
             hint: root.file.wallet;
-            extra: root.file.own ? "個人のお金" : "";
+            extra: root.file.receipt ? "個人のお金" : "";
             scope: 1;
             chosen(i) => { Data.choose-wallet(root.file.id, i); }
         }
@@ -55,36 +55,60 @@ component FileRow inherits Row {
     }
 }
 
+// ファイルの入れ口。ここに落としても、選んでもよい
+component Inlet inherits Rectangle {
+    in property <string> title;
+    in property <string> kinds;
+    in property <bool> receipt;
+    property <bool> aimed: Data.dropping == 3 || Data.dropping == (receipt ? 1 : 2);
+    height: 130px;
+    horizontal-stretch: 1;
+    preferred-width: 0px;
+    border-width: 2px;
+    border-color: aimed ? Theme.accent : Theme.line;
+    border-radius: 8px;
+    background: aimed ? Theme.accent-bg : transparent;
+    VerticalLayout {
+        alignment: center;
+        spacing: 8px;
+        Label { text: root.title; font-weight: 700; horizontal-alignment: center; }
+        Sub { text: root.kinds; horizontal-alignment: center; }
+        HorizontalLayout { alignment: center; Button { text: "ファイルを選ぶ"; enabled: Data.connected && !Data.sorting; clicked => { Data.pick-files(root.receipt); } } }
+    }
+}
+
+component FileTable inherits VerticalLayout {
+    in property <[File]> files;
+    in property <string> title;
+    in property <string> info;
+    in property <string> wallet;
+    if files.length > 0: Row {
+        head: true;
+        Sub { text: root.title; horizontal-stretch: 1; min-width: 0px; }
+        Sub { text: root.info; width: 215px; }
+        Sub { text: root.wallet; width: 170px; }
+        Sub { text: "状態"; width: 150px; }
+        Rectangle { width: 28px; }
+    }
+    for f in root.files: FileRow { file: f; }
+}
+
 export component ImportPage inherits VerticalLayout {
     VerticalLayout {
         padding: 20px;
         spacing: 14px;
-        Rectangle {
-            height: 130px;
-            border-width: 2px;
-            border-color: Theme.line;
-            border-radius: 8px;
-            VerticalLayout {
-                alignment: center;
-                spacing: 8px;
-                Label { text: "銀行やカードの明細のCSV、領収書の写真かPDF"; horizontal-alignment: center; }
-                Sub { text: "1年分でも、何ファイルでもまとめて入れられます"; horizontal-alignment: center; }
-                HorizontalLayout { alignment: center; Button { text: "ファイルを選ぶ"; enabled: Data.connected && !Data.sorting; clicked => { Data.pick-files(); } } }
-            }
+        HorizontalLayout {
+            spacing: 14px;
+            Inlet { title: "領収書・レシート"; kinds: "写真かPDFをここに入れる"; receipt: true; }
+            Inlet { title: "銀行・カードの明細"; kinds: "CSVをここに入れる"; }
         }
         ScrollView {
             vertical-stretch: 1;
             VerticalLayout {
                 alignment: start;
-                if Data.files.length > 0: Row {
-                    head: true;
-                    Sub { text: "ファイル"; horizontal-stretch: 1; min-width: 0px; }
-                    Sub { text: "中身"; width: 215px; }
-                    Sub { text: Data.complete ? "" : "口座"; width: 170px; }
-                    Sub { text: "状態"; width: 150px; }
-                    Rectangle { width: 28px; }
-                }
-                for f in Data.files: FileRow { file: f; }
+                spacing: Data.papers.length > 0 ? 18px : 0px;
+                FileTable { files: Data.papers; title: "領収書・レシート"; info: "金額と日付"; wallet: "払ったところ"; }
+                FileTable { files: Data.files; title: "銀行・カードの明細"; info: "件数と期間"; wallet: "口座"; }
             }
         }
         HorizontalLayout {
@@ -93,7 +117,7 @@ export component ImportPage inherits VerticalLayout {
             if Data.sorting: Spinner { width: 24px; indeterminate: true; }
             if Data.sorting: Label { text: "仕分けています"; }
             if Data.sorting && !Data.complete: Button { text: "やめる"; clicked => { Data.stop-sorting(); } }
-            if Data.files.length > 0 && (!Data.sorting || Data.complete): Button { text: "AIに仕分けてもらう"; primary: true; enabled: Data.can-sort && Data.connected && !Data.sorting; clicked => { Data.sort-files(); } }
+            if Data.papers.length + Data.files.length > 0 && (!Data.sorting || Data.complete): Button { text: "AIに仕分けてもらう"; primary: true; enabled: Data.can-sort && Data.connected && !Data.sorting; clicked => { Data.sort-files(); } }
         }
     }
 }

@@ -1,6 +1,6 @@
 //! 開始残高から決算書まで。金額は画面のモックの見本と同じ考え方で、手で計算した
-use application::{AutoKind, EntryInput, Error, Ledger, LineInput, Opening, Side};
-use infrastructure::SqliteLedger;
+use application::{AutoKind, Date, EntryInput, Error, Ledger, LineInput, Opening, Printer, Side};
+use infrastructure::{PdfPrinter, SqliteLedger};
 
 fn new() -> Ledger {
     Ledger::new(Box::new(SqliteLedger::in_memory().unwrap()))
@@ -53,6 +53,47 @@ fn sample() -> Ledger {
     put(&mut l, 2027, "6/30", "事業主貸 / 普通預金", 100_000);
     put(&mut l, 2027, "7/1", "現金 / 事業主借", 3000);
     l
+}
+
+/// 紙に出す帳簿は、画面の決算書と同じ金額になる
+#[test]
+fn a_year_on_paper() {
+    let mut l = sample();
+    // 命令に見える摘要も、そのままの文字で載せる
+    let odd = "#panic() $x$ *a* [b] \\ \"c\" ".repeat(12);
+    let line = |side, name| LineInput { side, account_id: id(&l, name), amount: "700".into() };
+    let lines = vec![line(Side::Debit, "消耗品費"), line(Side::Credit, "現金")];
+    l.register(2027, &EntryInput { date: "8/1".into(), summary: odd, partner: "#店".into(), lines }).unwrap();
+    let (books, p) = (l.books(2027).unwrap(), l.printout(2027, Date::new(2028, 2, 1).unwrap()).unwrap());
+    assert!(!p.closed && p.gain == books.profit);
+    for (name, rows) in &p.ledger {
+        assert_eq!(rows.last().unwrap().balance, of(&l, 2027, name).1, "{name}");
+        assert_eq!(rows, &l.postings(2027, id(&l, name)).unwrap());
+    }
+    assert!(books.balances.iter().all(|b| p.ledger.iter().any(|(name, _)| b.account.name == name.as_str())));
+    let sum =
+        |side| -> i64 { p.journal.iter().flat_map(|r| &r.lines).filter(|l| l.side == side).map(|l| l.amount).sum() };
+    assert_eq!(sum(Side::Debit), sum(Side::Credit));
+    let named: Vec<_> = p.journal.iter().filter(|r| r.no.is_none()).map(|r| r.summary.as_str()).collect();
+    assert_eq!(named, ["開始残高", "水道光熱費の私用分", "地代家賃の私用分"]);
+
+    let folder = std::env::temp_dir().join(format!("marunage-print-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let first = PdfPrinter.print(&p, &folder).unwrap();
+    let kept = std::fs::read(&first[0]).unwrap();
+    assert!(kept.starts_with(b"%PDF"));
+    let empty = l.printout(2020, Date::new(2028, 2, 1).unwrap()).unwrap();
+    let names = |paths: &[std::path::PathBuf]| -> Vec<_> {
+        paths.iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect()
+    };
+    assert_eq!(names(&first), ["2027年 決算書.pdf", "2027年 帳簿.pdf"]);
+    std::fs::remove_file(&first[1]).unwrap();
+    // 片方だけ残っていても、上書きせずに番号をそろえる
+    assert_eq!(names(&PdfPrinter.print(&p, &folder).unwrap()), ["2027年 決算書 (2).pdf", "2027年 帳簿 (2).pdf"]);
+    assert_eq!(std::fs::read(&first[0]).unwrap(), kept);
+    assert!(PdfPrinter.print(&empty, &folder).is_ok());
+    assert!(matches!(PdfPrinter.print(&p, &folder.join("ない")), Err(Error::Print(_))));
+    std::fs::remove_dir_all(&folder).unwrap();
 }
 
 #[test]

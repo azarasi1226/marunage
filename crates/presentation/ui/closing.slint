@@ -99,8 +99,8 @@ export component PrintDialog inherits Dialog {
     text: "このあと" + Data.behind + "年を直すと、" + Data.year + "年の決算書の金額も変わります。";
     year: Data.behind;
     Button { text: "やめる"; clicked => { Data.printing = false; } }
-    Button { text: "このままPDFにする"; clicked => { Data.printing = false; } }
-    Button { text: Data.behind + "年を締めてからPDFにする"; primary: true; clicked => { Data.printing = false; Data.close-year(Data.behind); } }
+    Button { text: "このままPDFにする"; clicked => { Data.printing = false; Data.print(); } }
+    Button { text: Data.behind + "年を締めてからPDFにする"; primary: true; clicked => { Data.printing = false; Data.close-year(Data.behind); if Data.fault == "" { Data.print(); } } }
 }
 
 // 帳簿をバックアップに戻すとき

@@ -70,6 +70,8 @@ pub enum Error {
     NotWallet,
     /// ファイルを開けなかった理由
     File(String),
+    /// PDFを作れなかった理由
+    Print(String),
     /// 終わる前に、本人が止めた
     Stopped,
     /// AIが動かなかった理由
@@ -125,6 +127,7 @@ impl fmt::Display for Error {
             Self::NoWallet => write!(f, "口座・カードか、支払い方法を選んでください"),
             Self::NotWallet => write!(f, "口座に選べるのは、資産と負債の科目だけです"),
             Self::File(e) => write!(f, "ファイルを開けませんでした: {e}"),
+            Self::Print(e) => write!(f, "PDFを作れませんでした: {e}"),
             Self::Stopped => write!(f, "途中でやめました"),
             Self::Ai(e) => write!(f, "{e}"),
             Self::Storage(e) => write!(f, "保存でエラーが起きました: {e}"),

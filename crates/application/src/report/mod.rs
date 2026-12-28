@@ -7,14 +7,17 @@ mod balance_sheet;
 mod books;
 mod load_year;
 mod postings;
+mod printout;
 mod profit_statement;
 pub(crate) use auto_entries::auto_entries;
 pub use balance_sheet::BalanceSheet;
 pub(crate) use books::books;
 pub use load_year::TotalsQueryService;
 pub(crate) use load_year::load_year;
-pub use postings::Posting;
 pub(crate) use postings::postings;
+pub use postings::{JournalRow, Posting};
+pub(crate) use printout::printout;
+pub use printout::{Printer, Printout};
 pub use profit_statement::Profit;
 
 /// 画面に出す、自動で計算した仕訳
@@ -25,6 +28,22 @@ pub struct AutoEntryView {
     pub lines: Vec<LineView>,
     /// 家事按分のもとにした、1年の合計と、仕事で使う割合
     pub share: Option<(i64, BusinessRatio)>,
+}
+
+impl AutoEntryView {
+    /// 摘要の代わりに出す名前
+    pub fn name(&self) -> String {
+        match self.kind {
+            AutoKind::Share => {
+                let cost = self.lines.iter().find(|l| l.account_name != "事業主貸").map_or("", |l| &l.account_name);
+                format!("{cost}の私用分")
+            }
+            AutoKind::OpeningStock => "年初の在庫を費用へ".into(),
+            AutoKind::ClosingStock => "年末の在庫を費用から外す".into(),
+            AutoKind::CarryOver => "前の年からの繰り越し".into(),
+            AutoKind::Opening => "開始残高".into(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

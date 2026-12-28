@@ -45,7 +45,10 @@ pub use entry::{EntriesQueryService, EntryInput, EntryView, Filter, HistoryQuery
 pub use ledger::Ledger;
 pub use opening::{FirstYearQueryService, Opening};
 pub use recurring::{HappenedQueryService, MonthView, RecurringView, Recurrings};
-pub use report::{AutoEntryView, Balance, BalanceSheet, Books, Item, Posting, Profit, Section, TotalsQueryService};
+pub use report::{
+    AutoEntryView, Balance, BalanceSheet, Books, Item, JournalRow, Posting, Printer, Printout, Profit, Section,
+    TotalsQueryService,
+};
 pub use source::{
     PastItem, PastItemsQueryService, ReadJob, SortJob, Sorted, SourceContent, SourceFile, SourceFiles, SourceView,
     SourcesQueryService,

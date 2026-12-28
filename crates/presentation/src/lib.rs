@@ -1,7 +1,7 @@
 //! 画面(Slint)。入力を渡して機能を呼び、返ってきたものを表示するだけ。
 //! 決まりや計算をここに書かない。
 use application::{
-    Account, Ai, AutoEntryView, Backup, Ledger, Place, RecurringView, Result, SourceFiles, Theme, format_yen,
+    Account, Ai, AutoEntryView, Backup, Ledger, Place, Printer, RecurringView, Result, SourceFiles, Theme, format_yen,
 };
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
 use std::{
@@ -58,6 +58,7 @@ struct App {
     outside: Cell<i64>,
     talk: RefCell<chat::Talk>,
     intake: RefCell<source::Intake>,
+    printer: Arc<dyn Printer>,
 }
 
 /// 画面を開き、閉じられるまで動かす
@@ -65,6 +66,7 @@ pub fn run(
     ledger: Ledger,
     ai: Arc<dyn Ai>,
     files: Arc<dyn SourceFiles>,
+    printer: Arc<dyn Printer>,
     today: Today,
 ) -> std::result::Result<(), Box<dyn std::error::Error>> {
     let window = AppWindow::new()?;
@@ -96,6 +98,7 @@ pub fn run(
         outside: Cell::default(),
         talk: RefCell::new(chat::Talk::new(ai.clone())),
         intake: RefCell::new(source::Intake::new(ai, files)),
+        printer,
     });
     accounts::wire(&app, &data);
     journal::wire(&app, &data);

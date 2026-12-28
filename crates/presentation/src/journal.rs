@@ -25,23 +25,19 @@ fn row(app: &App, e: &EntryView) -> Entry {
     }
 }
 
-/// 自動の仕訳の、画面での名前と種類
-pub fn auto_name(e: &AutoEntryView) -> (String, i32) {
-    match e.kind {
-        AutoKind::Share => {
-            let cost = e.lines.iter().find(|l| l.account_name != "事業主貸").map_or("", |l| &l.account_name);
-            (format!("{cost}の私用分"), 1)
-        }
-        AutoKind::OpeningStock => ("年初の在庫を費用へ".into(), 4),
-        AutoKind::ClosingStock => ("年末の在庫を費用から外す".into(), 4),
-        AutoKind::CarryOver => ("前の年からの繰り越し".into(), 2),
-        AutoKind::Opening => ("開始残高".into(), 3),
+/// 自動の仕訳の種類に付ける印
+fn auto_mark(kind: AutoKind) -> i32 {
+    match kind {
+        AutoKind::Share => 1,
+        AutoKind::CarryOver => 2,
+        AutoKind::Opening => 3,
+        AutoKind::OpeningStock | AutoKind::ClosingStock => 4,
     }
 }
 
 /// 自動の仕訳は、番号をマイナスにして区別する
 fn auto_row(app: &App, i: usize, e: &AutoEntryView) -> Entry {
-    let (summary, auto) = auto_name(e);
+    let (summary, auto) = (e.name(), auto_mark(e.kind));
     let note = e.share.map(|(total, ratio)| format!("{}円の{}%", yen(total), ratio.rest()));
     let total = e.lines.iter().filter(|l| l.side == Side::Debit).map(|l| l.amount).sum();
     Entry {

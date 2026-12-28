@@ -1,8 +1,8 @@
 //! 帳簿と決算書、年の切り替えと締め。
-use super::{App, day, journal, list, yen};
+use super::{App, day, list, yen};
 use crate::ui::{Change, Data, Figure, Holding, Part, Posting};
-use application::{Item, Result, Section};
-use slint::{ModelRc, SharedString};
+use application::{Date, Item, Result, Section};
+use slint::{ComponentHandle, ModelRc, SharedString};
 use std::rc::Rc;
 
 fn amount(n: i64) -> SharedString {
@@ -102,7 +102,6 @@ pub fn show(app: &App, data: &Data) -> Result<()> {
 fn postings(app: &App, account: i32, month: i32) -> Vec<Posting> {
     let id = app.account_id(account);
     let Ok(rows) = app.ledger.borrow().postings(app.year.get(), id) else { return vec![] };
-    let auto = app.auto.borrow();
     let in_month = |p: &application::Posting| p.date.get(5..7).and_then(|m| m.parse::<i32>().ok()).unwrap_or(0);
     let mut list = vec![];
     if month > 1
@@ -115,15 +114,11 @@ fn postings(app: &App, account: i32, month: i32) -> Vec<Posting> {
         });
     }
     list.extend(rows.into_iter().filter(|p| month == 0 || in_month(p) == month).map(|p| {
-        let summary = match p.auto.and_then(|i| auto.get(i)) {
-            Some(e) => journal::auto_name(e).0,
-            None => p.summary,
-        };
         let more = if p.others.len() > 1 { "ほか" } else { "" };
         Posting {
             no: p.no.map_or_else(|| -(p.auto.unwrap_or(0) as i32) - 1, |no| no as i32),
             date: day(&p.date),
-            summary: summary.into(),
+            summary: p.summary.into(),
             other: format!("{}{more}", p.others.first().map_or("", |s| s)).into(),
             debit: amount(p.debit),
             credit: amount(p.credit),
@@ -173,28 +168,9 @@ pub fn wire(app: &Rc<App>, data: &Data) {
     });
     let a = app.clone();
     data.on_ask_close(move |year| {
-        a.with(|_, data| {
-            let row = |c: application::Change| Change {
-                name: c.account.name.as_str().into(),
-                before: yen(c.before),
-                after: yen(c.after),
-            };
-            let ledger = a.ledger.borrow();
-            let left = |year| {
-                let missing = super::missing::find(&a, &ledger, year)?.missing;
-                Ok((ledger.closing_changes(year)?, ledger.stock_missing(year)?, missing))
-            };
-            let left: Result<_> = left(year as u16);
-            match left {
-                Ok((changes, stock_missing, missing)) => {
-                    data.set_stock_missing(stock_missing);
-                    data.set_last_missing(missing as i32);
-                    data.set_last_waiting(super::review::left(&a, year as u16) as i32);
-                    data.set_changes(list(changes.into_iter().map(row)));
-                    data.set_closing(year);
-                }
-                Err(e) => data.set_fault(e.to_string().into()),
-            }
+        a.with(|_, data| match remains(&a, data, year as u16) {
+            Ok(()) => data.set_closing(year),
+            Err(e) => data.set_fault(e.to_string().into()),
         });
     });
     let a = app.clone();
@@ -218,6 +194,59 @@ pub fn wire(app: &Rc<App>, data: &Data) {
         after(&a, opened);
     });
     data.set_changes(ModelRc::default());
+    let a = app.clone();
+    data.on_ask_print(move || {
+        a.with(|_, data| match data.get_behind() {
+            0 => data.invoke_print(),
+            behind => match remains(&a, data, behind as u16) {
+                Ok(()) => data.set_printing(true),
+                Err(e) => data.set_fault(e.to_string().into()),
+            },
+        });
+    });
+    let a = app.clone();
+    data.on_print(move || print(&a));
+}
+
+/// 締める年に残っている仕事を、確かめる窓に出す
+fn remains(app: &App, data: &Data, year: u16) -> Result<()> {
+    let ledger = app.ledger.borrow();
+    let missing = super::missing::find(app, &ledger, year)?.missing;
+    let row = |c: application::Change| Change {
+        name: c.account.name.as_str().into(),
+        before: yen(c.before),
+        after: yen(c.after),
+    };
+    data.set_changes(list(ledger.closing_changes(year)?.into_iter().map(row)));
+    data.set_stock_missing(ledger.stock_missing(year)?);
+    data.set_last_missing(missing as i32);
+    data.set_last_waiting(super::review::left(app, year) as i32);
+    Ok(())
+}
+
+/// 保存するフォルダを選んでもらい、見ている年のPDFを作って、決算書を開く
+fn print(app: &App) {
+    let Some(window) = app.window.upgrade() else { return };
+    let dialog = rfd::FileDialog::new().set_title("PDFを保存するフォルダ");
+    let Some(folder) = dialog.set_parent(&window.window().window_handle()).pick_folder() else { return };
+    let data = window.global::<Data>();
+    let made = Date::new(app.today.year, app.today.month, app.today.day);
+    let printout = match made.and_then(|made| app.ledger.borrow().printout(app.year.get(), made)) {
+        Ok(printout) => printout,
+        Err(e) => return data.set_fault(e.to_string().into()),
+    };
+    data.set_making(true);
+    let (printer, files) = (app.printer.clone(), app.intake.borrow().files.clone());
+    let window = app.window.clone();
+    // 仕訳が多いと時間がかかるので、画面を止めない
+    std::thread::spawn(move || {
+        let made = printer.print(&printout, &folder).and_then(|paths| paths.first().map_or(Ok(()), |p| files.show(p)));
+        let _ = window.upgrade_in_event_loop(move |window| {
+            let data = window.global::<Data>();
+            data.set_making(false);
+            data.set_fault(made.err().map(|e| e.to_string()).unwrap_or_default().into());
+        });
+    });
 }
 
 fn after(app: &App, result: Result<()>) {

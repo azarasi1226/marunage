@@ -196,6 +196,9 @@ export global Data {
     in-out property <int> last-waiting; // 締める年に残っている承認待ち
     in-out property <int> last-missing;
     in-out property <bool> printing; // PDFにする前に、締めるか確かめる窓を出しているか
+    in property <bool> making; // PDFを作っている間
+    callback ask-print(); // 前の年を締めていなければ、先に確かめる
+    callback print();
 
     in-out property <[Rule]> rules: [
         { name: "家賃", accounts: "地代家賃 / 普通預金", amount: "80,000", months: [1,1,1,1,1,1,1,1,1,1,1,1] },

@@ -2,9 +2,9 @@
 //! 機能の説明は、同じ名前のファイルにある。
 use crate::{
     Account, AccountInput, Backup, Books, Change, ChatSummary, ChatView, Date, Draft, DraftSet, EntryInput, EntryView,
-    Filter, Kind, Message, Month, Opening, Place, Posting, Prompt, Ratio, ReadJob, Recurring, Recurrings, Result,
-    SortJob, Sorted, Source, SourceFile, SourceView, Store, Theme, account, backup, chat, closing, draft, entry,
-    opening, ratio, recurring, report, source, stock, sync, theme,
+    Filter, Kind, Message, Month, Opening, Place, Posting, Printout, Prompt, Ratio, ReadJob, Recurring, Recurrings,
+    Result, SortJob, Sorted, Source, SourceFile, SourceView, Store, Theme, account, backup, chat, closing, draft,
+    entry, opening, ratio, recurring, report, source, stock, sync, theme,
 };
 use std::path::{Path, PathBuf};
 
@@ -282,6 +282,10 @@ impl Ledger {
 
     pub fn postings(&self, year: u16, account_id: i64) -> Result<Vec<Posting>> {
         report::postings(&*self.store, year, account_id)
+    }
+
+    pub fn printout(&self, year: u16, made: Date) -> Result<Printout> {
+        report::printout(&*self.store, year, made)
     }
 
     // 年末の在庫

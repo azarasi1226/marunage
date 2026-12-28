@@ -33,14 +33,15 @@
 </tbody></table></div>
 
 <h2>MCPの操作</h2>
+<p><code>mise run connect</code>で、Claude CodeとCodexに登録する。</p>
 <div class="scroll"><table><thead><tr><th>MCPの操作</th><th>内容</th><th>帳簿への影響</th></tr></thead><tbody>
-<tr><td><code>search_entries</code></td><td>過去の仕訳を検索する</td><td>なし</td></tr>
 <tr><td><code>list_accounts</code></td><td>勘定科目の一覧を見る</td><td>なし</td></tr>
-<tr><td><code>get_balances</code></td><td>科目ごとの残高を見る</td><td>なし</td></tr>
+<tr><td><code>search_entries</code></td><td>過去の仕訳を検索する</td><td>なし</td></tr>
+<tr><td><code>entry_history</code></td><td>1つの仕訳の、すべての版を見る</td><td>なし</td></tr>
+<tr><td><code>get_balances</code></td><td>科目ごとの金額と利益を見る</td><td>なし</td></tr>
 <tr><td><code>find_missing</code></td><td>抜けている月を探す</td><td>なし</td></tr>
 <tr><td><code>list_drafts</code></td><td>承認待ちの下書きを見る</td><td>なし</td></tr>
-<tr><td><code>create_monthly_drafts</code></td><td>指定した月の下書きをまとめて作る</td><td>下書きだけ</td></tr>
-<tr><td><code>propose_changes</code></td><td>追加・変更・削除の案をまとめて作る</td><td>下書きだけ</td></tr>
+<tr><td><code>propose_changes</code></td><td>追加・変更・削除の案をまとめて作る。分からない科目や金額は空けておける</td><td>下書きだけ</td></tr>
 <tr><td><code>update_draft</code></td><td>承認前の下書きを直す</td><td>下書きだけ</td></tr>
 </tbody></table></div>
 <p>承認はMCPから行えない。検索結果などは、接続先のAIサービスに送られる。</p>

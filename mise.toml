@@ -35,3 +35,8 @@ run = [
 [tasks.live]
 description = "モックを開いたまま、画面ファイルの変更をその場で映す"
 run = "python3 tools/live.py"
+
+[tasks.connect]
+description = "Claude CodeとCodexに、帳簿を使う道具(MCP)を登録する"
+depends = ["build"]
+run = "python3 tools/connect_ai.py"

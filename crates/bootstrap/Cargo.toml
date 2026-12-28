@@ -8,5 +8,6 @@ publish.workspace = true
 application.workspace = true
 infrastructure.workspace = true
 presentation.workspace = true
-chrono.workspace = true
 dirs.workspace = true
+jiff.workspace = true
+mcp.workspace = true

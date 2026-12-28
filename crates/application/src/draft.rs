@@ -55,6 +55,7 @@ impl DraftView {
             return Err(Error::Conflict);
         }
         Ok(NewRevision {
+            opening: false,
             target: self.before.as_ref().map(|e| (e.no, e.rev)),
             action: self.action,
             body: self.after.as_ref().map(DraftBody::complete).transpose()?,
@@ -97,7 +98,7 @@ impl Assistant {
         Self { repo, name: name.to_owned() }
     }
     pub fn accounts(&self) -> Result<Vec<Account>> {
-        self.repo.accounts()
+        Ok(self.repo.accounts()?.into_iter().filter(|a| a.shown).collect())
     }
     pub fn entries(&self, year: u16) -> Result<Vec<EntryView>> {
         self.repo.current(year)

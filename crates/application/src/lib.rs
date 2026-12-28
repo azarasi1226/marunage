@@ -5,8 +5,10 @@
 use domain::{Amount, Date, DomainError, EntryBody, Line};
 use std::fmt;
 
+mod books;
 mod draft;
-pub use domain::{DraftBody, DraftLine, Side};
+pub use books::{AutoEntry, AutoKind, Balance, Books, BooksRepository, Opening, Posting, Ratio};
+pub use domain::{Balances, DraftBody, DraftLine, Kind, Role, Side};
 pub use draft::{Assistant, DraftInput, DraftRepository, DraftSet, DraftView, NewDraft, Proposal};
 
 #[derive(Debug)]
@@ -22,6 +24,12 @@ pub enum Error {
     Empty,
     /// 同じ仕訳への案を2件以上選んだ
     SameEntry(i64),
+    /// 費用でない科目を按分しようとした
+    NotExpense,
+    BadPercent,
+    /// 開始残高に入れられない科目
+    NotOpening,
+    SameAccount(String),
     Storage(String),
 }
 
@@ -36,6 +44,10 @@ impl fmt::Display for Error {
             Self::EmptyReason => write!(f, "提案の理由を入れてください"),
             Self::Empty => write!(f, "下書きが1件もありません"),
             Self::SameEntry(no) => write!(f, "No.{no} への案が2件以上あります。1件だけ選んでください"),
+            Self::NotExpense => write!(f, "家事按分は、費用の科目だけに使えます"),
+            Self::BadPercent => write!(f, "割合は0から100までの数字で入れてください"),
+            Self::NotOpening => write!(f, "開始残高に入れるのは、資産と負債の科目だけです"),
+            Self::SameAccount(name) => write!(f, "「{name}」が2つあります"),
             Self::Storage(e) => write!(f, "保存でエラーが起きました: {e}"),
         }
     }
@@ -52,6 +64,11 @@ pub type Result<T> = std::result::Result<T, Error>;
 pub struct Account {
     pub id: i64,
     pub name: String,
+    pub kind: Kind,
+    /// 計算で使う特別な科目の印
+    pub role: Option<Role>,
+    /// 選ぶときに出すか
+    pub shown: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -128,6 +145,8 @@ impl Action {
 
 /// 帳簿に足す1つの版
 pub struct NewRevision {
+    /// 使い始めの残高か。ふつうの仕訳とは互いに直せない
+    pub opening: bool,
     /// 直す仕訳の番号と、見ていた版。新しい仕訳なら `None`
     pub target: Option<(i64, i64)>,
     pub action: Action,
@@ -138,17 +157,21 @@ pub struct NewRevision {
 
 /// 保存先に求めること。SQLiteの実装は `infrastructure` にある
 pub trait LedgerRepository {
+    /// 選ぶときに出さない科目も含めて、並び順に返す
     fn accounts(&self) -> Result<Vec<Account>>;
     /// 見ていた版が最新でなければ [`Error::Conflict`]
     fn append(&mut self, revision: NewRevision) -> Result<i64>;
+    /// 使い始めの残高は含めない
     fn current(&self, year: u16) -> Result<Vec<EntryView>>;
+    /// 使い始めの残高の最新の版。消してあれば、消した版を返す
+    fn opening(&self) -> Result<Option<EntryView>>;
     /// 古い版から順に返す
     fn history(&self, no: i64) -> Result<Vec<EntryView>>;
 }
 
 /// 保存先に求めることの全部
-pub trait Repository: LedgerRepository + DraftRepository {}
-impl<T: LedgerRepository + DraftRepository> Repository for T {}
+pub trait Repository: LedgerRepository + DraftRepository + BooksRepository {}
+impl<T: LedgerRepository + DraftRepository + BooksRepository> Repository for T {}
 
 /// 人が使う機能の入り口。下書きの承認はここにだけある
 pub struct Ledger {
@@ -159,8 +182,9 @@ impl Ledger {
     pub fn new(repo: Box<dyn Repository>) -> Self {
         Self { repo }
     }
+    /// 選ぶときに出す科目
     pub fn accounts(&self) -> Result<Vec<Account>> {
-        self.repo.accounts()
+        Ok(self.repo.accounts()?.into_iter().filter(|a| a.shown).collect())
     }
     pub fn entries(&self, year: u16) -> Result<Vec<EntryView>> {
         self.repo.current(year)
@@ -170,7 +194,7 @@ impl Ledger {
     }
     pub fn register(&mut self, year: u16, input: &EntryInput) -> Result<i64> {
         let body = Some(parse(year, input)?);
-        self.repo.append(NewRevision { target: None, action: Action::Create, body, reason: None })
+        self.repo.append(NewRevision { opening: false, target: None, action: Action::Create, body, reason: None })
     }
     pub fn revise(&mut self, no: i64, base_rev: i64, year: u16, input: &EntryInput, reason: &str) -> Result<()> {
         let body = Some(parse(year, input)?);
@@ -181,7 +205,7 @@ impl Ledger {
     }
     fn change(&mut self, no: i64, rev: i64, action: Action, body: Option<EntryBody>, reason: &str) -> Result<()> {
         let reason = Some(reason.trim()).filter(|r| !r.is_empty()).map(str::to_owned);
-        self.repo.append(NewRevision { target: Some((no, rev)), action, body, reason }).map(|_| ())
+        self.repo.append(NewRevision { opening: false, target: Some((no, rev)), action, body, reason }).map(|_| ())
     }
 }
 

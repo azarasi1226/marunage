@@ -1,12 +1,18 @@
 //! 帳簿をSQLiteに保存する。
-use application::{Account, Action, EntryView, Error, LedgerRepository, LineView, NewRevision, Result, Side};
+use application::{
+    Account, Action, EntryView, Error, Kind, LedgerRepository, LineView, NewRevision, Result, Role, Side,
+};
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 use std::{path::Path, time::Duration};
 
+mod books;
 mod draft;
 
-const MIGRATIONS: [&str; 2] =
-    [include_str!("../migrations/0001_init.sql"), include_str!("../migrations/0002_accounts.sql")];
+const MIGRATIONS: [&str; 3] = [
+    include_str!("../migrations/0001_init.sql"),
+    include_str!("../migrations/0002_accounts.sql"),
+    include_str!("../migrations/0003_opening.sql"),
+];
 
 pub struct SqliteLedger {
     db: Connection,
@@ -42,6 +48,25 @@ fn read_side(r: &Row, i: usize) -> rusqlite::Result<Side> {
 
 fn side_text(side: Side) -> &'static str {
     if side == Side::Debit { "debit" } else { "credit" }
+}
+
+fn read_kind(r: &Row, i: usize) -> rusqlite::Result<Kind> {
+    Ok(match r.get_ref(i)?.as_str()? {
+        "asset" => Kind::Asset,
+        "liability" => Kind::Liability,
+        "equity" => Kind::Equity,
+        "revenue" => Kind::Revenue,
+        _ => Kind::Expense,
+    })
+}
+
+fn read_role(r: &Row, i: usize) -> rusqlite::Result<Option<Role>> {
+    Ok(match r.get_ref(i)?.as_str_or_null()? {
+        Some("owner_draw") => Some(Role::OwnerDraw),
+        Some("owner_loan") => Some(Role::OwnerLoan),
+        Some("capital") => Some(Role::Capital),
+        _ => None,
+    })
 }
 
 fn action_text(action: Action) -> &'static str {
@@ -116,8 +141,11 @@ impl LedgerRepository for SqliteLedger {
     fn accounts(&self) -> Result<Vec<Account>> {
         let read = || {
             self.db
-                .prepare_cached("SELECT id, name FROM accounts WHERE is_active=1 ORDER BY sort_order")?
-                .query_map([], |r| Ok(Account { id: r.get(0)?, name: r.get(1)? }))?
+                .prepare_cached("SELECT id, name, kind, system_code, is_active FROM accounts ORDER BY sort_order, id")?
+                .query_map([], |r| {
+                    let (kind, role) = (read_kind(r, 2)?, read_role(r, 3)?);
+                    Ok(Account { id: r.get(0)?, name: r.get(1)?, kind, role, shown: r.get(4)? })
+                })?
                 .collect::<rusqlite::Result<Vec<_>>>()
         };
         read().map_err(storage)
@@ -131,8 +159,18 @@ impl LedgerRepository for SqliteLedger {
     }
 
     fn current(&self, year: u16) -> Result<Vec<EntryView>> {
-        let sql = format!("SELECT {COLUMNS} FROM current_entries WHERE date BETWEEN ? AND ? ORDER BY date, entry_no");
+        let sql = format!(
+            "SELECT {COLUMNS} FROM current_entries WHERE kind='normal' AND date BETWEEN ? AND ? ORDER BY date, entry_no"
+        );
         views(&self.db, &sql, [format!("{year}-01-01"), format!("{year}-12-31")]).map_err(storage)
+    }
+
+    fn opening(&self) -> Result<Option<EntryView>> {
+        let sql = format!(
+            "SELECT {COLUMNS} FROM entry_revisions
+              WHERE entry_no=(SELECT no FROM entries WHERE kind='opening') ORDER BY rev DESC LIMIT 1"
+        );
+        Ok(views(&self.db, &sql, []).map_err(storage)?.pop())
     }
 
     fn history(&self, no: i64) -> Result<Vec<EntryView>> {
@@ -143,14 +181,19 @@ impl LedgerRepository for SqliteLedger {
 
 /// 版を1つ足す。下書きから作るときは、その番号も残す
 fn write_revision(tx: &Connection, new: &NewRevision, draft: Option<i64>) -> Result<i64> {
+    let kind = if new.opening { "opening" } else { "normal" };
     let (no, rev) = match new.target {
         None => {
-            tx.execute("INSERT INTO entries DEFAULT VALUES", []).map_err(storage)?;
+            tx.execute("INSERT INTO entries (kind) VALUES (?)", [kind]).map_err(storage)?;
             (tx.last_insert_rowid(), 1)
         }
         Some((no, base)) => {
             let latest: Option<i64> = tx
-                .query_row("SELECT MAX(rev) FROM entry_revisions WHERE entry_no=?", [no], |r| r.get(0))
+                .query_row(
+                    "SELECT MAX(rev) FROM entry_revisions JOIN entries ON no=entry_no WHERE entry_no=? AND kind=?",
+                    params![no, kind],
+                    |r| r.get(0),
+                )
                 .map_err(storage)?;
             match latest {
                 None => return Err(Error::NotFound),

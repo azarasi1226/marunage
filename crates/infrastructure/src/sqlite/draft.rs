@@ -99,7 +99,7 @@ impl DraftRepository for SqliteLedger {
 /// 案の元になる仕訳が今もあり、見ていた版が最新か
 fn check_target(db: &Connection, no: i64, rev: i64) -> Result<()> {
     let latest: Option<i64> = db
-        .query_row("SELECT rev FROM current_entries WHERE entry_no=?", [no], |r| r.get(0))
+        .query_row("SELECT rev FROM current_entries WHERE entry_no=? AND kind='normal'", [no], |r| r.get(0))
         .optional()
         .map_err(storage)?;
     match latest {

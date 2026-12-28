@@ -1,6 +1,9 @@
 //! 帳簿の決まり。画面もデータベースも知らない。
 use std::fmt;
 
+mod books;
+pub use books::{Balances, Kind, Role, carry_over, private_share};
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DomainError {
     BadDate,
@@ -46,6 +49,9 @@ impl Date {
             return Err(DomainError::BadDate);
         }
         Ok(Self { year, month, day })
+    }
+    pub fn year(self) -> u16 {
+        self.year
     }
 }
 

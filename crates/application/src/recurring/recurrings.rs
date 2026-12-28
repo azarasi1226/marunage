@@ -28,7 +28,7 @@ pub struct RecurringView {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Recurrings {
     pub items: Vec<RecurringView>,
-    /// 抜けている月の数
+    /// 抜けのある項目の数。何か月抜けていても1つと数える
     pub missing: usize,
 }
 
@@ -62,7 +62,7 @@ pub fn recurrings(
         };
         let months = (1..=12).map(view).collect::<Result<Vec<_>>>()?;
         if months.iter().any(|m| m.state != MonthState::Blank) {
-            all.missing += months.iter().filter(|m| m.state == MonthState::Missing).count();
+            all.missing += usize::from(months.iter().any(|m| m.state == MonthState::Missing));
             let accounts = format!("{} / {}", names(&item.key.debits), names(&item.key.credits));
             all.items.push(RecurringView { item, accounts, months });
         }

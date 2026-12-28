@@ -25,7 +25,7 @@ export component MissingPage inherits VerticalLayout {
     }
     if Data.rules.length > 0: Bar {
         Label {
-            text: Data.missing > 0 ? Data.missing + "か所抜けています" : "抜けはありません";
+            text: Data.missing > 0 ? Data.missing + "件に抜けがあります" : "抜けはありません";
             color: Data.missing > 0 ? Theme.remove : Theme.add;
             font-weight: 700;
             horizontal-stretch: 1;

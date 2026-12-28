@@ -34,7 +34,7 @@ component Leftover inherits VerticalLayout {
     in property <int> year;
     spacing: 12px;
     if Data.last-waiting > 0: Label { text: root.year + "年の承認待ちが" + Data.last-waiting + "件残っています"; color: Theme.remove; font-weight: 700; }
-    if Data.last-missing > 0: Label { text: root.year + "年の抜けが" + Data.last-missing + "か所残っています"; color: Theme.remove; font-weight: 700; }
+    if Data.last-missing > 0: Label { text: root.year + "年は、" + Data.last-missing + "件に抜けが残っています"; color: Theme.remove; font-weight: 700; }
     if Data.stock-missing: Label { text: root.year + "年の年末の在庫が、まだ入っていません"; color: Theme.remove; font-weight: 700; }
     if Data.changes.length > 0: Label { text: "前に締めたときから、残高が変わりました"; font-weight: 700; }
     if Data.changes.length > 0: VerticalLayout {

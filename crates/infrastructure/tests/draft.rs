@@ -220,5 +220,5 @@ fn waiting_drafts_are_not_missing() {
     let all = d.ledger.recurrings(2027, application::Date::new(2027, 7, 1).unwrap()).unwrap();
     let months = &all.items[0].months;
     assert_eq!((months[3].state, months[4].state), (MonthState::Missing, MonthState::Waiting));
-    assert_eq!((months[4].draft, all.missing), (Some(d.drafts()[0].draft.id), 2));
+    assert_eq!((months[4].draft, all.missing), (Some(d.drafts()[0].draft.id), 1));
 }

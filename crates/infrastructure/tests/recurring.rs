@@ -34,7 +34,7 @@ fn look(l: &Ledger, year: u16) -> (Vec<RecurringView>, String) {
         MonthState::Blank => '.',
     };
     let signs: String = all.items.iter().flat_map(|r| &r.months).map(|m| sign(m.state)).collect();
-    assert_eq!(all.missing, signs.matches('x').count());
+    assert_eq!(all.missing, signs.as_bytes().chunks(12).filter(|r| r.contains(&b'x')).count());
     (all.items, signs)
 }
 

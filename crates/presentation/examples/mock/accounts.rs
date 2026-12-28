@@ -87,6 +87,7 @@ pub fn fill(data: &Data) {
         for &(text, reading, place) in *rows {
             let name = text.trim_start_matches(['-', '=']);
             list.push(Account {
+                note: "".into(),
                 name: name.into(),
                 reading: reading.into(),
                 kind: kind as i32,
@@ -99,6 +100,7 @@ pub fn fill(data: &Data) {
         }
     }
     list.push(Account {
+        note: "".into(),
         name: "支払手数料".into(),
         reading: "しはらいてすうりょう".into(),
         kind: EXPENSE,
@@ -122,7 +124,7 @@ fn groups(data: &Data, hit: impl Fn(&Account) -> bool) -> Vec<AccountGroup> {
     };
     // 資本は事業主借と元入金だけなので、足せない
     (0..=EQUITY)
-        .map(|kind| AccountGroup { kind, ids: ModelRc::new(ids(kind)), addable: kind != EQUITY, note: "".into() })
+        .map(|kind| AccountGroup { kind, ids: ModelRc::new(ids(kind)), addable: kind != EQUITY, wide: false })
         .collect()
 }
 
@@ -292,6 +294,7 @@ pub fn wire(window: &AppWindow, renamed: impl Fn(&str, &str) + 'static, drafted:
         let old = accounts.row_data(id as usize);
         let before = old.as_ref().map(|a| a.name.to_string());
         let account = Account {
+            note: "".into(),
             name: name.as_str().into(),
             // 名前を変えたら、前の読みでは探せないようにする
             reading: old.as_ref().filter(|a| a.name == name).map(|a| a.reading.clone()).unwrap_or_default(),

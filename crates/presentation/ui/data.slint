@@ -26,9 +26,9 @@ export struct File { id: int, name: string, size: string, days: string, note: st
 // 仕訳の版。title=「1版 作成」など
 export struct Version { title: string, made: string, detail: string }
 // 科目。kind は kinds の番号。place=帳票の中の場所 shown=選ぶときに出すか fixed=計算に使うので変えられない own=自分で足した share=家事按分で仕事に使う割合(%)。按分しなければ空
-export struct Account { name: string, reading: string, kind: int, place: string, shown: bool, fixed: bool, own: bool, share: string }
-// 1つの分類の科目。ids は accounts の番号 note=1つだけの科目に添える説明
-export struct AccountGroup { kind: int, ids: [int], addable: bool, note: string }
+export struct Account { name: string, note: string, reading: string, kind: int, place: string, shown: bool, fixed: bool, own: bool, share: string }
+// 1つの分類の科目。ids は accounts の番号 wide=名前の横に説明も出す
+export struct AccountGroup { kind: int, ids: [int], addable: bool, wide: bool }
 // 借方か貸方の1行。account は accounts の番号。まだ選んでいなければ -1
 export struct Leg { account: int, amount: string }
 // 仕訳。rev=見ている版 auto=自動で計算した行。0=人が入れた 1=家事按分 2=前の年からの繰り越し 3=使い始めの残高

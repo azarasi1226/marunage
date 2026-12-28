@@ -108,17 +108,18 @@ export component AccountSelect inherits Rectangle {
                     spacing: 6px;
                     for g in Data.hits: VerticalLayout {
                         spacing: 6px;
+                        property <int> columns: g.wide ? 2 : 4;
                         Line { }
                         HorizontalLayout {
                             Sub { width: 44px; height: 32px; text: Data.kinds[g.kind]; }
                             VerticalLayout {
                                 horizontal-stretch: 1;
-                                for r in ceil(g.ids.length / 4): HorizontalLayout {
-                                    for c in g.note == "" ? 4 : 1: Cell {
-                                        property <int> at: r * 4 + c;
+                                for r in ceil(g.ids.length / columns): HorizontalLayout {
+                                    for c in columns: Cell {
+                                        property <int> at: r * columns + c;
                                         property <int> id: at < g.ids.length ? g.ids[at] : -1;
                                         text: id < 0 ? "" : Data.accounts[id].name;
-                                        note: g.note;
+                                        note: id < 0 || !g.wide ? "" : Data.accounts[id].note;
                                         ink: id < 0 || Data.accounts[id].shown ? Theme.ink : Theme.sub;
                                         current: id >= 0 && id == (Data.hit >= 0 ? Data.hit : root.account);
                                         clicked => { root.pick(id); }

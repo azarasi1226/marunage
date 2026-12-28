@@ -5,8 +5,6 @@ use application::{Account, AccountInput, Kind, Place, Result, Role, Statement};
 use slint::{Model, SharedString};
 use std::rc::Rc;
 
-/// 支払い方法で、事業主借に添える説明
-const OWN_MONEY: &str = "個人の財布・口座・カード";
 const AS_IS: &str = "そのままの名前で載せる";
 /// 画面での分類の順番
 const KINDS: [Kind; 5] = [Kind::Revenue, Kind::Expense, Kind::Asset, Kind::Liability, Kind::Equity];
@@ -19,11 +17,21 @@ fn place_name(place: Option<&Place>) -> SharedString {
     place.and_then(|p| p.name.as_deref()).unwrap_or(AS_IS).into()
 }
 
+/// 口座や支払い方法を選ぶときに、名前だけでは分かりにくい科目に添える説明
+fn note(account: &Account) -> &'static str {
+    match account.role {
+        Some(Role::OwnerLoan) => "個人の財布・口座・カード",
+        _ if account.name == "未払金" => "事業用のクレジットカードなど",
+        _ => "",
+    }
+}
+
 pub fn show(app: &App, data: &Data) -> Result<()> {
     let ratios = app.ledger.borrow().ratios(app.year.get())?;
     let accounts = app.accounts.borrow();
     let row = |a: &Account| Row {
         name: a.name.as_str().into(),
+        note: note(a).into(),
         reading: (&a.reading).into(),
         kind: kind_index(a.kind),
         place: place_name(app.places.iter().find(|p| p.id == a.place)),
@@ -34,15 +42,15 @@ pub fn show(app: &App, data: &Data) -> Result<()> {
     };
     data.set_accounts(list(accounts.iter().map(row)));
     data.set_as_is(AS_IS.into());
-    data.set_charts(groups(app, &accounts, |_| true));
+    data.set_charts(groups(app, &accounts, false, |_| true));
     Ok(())
 }
 
-fn groups(app: &App, hits: &[Account], keep: impl Fn(&Kind) -> bool) -> slint::ModelRc<AccountGroup> {
+fn groups(app: &App, hits: &[Account], wide: bool, keep: impl Fn(&Kind) -> bool) -> slint::ModelRc<AccountGroup> {
     list(KINDS.iter().enumerate().filter(|(_, k)| keep(k)).map(|(i, kind)| {
         let ids = hits.iter().filter(|a| a.kind == *kind).map(|a| app.index(a.id));
         // 資本は事業主借と元入金だけなので、足せない
-        AccountGroup { kind: i as i32, ids: list(ids), addable: *kind != Kind::Equity, note: "".into() }
+        AccountGroup { kind: i as i32, ids: list(ids), addable: *kind != Kind::Equity, wide }
     }))
 }
 
@@ -83,11 +91,7 @@ pub fn wire(app: &Rc<App>, data: &Data) {
             let found: Vec<_> = found.unwrap_or_default().into_iter().filter(keep).collect();
             // Enterで決まる科目
             data.set_hit(found.first().filter(|_| !blank).map_or(-1, |first| a.index(first.id)));
-            let groups = groups(&a, &found, |k| found.iter().any(|a| a.kind == *k));
-            let own = groups.iter().position(|g| scope == 3 && KINDS[g.kind as usize] == Kind::Equity);
-            if let Some((i, group)) = own.and_then(|i| Some((i, groups.row_data(i)?))) {
-                groups.set_row_data(i, AccountGroup { note: OWN_MONEY.into(), ..group });
-            }
+            let groups = groups(&a, &found, scope == 3, |k| found.iter().any(|a| a.kind == *k));
             data.set_hits(groups);
         });
     });

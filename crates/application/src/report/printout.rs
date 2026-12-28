@@ -50,7 +50,29 @@ impl Sheet {
     }
 }
 
+/// 元号と、始まった年。年の途中で始まるので、1月1日はまだ前の元号になる。新しい元号は先頭に足す
+const ERAS: [(&str, u16); 2] = [("令和", 2019), ("平成", 1989)];
+
+/// 西暦に元号を添える: 2027年(令和9年)
+fn with_era(year: u16, first_day: bool) -> String {
+    match ERAS.iter().find(|(_, start)| if first_day { year > *start } else { year >= *start }) {
+        Some((era, start)) if year == *start => format!("{year}年({era}元年)"),
+        Some((era, start)) => format!("{year}年({era}{}年)", year - start + 1),
+        None => format!("{year}年"),
+    }
+}
+
 impl Printout {
+    /// 帳簿の始まりの日
+    pub fn from(&self) -> String {
+        with_era(self.year, true) + "1月1日"
+    }
+
+    /// 帳簿の終わりの日
+    pub fn until(&self) -> String {
+        with_era(self.year, false) + "12月31日"
+    }
+
     /// 保存するときの、はじめの名前
     pub fn file_name(&self, sheets: &[Sheet]) -> String {
         let names: Vec<_> = sheets.iter().map(|s| s.name()).collect();
@@ -112,4 +134,21 @@ where
         ledger: ledger.filter(|a| !a.rows.is_empty()).collect(),
         journal,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::with_era;
+
+    #[test]
+    fn years_come_with_an_era() {
+        for (year, first, last) in [
+            (1988, "1988年", "1988年"),
+            (2018, "2018年(平成30年)", "2018年(平成30年)"),
+            (2019, "2019年(平成31年)", "2019年(令和元年)"),
+            (2027, "2027年(令和9年)", "2027年(令和9年)"),
+        ] {
+            assert_eq!((with_era(year, true), with_era(year, false)), (first.into(), last.into()));
+        }
+    }
 }

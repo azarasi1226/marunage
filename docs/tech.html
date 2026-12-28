@@ -32,6 +32,17 @@
 <tr><td>CSV</td><td>csv + encoding_rs</td><td>日本の銀行に多いShift_JISも読める</td><td>自作:引用符や改行の扱いで間違えやすい</td></tr>
 </tbody></table></div>
 
+<h2 id="os">対応するOS</h2>
+<p>WindowsとMacの両方で使えるようにする。片方のOSにしかない機能には頼らず、違いが避けられないところだけ、下の場所で分ける。</p>
+<div class="scroll"><table><thead><tr><th>違うところ</th><th>Windows</th><th>Mac</th><th>分ける場所</th></tr></thead><tbody>
+<tr><td>画面の書体</td><td>Yu Gothic UI</td><td>ヒラギノ角ゴシック</td><td><code>app.slint</code></td></tr>
+<tr><td>PDFの書体</td><td>BIZ UDゴシック。なければ游ゴシックなど</td><td>ヒラギノ角ゴシック</td><td><code>print.rs</code></td></tr>
+<tr><td>Claude Codeを探す場所</td><td>PC、WSL</td><td>PC(Homebrewを含む)</td><td><code>claude.rs</code></td></tr>
+<tr><td>帳簿の置き場所</td><td><code>%LOCALAPPDATA%\marunage</code></td><td><code>~/Library/Application Support/marunage</code></td><td><code>dirs</code>が決める</td></tr>
+</tbody></table></div>
+<p>元号はWindowsの設定から読まず、表をアプリの中に持つ。新しい元号が決まったら、表に1行足す。</p>
+<p>Macは手元にないので、pushのたびにGitHubのMacでビルドとテストをする。画面の操作、ファイルのドラッグ、日本語入力、Claude Codeとの接続は、Macでは<span class="open">未確認</span>。</p>
+
 <h2>SlintとWebView2の実測</h2>
 <p>1,000行の一覧を表示。5回測定。</p>
 <div class="scroll"><table><thead><tr><th>項目</th><th>Slint</th><th>WebView2(Tauriが使う部品)</th></tr></thead><tbody>
@@ -46,11 +57,12 @@
 <h2>未決定</h2>
 <div class="scroll"><table><thead><tr><th>項目</th><th>候補</th><th>決め方</th></tr></thead><tbody>
 <tr><td>自動更新と署名</td><td>付けない、GitHubで配る</td><td>ほかの人に配ると決めたときに考える</td></tr>
+<tr><td>Macでの配り方</td><td>アプリの形(.app)にまとめ、Appleの署名と公証を付ける</td><td>Appleの開発者登録(有料)と、動作を確かめるMacが要る</td></tr>
 </tbody></table></div>
 
 <h2>注意点</h2>
 <ul>
-<li>帳簿ファイルはWindows側からだけ開く。WALはOSをまたぐ同時利用に対応しないため、MCPサーバーもWindows用のexeにする。</li>
+<li>Windowsでは、帳簿ファイルをWindows側からだけ開く。WSLからは開かない。WALはOSをまたぐ同時利用に対応しないため、MCPサーバーもWindows用のexeにする。</li>
 <li>SQLiteは3.51.3以降を使う。それより前のWALには、同時書き込みでまれに壊れる不具合がある。rusqlite 0.44.0の同梱版は3.55.0。</li>
 <li>バックアップは、ファイルのコピーではなくSQLiteのバックアップ機能か<code>VACUUM INTO</code>で取る。</li>
 <li>PCのファイルを操作できるAIは、MCPを通さず帳簿を開ける。帳簿のフォルダへの権限を与えない。</li>
@@ -65,6 +77,7 @@
 <tr><td>道具の版</td><td><code>mise.toml</code>で固定する</td></tr>
 <tr><td>中核のテスト</td><td>WSLで<code>cargo test</code>。画面なしで動く</td></tr>
 <tr><td>Windows用のビルド</td><td>WSLから<code>cargo-xwin</code>。<code>azarasi-voice</code>と同じ方法</td></tr>
+<tr><td>Mac用のビルド</td><td>GitHub Actions(<code>.github/workflows/mac.yml</code>)。Macがあれば<code>cargo build --release -p bootstrap</code></td></tr>
 <tr><td>画面のテスト</td><td>判断や計算は中核に置いて<code>cargo test</code>で確かめる。見た目と操作は、Windowsで動かして確認する</td></tr>
 <tr><td>データベースの更新</td><td><code>crates/infrastructure/migrations/</code>を番号順に実行し、済んだ番号を<code>PRAGMA user_version</code>に残す。更新の前に、元の帳簿を隣に<code>.v5.db</code>のような名前で残す</td></tr>
 </tbody></table></div>

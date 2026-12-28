@@ -131,7 +131,8 @@ export component AppWindow inherits Window {
     min-width: 1080px;
     min-height: 600px;
     default-font-size: 15px;
-    default-font-family: "Yu Gothic UI";
+    default-font-family: Platform.os == OperatingSystemType.windows ? "Yu Gothic UI"
+        : Platform.os == OperatingSystemType.macos ? "Hiragino Sans" : "Noto Sans CJK JP";
     background: Theme.page;
 
     // メニューの記号。重なる紙にチェック、鉛筆、虫眼鏡、開いた本、受け皿への矢印

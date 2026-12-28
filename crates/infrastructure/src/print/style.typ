@@ -21,8 +21,8 @@
 
 #set document(title: year + "年 帳簿と決算書")
 #show heading: it => it.body
-#let from = [#year#[]年1月1日]
-#let until = [#year#[]年12月31日]
+#let from = data.from
+#let until = data.until
 
 #let banner(name, below) = align(center, {
   block(stroke: (bottom: 0.7pt), inset: (x: 8mm, bottom: 1.8mm), below: 2mm, text(size: 16pt, weight: "bold", tracking: 0.2em, name))

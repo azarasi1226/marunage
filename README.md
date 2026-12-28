@@ -76,7 +76,9 @@ e-Taxに送るファイルの出力は後回しにします。
 
 ## 動かし方
 
-WSLで実行します。画面はWindowsに出ます。
+WindowsとMacの両方で使えることを目指しています。Macではビルドとテストだけを確かめていて、画面の動作は未確認です。
+
+Windowsでは、WSLで実行します。画面はWindowsに出ます。
 
 ```sh
 mise install     # 最初の1回だけ
@@ -85,7 +87,9 @@ mise run live    # 画面のモックを開く。画面ファイルを直すと�
 mise run test    # テスト
 ```
 
-試作の帳簿は、Windowsの `%LOCALAPPDATA%\marunage\trial.db` に保存します。
+Macでは、`cargo run --release -p bootstrap --bin marunage` で起動します。先に `cargo build --release -p bootstrap` を実行すると、チャットに使うMCPサーバーもできます。
+
+試作の帳簿は、Windowsでは `%LOCALAPPDATA%\marunage\trial.db`、Macでは `~/Library/Application Support/marunage/trial.db` に保存します。
 
 ## ライセンス
 

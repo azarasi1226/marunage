@@ -1,5 +1,5 @@
-//! marunage-mcp.exe の入り口。AIアプリが起動し、標準入出力でやり取りする。
-//! 引数で帳簿のファイルを選べる: marunage-mcp.exe 帳簿.db
+//! marunage-mcp の入り口。AIアプリが起動し、標準入出力でやり取りする。
+//! 引数で帳簿のファイルを選べる: marunage-mcp 帳簿.db
 use application::{Assistant, Date, Result};
 use std::error::Error;
 

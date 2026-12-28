@@ -1,0 +1,16 @@
+# 手元にMacがないので、GitHubのMacでビルドとテストをする
+name: Mac
+on: push
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-latest
+    env:
+      # mise.toml の版にそろえる
+      RUSTUP_TOOLCHAIN: "1.100.0"
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install $RUSTUP_TOOLCHAIN --profile minimal
+      - run: cargo test --locked
+      - run: cargo build --locked -p bootstrap

@@ -91,6 +91,12 @@ impl ClaudeCode {
         let mut command = match place {
             Place::Here(program) => {
                 let mut c = quiet(program);
+                // Claude Codeが、隣にあるNode.jsで動く入れ方もある
+                let path = std::env::var_os("PATH").unwrap_or_default();
+                let near = program.parent().map(Path::to_path_buf).into_iter().chain(std::env::split_paths(&path));
+                if let Ok(path) = std::env::join_paths(near) {
+                    c.env("PATH", path);
+                }
                 c.args(args).current_dir(&folder);
                 c
             }
@@ -255,7 +261,9 @@ fn native() -> Option<PathBuf> {
     let names: &[&str] = if cfg!(windows) { &["claude.exe", "claude.cmd"] } else { &["claude"] };
     let path = std::env::var_os("PATH").unwrap_or_default();
     let home = std::env::home_dir().map(|h| h.join(".local").join("bin"));
-    let folders = home.into_iter().chain(std::env::split_paths(&path));
+    // Macの画面から開いたソフトには、ターミナルのPATHが届かない
+    let brew: &[&str] = if cfg!(target_os = "macos") { &["/opt/homebrew/bin", "/usr/local/bin"] } else { &[] };
+    let folders = home.into_iter().chain(std::env::split_paths(&path)).chain(brew.iter().map(PathBuf::from));
     folders.flat_map(|dir| names.iter().map(move |n| dir.join(n))).find(|p| p.is_file())
 }
 

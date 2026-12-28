@@ -27,11 +27,12 @@ const JOURNAL: &str = include_str!("print/journal.typ");
 const LEDGER: &str = include_str!("print/ledger.typ");
 
 /// 使う書体。標準と太字の組で、先にあるものを使う。最後の1組はテスト用
-const FONTS: [(&str, &str); 5] = [
+const FONTS: [(&str, &str); 6] = [
     ("BIZ-UDGothicR.ttc", "BIZ-UDGothicB.ttc"),
     ("YuGothR.ttc", "YuGothB.ttc"),
     ("meiryo.ttc", "meiryob.ttc"),
     ("msgothic.ttc", "msgothic.ttc"),
+    ("ヒラギノ角ゴシック W3.ttc", "ヒラギノ角ゴシック W6.ttc"),
     ("NotoSansCJK-Regular.ttc", "NotoSansCJK-Bold.ttc"),
 ];
 
@@ -41,6 +42,8 @@ impl Printer for PdfPrinter {
     fn print(&self, printout: &Printout, sheets: &[Sheet]) -> Result<Box<dyn Pages>> {
         let data = json!({
             "year": printout.year,
+            "from": printout.from(),
+            "until": printout.until(),
             "made": printout.made.to_string().replace('-', "/"),
             "closed": printout.closed,
             "profit": profit(&printout.profit),
@@ -201,19 +204,20 @@ fn ledger(p: &Printout) -> Value {
 }
 
 /// 珍しい漢字や絵文字など、上の書体にない文字に使う
-const SPARES: [&str; 3] = ["YuGothR.ttc", "seguisym.ttf", "seguiemj.ttf"];
+const SPARES: [&str; 5] = ["YuGothR.ttc", "seguisym.ttf", "seguiemj.ttf", "Apple Symbols.ttf", "Apple Color Emoji.ttc"];
 
 /// 標準と太字の書体と、あれば予備の書体を読む
 fn fonts() -> Result<Vec<Font>> {
     let windows = std::env::var_os("WINDIR").map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
-    let folders = [windows.join("Fonts"), PathBuf::from("/usr/share/fonts/opentype/noto")];
+    // Windows、Mac、テストに使うLinuxの順
+    let folders = [windows.join("Fonts"), "/System/Library/Fonts".into(), "/usr/share/fonts/opentype/noto".into()];
     let read = |path: PathBuf| std::fs::read(path).ok().and_then(|data| Font::new(Bytes::new(data), 0));
     let pairs = FONTS.iter().flat_map(|pair| folders.iter().map(move |f| (f.join(pair.0), f.join(pair.1))));
     let mut fonts = pairs
         .into_iter()
         .find_map(|(plain, bold)| Some(vec![read(plain)?, read(bold)?]))
         .ok_or_else(|| Error::Print("日本語の書体が見つかりません".into()))?;
-    fonts.extend(SPARES.iter().filter_map(|name| read(folders[0].join(name))));
+    fonts.extend(SPARES.iter().filter_map(|name| folders.iter().find_map(|f| read(f.join(name)))));
     Ok(fonts)
 }
 

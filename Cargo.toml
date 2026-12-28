@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
-# 画面はWindows用にだけビルドする。ふだんの cargo test には含めない
+# 画面はWindows用とMac用にだけビルドする。ふだんの cargo test には含めない
 default-members = ["crates/domain", "crates/application", "crates/infrastructure", "crates/mcp"]
 
 [workspace.package]

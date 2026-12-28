@@ -2,9 +2,9 @@
 //! 機能の説明は、同じ名前のファイルにある。
 use crate::{
     Account, AccountInput, Backup, Books, Change, ChatSummary, ChatView, Date, Draft, DraftSet, EntryInput, EntryView,
-    Filter, Kind, Message, Month, Opening, Place, Posting, Printout, Prompt, Ratio, ReadJob, Recurring, Recurrings,
-    Result, SortJob, Sorted, Source, SourceFile, SourceView, Store, Theme, account, backup, chat, closing, draft,
-    entry, opening, ratio, recurring, report, source, stock, sync, theme,
+    Filter, Found, Kind, Message, Month, Opening, Place, Posting, Printout, Prompt, Ratio, ReadJob, Recurring,
+    Recurrings, Result, SortJob, Sorted, Source, SourceFile, SourceView, Store, Theme, account, backup, chat, closing,
+    draft, entry, opening, ratio, recurring, report, source, stock, sync, theme,
 };
 use std::path::{Path, PathBuf};
 
@@ -200,7 +200,7 @@ impl Ledger {
         entry::entries(&*self.store, year)
     }
 
-    pub fn find_entries(&self, year: u16, filter: &Filter) -> Result<Vec<EntryView>> {
+    pub fn find_entries(&self, year: u16, filter: &Filter) -> Result<Found> {
         entry::find_entries(&*self.store, year, filter)
     }
 

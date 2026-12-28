@@ -41,7 +41,9 @@ pub use domain::{
     StockRepository, WatchRepository,
 };
 pub use draft::{DraftInput, DraftSet, DraftView, PendingQueryService, Proposal};
-pub use entry::{EntriesQueryService, EntryInput, EntryView, Filter, HistoryQueryService, LineInput, LineView};
+pub use entry::{
+    EntriesQueryService, EntryInput, EntryView, Filter, Found, HistoryQueryService, LineInput, LineView, month_of,
+};
 pub use ledger::Ledger;
 pub use opening::{FirstYearQueryService, Opening};
 pub use recurring::{HappenedQueryService, MonthView, RecurringView, Recurrings};

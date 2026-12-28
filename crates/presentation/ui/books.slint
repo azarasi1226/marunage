@@ -1,8 +1,9 @@
 // 帳簿と決算書
-import { Button, ComboBox, LineEdit, ScrollView } from "std-widgets.slint";
-import { Theme, Label, Sub, Yen, Row, Tabs, Line, Bar, Center } from "parts.slint";
+import { LineEdit, ScrollView } from "std-widgets.slint";
+import { Theme, Label, Sub, Yen, Row, Tabs, Line, Bar, Center, Button } from "parts.slint";
 import { Data, Figure, Part, Posting } from "data.slint";
 import { AccountSelect } from "accounts.slint";
+import { MonthSelect } from "select.slint";
 
 // 損益計算書の棒。全体を1として、左端と右端を決める
 component Piece inherits Rectangle {
@@ -252,7 +253,7 @@ export component BooksPage inherits VerticalLayout {
             alignment: start;
             spacing: 10px;
             AccountSelect { width: 180px; all: true; account: root.account; chosen(id) => { root.account = id; } }
-            ComboBox { model: ["通年", "1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"]; width: 120px; current-index <=> root.month; }
+            MonthSelect { month: root.month; months: Data.posting-months(root.account); chosen(m) => { root.month = m; } }
         }
         if root.tab == 0: Profit { open(id) => { root.open(id); } }
         if root.tab != 0: ScrollView {

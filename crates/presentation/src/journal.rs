@@ -1,7 +1,9 @@
 //! 仕訳の一覧と入力。
 use super::{App, day, list, sync, yen};
 use crate::ui::{Data, Entry, Leg, Version};
-use application::{Action, AutoEntryView, AutoKind, EntryInput, EntryView, Filter, LineInput, LineView, Result, Side};
+use application::{
+    Action, AutoEntryView, AutoKind, EntryInput, EntryView, Filter, Found, LineInput, LineView, Result, Side, month_of,
+};
 use slint::{Model, ModelRc, VecModel};
 use std::rc::Rc;
 
@@ -58,15 +60,19 @@ pub fn show(app: &App, data: &Data) -> Result<()> {
     let month = u8::try_from(data.get_month()).ok().filter(|m| *m > 0);
     let account_id = Some(app.account_id(data.get_filter())).filter(|id| *id > 0);
     let filter = Filter { text: data.get_query().into(), month, account_id };
-    let entries = app.ledger.borrow().find_entries(app.year.get(), &filter)?;
+    let Found { entries, mut months } = app.ledger.borrow().find_entries(app.year.get(), &filter)?;
     let auto = app.auto.borrow();
     let hit = |e: &AutoEntryView| {
         data.get_show_auto()
             && filter.text.trim().is_empty()
-            && month.is_none_or(|m| m == if e.kind.at_year_end() { 12 } else { 1 })
             && account_id.is_none_or(|id| e.lines.iter().any(|l| l.account_id == id))
     };
-    let shown: Vec<_> = auto.iter().enumerate().filter(|(_, e)| hit(e)).collect();
+    let mut shown: Vec<_> = auto.iter().enumerate().filter(|(_, e)| hit(e)).collect();
+    months.extend(shown.iter().filter_map(|(_, e)| month_of(&e.date)));
+    // 選んでいる月は、仕訳がなくなっても選べるままにする
+    months.extend(month);
+    data.set_months(list(months.into_iter().map(i32::from)));
+    shown.retain(|(_, e)| month.is_none_or(|m| month_of(&e.date) == Some(m)));
     let (last, first): (Vec<_>, Vec<_>) = shown.into_iter().partition(|(_, e)| e.kind.at_year_end());
     let rows = last.into_iter().map(|(i, e)| auto_row(app, i, e));
     let rows = rows.chain(entries.iter().rev().map(|e| row(app, e)));

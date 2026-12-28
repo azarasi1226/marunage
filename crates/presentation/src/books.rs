@@ -1,9 +1,9 @@
 //! 帳簿と決算書、年の切り替えと締め。
 use super::{App, day, list, yen};
 use crate::ui::{Change, Data, Figure, Holding, Part, Posting};
-use application::{Item, Result, Section};
+use application::{Item, Result, Section, month_of};
 use slint::{ModelRc, SharedString};
-use std::rc::Rc;
+use std::{collections::BTreeSet, rc::Rc};
 
 fn amount(n: i64) -> SharedString {
     if n == 0 { "".into() } else { yen(n) }
@@ -102,7 +102,7 @@ pub fn show(app: &App, data: &Data) -> Result<()> {
 fn postings(app: &App, account: i32, month: i32) -> Vec<Posting> {
     let id = app.account_id(account);
     let Ok(rows) = app.ledger.borrow().postings(app.year.get(), id) else { return vec![] };
-    let in_month = |p: &application::Posting| p.date.get(5..7).and_then(|m| m.parse::<i32>().ok()).unwrap_or(0);
+    let in_month = |p: &application::Posting| month_of(&p.date).map_or(0, i32::from);
     let mut list = vec![];
     if month > 1
         && let Some(before) = rows.iter().rfind(|p| in_month(p) < month)
@@ -128,7 +128,20 @@ fn postings(app: &App, account: i32, month: i32) -> Vec<Posting> {
     list
 }
 
+/// その科目の動きがある月
+fn posting_months(app: &App, account: i32) -> BTreeSet<u8> {
+    let rows = app.ledger.borrow().postings(app.year.get(), app.account_id(account)).unwrap_or_default();
+    rows.iter().filter_map(|p| month_of(&p.date)).collect()
+}
+
 pub fn wire(app: &Rc<App>, data: &Data) {
+    let a = app.clone();
+    data.on_posting_months(move |account| {
+        a.with(|_, data| {
+            data.get_version();
+        });
+        list(posting_months(&a, account).into_iter().map(i32::from))
+    });
     let a = app.clone();
     data.on_postings(move |account, month| {
         // 帳簿が変わったら作り直してもらう

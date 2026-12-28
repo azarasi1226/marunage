@@ -1,37 +1,20 @@
 // 科目を選ぶ欄と、設定の科目の一覧。どちらも分類ごとに同じ順で並べる
-import { Button, ComboBox, LineEdit, ScrollView } from "std-widgets.slint";
-import { Theme, Label, Sub, Line, Check, Field, Center } from "parts.slint";
+import { LineEdit, ScrollView } from "std-widgets.slint";
+import { Theme, Label, Sub, Line, Check, Field, Center, Button } from "parts.slint";
+import { SelectBox, Select, Sheet, Cell } from "select.slint";
 import { Data, AccountGroup } from "data.slint";
 
-// 科目1つ分のマス
-component Cell inherits Rectangle {
-    in property <string> text;
-    in property <string> note; // 名前のすぐ横に添える説明
-    in property <color> ink: Theme.ink;
-    in property <bool> current;
-    callback clicked();
-    height: 32px;
-    horizontal-stretch: 1;
-    preferred-width: 0px;
-    min-width: 0px;
-    border-radius: 5px;
-    background: current ? Theme.accent-bg : area.has-hover && text != "" ? Theme.panel : transparent;
-    accessible-role: button;
-    accessible-label: text;
-    name := Label { x: 8px; width: min(self.preferred-width, parent.width - 10px); text: root.text; color: root.ink; font-size: 14px; }
-    if root.note != "": Sub { x: name.x + name.width + 10px; width: parent.width - self.x - 2px; height: parent.height; text: root.note; font-size: 13px; }
-    area := TouchArea { enabled: root.text != ""; mouse-cursor: self.enabled ? pointer : default; clicked => { root.clicked(); } }
-}
-
 // 科目を選ぶ欄。押すと、分類ごとの一覧が開く。文字を打つと絞り込む
-export component AccountSelect inherits Rectangle {
+export component AccountSelect inherits SelectBox {
     in property <int> account: -1; // -1 はまだ選んでいない
     in property <string> hint: "科目を選ぶ";
     in property <string> extra; // 科目のほかに選べるもの
     in property <int> scope; // 並べる分類。0=すべて 1=資産と負債 2=費用 3=支払い方法
     in property <bool> all; // 選ぶときに出さない科目も最初から並べる。帳簿を見るときに使う
     callback chosen(int); // extra を選んだら -1
-    function open() {
+    label: "科目";
+    text: root.account < 0 ? root.hint : Data.accounts[root.account].name;
+    opened => {
         Data.search-account("", root.all, root.scope);
         popup.show();
     }
@@ -41,45 +24,13 @@ export component AccountSelect inherits Rectangle {
         if i >= 0 && !root.all { Data.show-account(i); }
         root.chosen(i);
     }
-    height: 32px;
-    min-width: 0px;
-    border-radius: 4px;
-    border-width: 1px;
-    border-color: focus.has-focus ? Theme.accent : Theme.line;
-    background: area.has-hover ? Theme.panel : Theme.page;
-    accessible-role: combobox;
-    accessible-label: "科目";
-    accessible-value: name.text;
-    forward-focus: focus;
-    HorizontalLayout {
-        padding-left: 11px;
-        padding-right: 11px;
-        spacing: 8px;
-        name := Label { text: root.account < 0 ? root.hint : Data.accounts[root.account].name; horizontal-stretch: 1; min-width: 0px; }
-        Center { Path { width: 12px; height: 7px; viewbox-width: 12; viewbox-height: 7; commands: "M 1 1 L 6 6 L 11 1"; stroke: Theme.sub; stroke-width: 1px; } }
-    }
-    focus := FocusScope {
-        key-pressed(e) => {
-            if e.text == Key.Return || e.text == Key.Space || e.text == Key.DownArrow {
-                root.open();
-                return accept;
-            }
-            return reject;
-        }
-        area := TouchArea { mouse-cursor: pointer; clicked => { root.open(); } }
-    }
     popup := PopupWindow {
         y: root.height + 2px;
         width: 590px;
         height: box.preferred-height;
         close-policy: close-on-click-outside;
         forward-focus: input;
-        Rectangle {
-            border-radius: 8px;
-            border-width: 1px;
-            border-color: Theme.line;
-            background: Theme.page;
-        }
+        Sheet { }
         box := VerticalLayout {
             padding: 12px;
             spacing: 6px;
@@ -160,7 +111,7 @@ component AccountForm inherits Rectangle {
                 horizontal-stretch: 1;
                 // 決まっている科目は、場所を見せるだけ
                 if Data.places.length == 1: Label { text: Data.places[0] == Data.as-is ? Data.account-name : Data.places[0]; height: 32px; }
-                if Data.places.length > 1: ComboBox { model: Data.places; current-index <=> Data.account-place; selected => { Data.account-placed = true; Data.account-dirty = true; } }
+                if Data.places.length > 1: Select { label: "載る場所"; names: Data.places; current: Data.account-place; chosen(i) => { Data.account-place = i; Data.account-placed = true; Data.account-dirty = true; } }
             }
             VerticalLayout {
                 alignment: end;

@@ -78,7 +78,7 @@ impl Server {
             None => None,
         };
         let filter = Filter { text: q.text.unwrap_or_default(), month: q.month, account_id };
-        let found = assistant.find_entries(q.year, &filter).map_err(text)?;
+        let found = assistant.find_entries(q.year, &filter).map_err(text)?.entries;
         let shown = &found[found.len().saturating_sub(LIMIT)..];
         json(&output::Found { count: found.len(), entries: shown.iter().map(output::entry).collect() })
     }

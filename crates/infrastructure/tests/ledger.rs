@@ -95,7 +95,7 @@ fn searches_entries() {
     }
     let find = |text: &str, month, account_id| -> Vec<i64> {
         let filter = Filter { text: text.into(), month, account_id };
-        l.find_entries(2027, &filter).unwrap().iter().map(|e| e.no).collect()
+        l.find_entries(2027, &filter).unwrap().entries.iter().map(|e| e.no).collect()
     };
     for (text, hits) in [
         ("", &[1, 2, 3][..]),
@@ -113,6 +113,13 @@ fn searches_entries() {
     }
     assert_eq!(find("", Some(12), None), [3]);
     assert_eq!(find("", Some(1), None), [0; 0]);
+    // 選べる月は、今選んでいる月には左右されない
+    let months = |text: &str| {
+        let filter = Filter { text: text.into(), month: Some(12), account_id: None };
+        l.find_entries(2027, &filter).unwrap().months.into_iter().collect::<Vec<_>>()
+    };
+    assert_eq!((months(""), months("水道")), (vec![6, 7, 12], vec![6, 7, 12]));
+    assert_eq!((months("ガス"), months("ない")), (vec![7], vec![]));
     let bank = l.accounts().unwrap().into_iter().find(|a| a.name == "普通預金").unwrap().id;
     assert_eq!(find("ガス", None, Some(bank)), [2]);
     assert_eq!(find("", None, Some(bank + 1000)), [0; 0]);

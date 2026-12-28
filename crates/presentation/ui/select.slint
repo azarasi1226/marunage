@@ -1,0 +1,171 @@
+// 押すと選ぶものが開く欄。科目を選ぶ欄は accounts.slint にある
+import { ScrollView } from "std-widgets.slint";
+import { Theme, Label, Sub, Center } from "parts.slint";
+
+// 閉じているときの見た目。押すか、Enter、スペース、下の矢印で開く
+export component SelectBox inherits Rectangle {
+    in property <string> text;
+    in property <string> label; // 何を選ぶ欄か。読み上げに使う
+    callback opened();
+    height: 32px;
+    min-width: 0px;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: focus.has-focus ? Theme.accent : Theme.line;
+    background: area.has-hover ? Theme.panel : Theme.page;
+    accessible-role: combobox;
+    accessible-label: label;
+    accessible-value: text;
+    accessible-action-expand => { root.opened(); }
+    forward-focus: focus;
+    HorizontalLayout {
+        padding-left: 11px;
+        padding-right: 11px;
+        spacing: 8px;
+        Label { text: root.text; horizontal-stretch: 1; min-width: 0px; }
+        Center { Path { width: 12px; height: 7px; viewbox-width: 12; viewbox-height: 7; commands: "M 1 1 L 6 6 L 11 1"; stroke: Theme.sub; stroke-width: 1px; } }
+    }
+    focus := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Return || e.text == Key.Space || e.text == Key.DownArrow {
+                root.opened();
+                return accept;
+            }
+            return reject;
+        }
+        area := TouchArea { mouse-cursor: pointer; clicked => { root.opened(); } }
+    }
+    @children
+}
+
+// 開いた一覧の紙
+export component Sheet inherits Rectangle {
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: Theme.line;
+    background: Theme.page;
+}
+
+// 選ぶもの1つ分のマス
+export component Cell inherits Rectangle {
+    in property <string> text;
+    in property <string> note; // 名前のすぐ横に添える説明
+    in property <color> ink: Theme.ink;
+    in property <bool> current;
+    in property <bool> middle; // 文字を真ん中に置く
+    callback clicked();
+    height: 32px;
+    horizontal-stretch: 1;
+    preferred-width: 0px;
+    min-width: 0px;
+    border-radius: 5px;
+    background: current ? Theme.accent-bg : area.has-hover && text != "" ? Theme.panel : transparent;
+    accessible-role: button;
+    accessible-label: text;
+    name := Label { x: root.middle ? (parent.width - self.width) / 2 : 8px; width: min(self.preferred-width, parent.width - 10px); text: root.text; color: root.ink; font-size: 14px; }
+    if root.note != "": Sub { x: name.x + name.width + 10px; width: parent.width - self.x - 2px; height: parent.height; text: root.note; font-size: 13px; }
+    area := TouchArea { enabled: root.text != ""; mouse-cursor: self.enabled ? pointer : default; clicked => { root.clicked(); } }
+}
+
+// いくつかの中から1つを選ぶ欄
+export component Select inherits SelectBox {
+    in property <[string]> names;
+    in property <int> current;
+    callback chosen(int);
+    property <int> at;
+    property <length> tall: min(root.names.length * 32px, 352px);
+    function pick(i: int) {
+        popup.close();
+        root.chosen(i);
+    }
+    text: root.names[root.current];
+    opened => {
+        root.at = root.current;
+        popup.show();
+    }
+    popup := PopupWindow {
+        y: root.height + 2px;
+        width: root.width;
+        height: root.tall + 8px;
+        close-policy: close-on-click-outside;
+        forward-focus: keys;
+        Sheet { }
+        keys := FocusScope {
+            key-pressed(e) => {
+                if e.text == Key.Escape { popup.close(); return accept; }
+                if e.text == Key.Return || e.text == Key.Space { root.pick(root.at); return accept; }
+                if e.text == Key.DownArrow { root.at = min(root.at + 1, root.names.length - 1); return accept; }
+                if e.text == Key.UpArrow { root.at = max(root.at - 1, 0); return accept; }
+                return reject;
+            }
+            ScrollView {
+                x: 4px;
+                y: 4px;
+                width: parent.width - 8px;
+                height: root.tall;
+                // 選んでいるものが見える所まで送る
+                content-y: -max(0px, (root.at + 1) * 32px - root.tall);
+                VerticalLayout {
+                    alignment: start;
+                    for name[i] in root.names: Cell { text: name; current: i == root.at; clicked => { root.pick(i); } }
+                }
+            }
+        }
+    }
+}
+
+// 見る月を選ぶ欄。0 は1年分。仕訳のない月は並べない
+export component MonthSelect inherits SelectBox {
+    in property <int> month;
+    in property <[int]> months;
+    callback chosen(int);
+    property <int> at; // 上からの並びの番号。0 は1年分
+    property <int> rows: ceil(root.months.length / 4);
+    property <string> whole: "1月〜12月";
+    function pick(i: int) {
+        popup.close();
+        root.chosen(i == 0 ? 0 : root.months[i - 1]);
+    }
+    width: 130px;
+    label: "月";
+    text: root.month == 0 ? root.whole : root.month + "月";
+    opened => {
+        root.at = 0;
+        popup.show();
+    }
+    popup := PopupWindow {
+        y: root.height + 2px;
+        width: 248px;
+        height: 48px + root.rows * 37px;
+        close-policy: close-on-click-outside;
+        forward-focus: keys;
+        Sheet { }
+        keys := FocusScope {
+            key-pressed(e) => {
+                if e.text == Key.Escape { popup.close(); return accept; }
+                if e.text == Key.Return || e.text == Key.Space { root.pick(root.at); return accept; }
+                if e.text == Key.RightArrow { root.at = min(root.at + 1, root.months.length); return accept; }
+                if e.text == Key.LeftArrow { root.at = max(root.at - 1, 0); return accept; }
+                if e.text == Key.DownArrow { root.at = min(root.at == 0 ? 1 : root.at + 4, root.months.length); return accept; }
+                if e.text == Key.UpArrow { root.at = max(root.at - 4, 0); return accept; }
+                return reject;
+            }
+            VerticalLayout {
+                padding: 8px;
+                spacing: 5px;
+                Cell { text: root.whole; middle: true; current: root.at == 0; clicked => { root.pick(0); } }
+                for r in root.rows: HorizontalLayout {
+                    spacing: 4px;
+                    for c in 4: Cell {
+                        property <int> i: r * 4 + c + 1;
+                        text: i > root.months.length ? "" : root.months[i - 1] + "月";
+                        middle: true;
+                        current: root.at == i && self.text != "";
+                        init => { if self.text != "" && root.months[i - 1] == root.month { root.at = i; } }
+                        clicked => { root.pick(i); }
+                    }
+                }
+            }
+        }
+    }
+}

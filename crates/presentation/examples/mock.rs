@@ -1207,6 +1207,7 @@ fn journal(window: &AppWindow, selected: i32) -> impl Fn(i32) + use<> {
         ),
     ];
     let weak = window.as_weak();
+    data.on_posting_months(|_| ModelRc::from([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]));
     data.on_postings(move |id, _| ledgers[(weak.unwrap().global::<Data>().get_year() - 2027) as usize](id));
     let accounts = data.get_accounts();
     data.on_find_account(move |name| {

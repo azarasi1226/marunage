@@ -1,5 +1,6 @@
 use crate::{EntriesQueryService, EntryView, Result};
 use domain::text::half_width;
+use std::collections::BTreeSet;
 
 /// 空白で区切った言葉をすべて含むものを探す。`-` で始まる言葉を含むものは除く
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -10,11 +11,24 @@ pub struct Filter {
     pub account_id: Option<i64>,
 }
 
+/// 探した結果
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Found {
+    /// 日付の古い順
+    pub entries: Vec<EntryView>,
+    /// 月だけを外して探したときに、仕訳のある月。選べる月を並べるのに使う
+    pub months: BTreeSet<u8>,
+}
+
+/// `2027-06-13` の形の日付の月
+pub fn month_of(date: &str) -> Option<u8> {
+    date.get(5..7)?.parse().ok()
+}
+
 impl Filter {
     fn hits(&self, e: &EntryView) -> bool {
-        let month = self.month.is_none_or(|m| e.date.get(5..7) == Some(format!("{m:02}").as_str()));
         let account = self.account_id.is_none_or(|id| e.lines.iter().any(|l| l.account_id == id));
-        month && account && {
+        account && {
             let text = plain(&self.text);
             text.split_whitespace().all(|word| match word.strip_prefix('-').filter(|w| !w.is_empty()) {
                 Some(word) => !has(e, word),
@@ -24,11 +38,12 @@ impl Filter {
     }
 }
 
-/// 日付の古い順に返す
-pub fn find_entries(query: &dyn EntriesQueryService, year: u16, filter: &Filter) -> Result<Vec<EntryView>> {
+pub fn find_entries(query: &dyn EntriesQueryService, year: u16, filter: &Filter) -> Result<Found> {
     let mut entries = query.entries(year)?;
     entries.retain(|e| filter.hits(e));
-    Ok(entries)
+    let months = entries.iter().filter_map(|e| month_of(&e.date)).collect();
+    entries.retain(|e| filter.month.is_none_or(|m| month_of(&e.date) == Some(m)));
+    Ok(Found { entries, months })
 }
 
 fn plain(s: &str) -> String {

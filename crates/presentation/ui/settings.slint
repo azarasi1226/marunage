@@ -1,6 +1,7 @@
 // 設定
-import { Button, ComboBox, LineEdit, ScrollView } from "std-widgets.slint";
-import { Theme, Label, Sub, Yen, Row, Tabs, Line, Bar, Center, AutoTag } from "parts.slint";
+import { LineEdit, ScrollView } from "std-widgets.slint";
+import { Select } from "select.slint";
+import { Theme, Label, Sub, Yen, Row, Tabs, Line, Bar, Center, AutoTag, Button } from "parts.slint";
 import { AccountList, AccountSelect } from "accounts.slint";
 import { Data, Leg, Ratio } from "data.slint";
 import { AiSettings } from "ai.slint";
@@ -112,11 +113,12 @@ export component SettingsPage inherits VerticalLayout {
                     Label { text: "テーマ"; horizontal-stretch: 1; }
                     VerticalLayout {
                         alignment: center;
-                        ComboBox {
+                        Select {
                             width: 200px;
-                            model: ["ライト", "ダーク"];
-                            current-index: Theme.dark ? 1 : 0;
-                            selected => { Theme.chosen = self.current-index + 1; Data.set-theme(self.current-index == 1); }
+                            label: "配色";
+                            names: ["ライト", "ダーク"];
+                            current: Theme.dark ? 1 : 0;
+                            chosen(i) => { Theme.chosen = i + 1; Data.set-theme(i == 1); }
                         }
                     }
                 }

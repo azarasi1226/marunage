@@ -95,7 +95,7 @@ export component SettingsPage inherits VerticalLayout {
                     Row {
                         head: true;
                         Sub { text: "科目"; horizontal-stretch: 1; min-width: 0px; }
-                        Sub { text: "仕事で使う割合"; }
+                        Sub { text: Data.year + "年に仕事で使う割合"; }
                     }
                     for ratio in Data.ratios: RatioRow { ratio: ratio; }
                 }

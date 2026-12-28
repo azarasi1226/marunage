@@ -69,9 +69,12 @@ pub fn wire(app: &Rc<App>, data: &Data) {
             let blank = text.trim().is_empty();
             let found =
                 if blank && all { Ok(a.accounts.borrow().clone()) } else { a.ledger.borrow().find_accounts(&text) };
-            let keep = |a: &Account| match scope {
-                1 => matches!(a.kind, Kind::Asset | Kind::Liability) && !a.is_fixed(),
-                2 => a.kind == Kind::Expense,
+            let keep = |account: &Account| match scope {
+                1 => matches!(account.kind, Kind::Asset | Kind::Liability) && !account.is_fixed(),
+                2 => account.kind == Kind::Expense,
+                // はじめは支払いに使う科目だけを並べ、検索ではほかの資産と負債も出す
+                3 if blank => account.is_wallet(&a.places),
+                3 => matches!(account.kind, Kind::Asset | Kind::Liability) && !account.is_fixed(),
                 _ => true,
             };
             let found: Vec<_> = found.unwrap_or_default().into_iter().filter(keep).collect();

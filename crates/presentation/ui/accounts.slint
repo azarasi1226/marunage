@@ -26,7 +26,7 @@ export component AccountSelect inherits Rectangle {
     in property <int> account: -1; // -1 はまだ選んでいない
     in property <string> hint: "科目を選ぶ";
     in property <string> extra; // 科目のほかに選べるもの
-    in property <int> scope; // 並べる分類。0=すべて 1=資産と負債 2=費用
+    in property <int> scope; // 並べる分類。0=すべて 1=資産と負債 2=費用 3=支払い方法
     in property <bool> all; // 選ぶときに出さない科目も最初から並べる。帳簿を見るときに使う
     callback chosen(int); // extra を選んだら -1
     function open() {

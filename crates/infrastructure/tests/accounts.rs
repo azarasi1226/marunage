@@ -144,3 +144,18 @@ fn deletes_only_unused_own_accounts() {
     assert!(matches!(l.delete_account(rent), Err(Error::FixedAccount)));
     assert!(get(&l, "使う").own);
 }
+
+#[test]
+fn only_accounts_used_to_pay_are_wallets() {
+    let mut l = new();
+    let places = l.places().unwrap();
+    for (kind, name) in [(Kind::Asset, "PayPay"), (Kind::Liability, "楽天カード"), (Kind::Expense, "雑品")] {
+        add(&mut l, kind, name);
+    }
+    let accounts = l.all_accounts().unwrap();
+    let mut names: Vec<_> = accounts.iter().filter(|a| a.is_wallet(&places)).map(|a| a.name.as_str()).collect();
+    names.sort_unstable();
+    let mut expected = ["現金", "当座預金", "普通預金", "PayPay", "未払金", "楽天カード"];
+    expected.sort_unstable();
+    assert_eq!(names, expected);
+}

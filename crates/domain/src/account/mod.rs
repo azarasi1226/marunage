@@ -41,6 +41,17 @@ impl Account {
         matches!(self.role, Some(Role::OpeningStock | Role::ClosingStock))
     }
 
+    /// 支払いに使う科目か。現金、預金、未払金と、自分で足して用紙の行に入れていないもの(電子マネーなど)
+    pub fn is_wallet(&self, places: &[Place]) -> bool {
+        let line = places.iter().find(|p| p.id == self.place).map(|p| p.name.as_deref());
+        matches!(self.kind, Kind::Asset | Kind::Liability)
+            && match line {
+                Some(Some(name)) => ["現金", "当座預金", "その他の預金", "未払金"].contains(&name),
+                Some(None) => self.own,
+                None => false,
+            }
+    }
+
     /// 家事按分を決められるのは、費用の科目だけ
     pub fn check_ratio(&self) -> Result<()> {
         if self.kind == Kind::Expense { Ok(()) } else { Err(Error::NotExpense) }

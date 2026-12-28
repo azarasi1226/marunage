@@ -205,82 +205,68 @@ export component AppWindow inherits Window {
         return true;
     }
 
-    VerticalLayout {
+    HorizontalLayout {
         Rectangle {
-            height: 48px;
+            width: 216px;
             background: Theme.side;
-            HorizontalLayout {
-                padding-left: 24px;
-                padding-right: 12px;
-                spacing: 16px;
-                Text { text: "まるなげ確定申告"; color: Theme.accent; font-size: 17px; font-weight: 700; vertical-alignment: center; }
-                Rectangle { horizontal-stretch: 1; }
-                VerticalLayout { alignment: center; ChatToggle { text: Data.connected || Data.finding ? "チャット" : "AIをつなぐ"; on: root.chat && (Data.connected || Data.finding); clicked => { if Data.connected || Data.finding { root.chat = !root.chat; } else { root.open-ai(); } } } }
-            }
-        }
-        Line { }
-        HorizontalLayout {
-            Rectangle {
-                width: 216px;
-                background: Theme.side;
-                VerticalLayout {
-                    padding: 12px;
-                    spacing: 4px;
-                    YearSwitch { move(to) => { root.move-year(to); } }
-                    for i in 5: item := NavItem {
-                        text: ["承認待ち", "仕訳", "抜けチェック", "帳簿と決算書", "明細と領収書"][i];
-                        icon: root.icons[i];
-                        // 承認待ちは、下書きが残っている間はAIがなくても使える
-                        needs-ai: !Data.connected && !Data.finding && (i == 4 || (Data.complete && i == 0 && Data.waiting == 0 && root.page != 0));
-                        property <bool> tip: self.needs-ai && self.has-hover;
-                        changed tip => {
-                            if tip { root.tip-y = item.absolute-position.y; root.tip = i; } else if root.tip == i { root.tip = -1; }
-                        }
-                        count: i == 0 ? Data.waiting : i == 2 ? Data.missing : 0;
-                        current: root.page == i;
-                        clicked => {
-                            if self.needs-ai {
-                                root.tip = -1;
-                                root.open-ai();
-                            } else {
-                                root.tab = 0;
-                                root.page = i;
-                            }
-                        }
-                    }
-                    Rectangle { vertical-stretch: 1; }
-                    Rectangle {
-                        height: 42px;
-                        SettingsButton { x: 0; current: root.page == 5; clicked => { root.tab = 0; root.page = 5; } }
-                    }
-                }
-            }
-            Rectangle { width: 1px; background: Theme.line; }
             VerticalLayout {
-                horizontal-stretch: 1;
-                if Data.fault != "": Text { text: Data.fault; color: Theme.remove; font-weight: 700; wrap: word-wrap; horizontal-alignment: center; }
-                if Data.closed && root.page != 5: ClosedStrip { }
-                if Data.behind > 0 && Data.late && root.page == 3: BehindStrip { }
-                if root.page == 0: ReviewPage { }
-                if root.page == 1: JournalPage { adding <=> root.adding; selected <=> root.selected; open-shares => { root.tab = 2; root.page = 5; } open-stock => { root.tab = 0; root.page = 3; } open-start => { root.tab = 0; root.page = 5; } }
-                if root.page == 2: MissingPage { }
-                if root.page == 3: BooksPage {
-                    tab <=> root.tab;
-                    open-entry(i) => {
-                        if i >= 0 {
-                            Data.open-entry(Data.entries[i]);
-                            root.adding = false;
-                            root.selected = i;
-                            root.page = 1;
+                padding: 12px;
+                spacing: 4px;
+                YearSwitch { move(to) => { root.move-year(to); } }
+                for i in 5: item := NavItem {
+                    text: ["承認待ち", "仕訳", "抜けチェック", "帳簿と決算書", "明細と領収書"][i];
+                    icon: root.icons[i];
+                    // 承認待ちは、下書きが残っている間はAIがなくても使える
+                    needs-ai: !Data.connected && !Data.finding && (i == 4 || (Data.complete && i == 0 && Data.waiting == 0 && root.page != 0));
+                    property <bool> tip: self.needs-ai && self.has-hover;
+                    changed tip => {
+                        if tip { root.tip-y = item.absolute-position.y; root.tip = i; } else if root.tip == i { root.tip = -1; }
+                    }
+                    count: i == 0 ? Data.waiting : i == 2 ? Data.missing : 0;
+                    current: root.page == i;
+                    clicked => {
+                        if self.needs-ai {
+                            root.tip = -1;
+                            root.open-ai();
+                        } else {
+                            root.tab = 0;
+                            root.page = i;
                         }
                     }
                 }
-                if root.page == 4: ImportPage { }
-                if root.page == 5: SettingsPage { tab <=> root.tab; }
+                Rectangle { vertical-stretch: 1; }
+                Rectangle {
+                    height: 42px;
+                    SettingsButton { x: 0; current: root.page == 5; clicked => { root.tab = 0; root.page = 5; } }
+                    ChatToggle { x: parent.width - self.width; text: Data.connected || Data.finding ? "チャット" : "AIをつなぐ"; on: root.chat && (Data.connected || Data.finding); clicked => { if Data.connected || Data.finding { root.chat = !root.chat; } else { root.open-ai(); } } }
+                }
             }
-            if root.chat && Data.connected: Rectangle { width: 1px; background: Theme.line; }
-            if root.chat && Data.connected: ChatPanel { width: 340px; connect => { root.open-ai(); } open-review => { root.page = 0; } }
         }
+        Rectangle { width: 1px; background: Theme.line; }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            if Data.fault != "": Text { text: Data.fault; color: Theme.remove; font-weight: 700; wrap: word-wrap; horizontal-alignment: center; }
+            if Data.closed && root.page != 5: ClosedStrip { }
+            if Data.behind > 0 && Data.late && root.page == 3: BehindStrip { }
+            if root.page == 0: ReviewPage { }
+            if root.page == 1: JournalPage { adding <=> root.adding; selected <=> root.selected; open-shares => { root.tab = 2; root.page = 5; } open-stock => { root.tab = 0; root.page = 3; } open-start => { root.tab = 0; root.page = 5; } }
+            if root.page == 2: MissingPage { }
+            if root.page == 3: BooksPage {
+                tab <=> root.tab;
+                open-entry(i) => {
+                    if i >= 0 {
+                        Data.open-entry(Data.entries[i]);
+                        root.adding = false;
+                        root.selected = i;
+                        root.page = 1;
+                    }
+                }
+            }
+            if root.page == 4: ImportPage { }
+            if root.page == 5: SettingsPage { tab <=> root.tab; }
+        }
+        if root.chat && Data.connected: Rectangle { width: 1px; background: Theme.line; }
+        if root.chat && Data.connected: ChatPanel { width: 340px; connect => { root.open-ai(); } open-review => { root.page = 0; } }
     }
     if root.tip >= 0: Rectangle {
         x: 214px;

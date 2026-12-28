@@ -47,7 +47,7 @@ fn register_revise_remove() {
 #[test]
 fn failed_input_leaves_nothing() {
     let mut l = in_memory();
-    assert!(matches!(l.register(2027, &input(&l, "6/13", "5000", "4000")), Err(Error::Invalid(_))));
+    assert!(matches!(l.register(2027, &input(&l, "6/13", "5000", "4000")), Err(Error::Unbalanced { .. })));
     let mut bad = input(&l, "6/13", "5000", "5000");
     bad.lines[1].account_id = 9999;
     assert!(l.register(2027, &bad).is_err());

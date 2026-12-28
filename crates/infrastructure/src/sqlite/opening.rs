@@ -4,10 +4,10 @@ use super::{
     entry::{COLUMNS, views},
     storage,
 };
-use application::{EntryView, OpeningRepository, Result};
+use domain::{Entry, OpeningRepository, Result};
 
 impl OpeningRepository for SqliteLedger {
-    fn opening(&self) -> Result<Option<EntryView>> {
+    fn opening(&self) -> Result<Option<Entry>> {
         let sql = format!(
             "SELECT {COLUMNS} FROM entry_revisions
               WHERE entry_no=(SELECT no FROM entries WHERE kind='opening') ORDER BY rev DESC LIMIT 1"

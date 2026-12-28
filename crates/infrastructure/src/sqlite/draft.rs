@@ -1,13 +1,12 @@
 //! 下書きの保存と承認。
 use super::{
-    SqliteLedger,
+    SqliteLedger, broken,
     entry::{COLUMNS, action_text, read_action, read_side, side_text, views, write_revision},
     storage,
 };
-use application::{
-    Action, DraftBody, DraftLine, DraftRepository, DraftSet, DraftView, Error, NewDraft, NewRevision, Result,
+use domain::{
+    Action, Amount, Date, Draft, DraftBody, DraftLine, DraftRepository, DraftSet, Error, NewDraftSet, Result, Revision,
 };
-use domain::{Amount, Date};
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, TransactionBehavior, params};
 
 const NOW: &str = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
@@ -19,20 +18,21 @@ impl SqliteLedger {
 }
 
 impl DraftRepository for SqliteLedger {
-    fn add_drafts(&mut self, title: &str, created_by: &str, drafts: &[NewDraft]) -> Result<i64> {
+    fn add_drafts(&mut self, created_by: &str, new: &NewDraftSet) -> Result<i64> {
         let tx = self.begin()?;
-        tx.execute("INSERT INTO change_sets (title, created_by) VALUES (?,?)", [title, created_by]).map_err(storage)?;
+        tx.execute("INSERT INTO change_sets (title, created_by) VALUES (?,?)", [new.title(), created_by])
+            .map_err(storage)?;
         let set = tx.last_insert_rowid();
-        for d in drafts {
-            if let Some((no, rev)) = d.target {
+        for d in new.drafts() {
+            if let Some((no, rev)) = d.target() {
                 check_target(&tx, no, rev)?;
             }
             tx.execute(
                 "INSERT INTO drafts (change_set_id, action, entry_no, base_rev, reason) VALUES (?,?,?,?,?)",
-                params![set, action_text(d.action), d.target.map(|t| t.0), d.target.map(|t| t.1), d.reason],
+                params![set, action_text(d.action()), d.target().map(|t| t.0), d.target().map(|t| t.1), d.reason()],
             )
             .map_err(storage)?;
-            if let Some(body) = &d.body {
+            if let Some(body) = d.body() {
                 write_body(&tx, tx.last_insert_rowid(), body)?;
             }
         }
@@ -68,7 +68,7 @@ impl DraftRepository for SqliteLedger {
         Ok(sets)
     }
 
-    fn edit_draft(&mut self, seen: &DraftView, body: &DraftBody) -> Result<()> {
+    fn edit_draft(&mut self, seen: &Draft, body: &DraftBody) -> Result<()> {
         let tx = self.begin()?;
         check_seen(&tx, seen)?;
         if seen.after.is_none() {
@@ -79,7 +79,7 @@ impl DraftRepository for SqliteLedger {
         tx.commit().map_err(storage)
     }
 
-    fn approve(&mut self, items: &[(&DraftView, NewRevision)]) -> Result<Vec<i64>> {
+    fn approve(&mut self, items: &[(&Draft, Revision)]) -> Result<Vec<i64>> {
         let tx = self.begin()?;
         let mut numbers = vec![];
         for (seen, revision) in items {
@@ -114,7 +114,7 @@ fn check_target(db: &Connection, no: i64, rev: i64) -> Result<()> {
 }
 
 /// 画面に出ていた内容のままか
-fn check_seen(db: &Connection, seen: &DraftView) -> Result<()> {
+fn check_seen(db: &Connection, seen: &Draft) -> Result<()> {
     if read_draft(db, seen.id)?.as_ref() == Some(seen) { Ok(()) } else { Err(Error::Conflict) }
 }
 
@@ -148,11 +148,11 @@ fn write_body(db: &Connection, id: i64, body: &DraftBody) -> Result<()> {
 }
 
 /// 承認待ちでなければ `None`
-fn read_draft(db: &Connection, id: i64) -> Result<Option<DraftView>> {
+fn read_draft(db: &Connection, id: i64) -> Result<Option<Draft>> {
     read(db, id).optional().map_err(storage)
 }
 
-fn read(db: &Connection, id: i64) -> rusqlite::Result<DraftView> {
+fn read(db: &Connection, id: i64) -> rusqlite::Result<Draft> {
     let (action, target, date, summary, partner, reason, latest) = db
         .prepare_cached(
             "SELECT action, entry_no, base_rev, date, summary, partner, reason,
@@ -184,13 +184,9 @@ fn read(db: &Connection, id: i64) -> rusqlite::Result<DraftView> {
             .collect::<rusqlite::Result<_>>()?;
         Some(DraftBody { date, summary, partner, lines })
     };
-    Ok(DraftView { id, action, before, after, reason, outdated: latest != target.map(|t| t.1) })
+    Ok(Draft { id, action, before, after, reason, outdated: latest != target.map(|t| t.1) })
 }
 
 fn read_date(r: &Row, i: usize) -> rusqlite::Result<Option<Date>> {
     r.get::<_, Option<String>>(i)?.map(|s| s.parse().map_err(broken)).transpose()
-}
-
-fn broken(e: domain::DomainError) -> rusqlite::Error {
-    rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Null, Box::new(e))
 }

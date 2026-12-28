@@ -164,7 +164,7 @@ fn opening_can_be_fixed_cleared_and_set_again() {
         assert!(matches!(open(&mut l, 4, 2028, &[(name, "1")]), Err(Error::NotOpening)), "{name}");
     }
     assert!(matches!(open(&mut l, 4, 2028, &[("現金", "1"), ("現金", "2")]), Err(Error::SameAccount(_))));
-    assert!(matches!(open(&mut l, 4, 2028, &[("現金", "-1")]), Err(Error::Invalid(_))));
+    assert!(matches!(open(&mut l, 4, 2028, &[("現金", "-1")]), Err(Error::BadAmount)));
 }
 
 #[test]

@@ -1,6 +1,7 @@
 //! 帳簿と決算書のもとになる集計。
 use super::{SqliteLedger, storage};
-use application::{Balances, ReportRepository, Result};
+use application::{ReportRepository, Result};
+use domain::Balances;
 
 impl ReportRepository for SqliteLedger {
     fn totals(&self, year: u16) -> Result<Balances> {

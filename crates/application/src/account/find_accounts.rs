@@ -1,4 +1,5 @@
-use crate::{Account, Ledger, Result, text::half_width};
+use crate::{Account, Ledger, Result};
+use domain::text::half_width;
 
 impl Ledger {
     /// 名前か読みに `text` を含む科目。ふだん選ぶ科目を先に返す。

@@ -1,4 +1,4 @@
-use crate::{Account, EntryView, Repository, Result};
+use crate::{Account, Entry, Repository, Result};
 
 /// AIが使う機能の入り口。読むことと案を出すことだけができ、帳簿は変えられない
 pub struct Assistant {
@@ -16,11 +16,11 @@ impl Assistant {
         Ok(self.repo.accounts()?.into_iter().filter(|a| a.shown).collect())
     }
 
-    pub fn entries(&self, year: u16) -> Result<Vec<EntryView>> {
+    pub fn entries(&self, year: u16) -> Result<Vec<Entry>> {
         self.repo.current(year)
     }
 
-    pub fn history(&self, no: i64) -> Result<Vec<EntryView>> {
+    pub fn history(&self, no: i64) -> Result<Vec<Entry>> {
         self.repo.history(no)
     }
 }

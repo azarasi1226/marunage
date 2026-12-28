@@ -1,5 +1,5 @@
 //! AIが案を出し、人が承認するまでを確かめる
-use application::{Action, Assistant, DraftInput, DraftView, EntryInput, Error, Ledger, LineInput, Proposal, Side};
+use application::{Action, Assistant, Draft, DraftInput, EntryInput, Error, Ledger, LineInput, Proposal, Side};
 use infrastructure::SqliteLedger;
 use std::path::PathBuf;
 
@@ -40,7 +40,7 @@ impl Desk {
             proposals.into_iter().map(|proposal| DraftInput { proposal, reason: "明細から".into() }).collect();
         self.ai.propose(2027, "6月分", &inputs)
     }
-    fn drafts(&self) -> Vec<DraftView> {
+    fn drafts(&self) -> Vec<Draft> {
         self.ledger.pending().unwrap().into_iter().flat_map(|s| s.drafts).collect()
     }
     fn summaries(&self) -> Vec<String> {
@@ -96,7 +96,7 @@ fn blank_amount_is_filled_before_approval() {
     let (blank, good) = (d.entry("ガス代", "", ""), d.entry("水道代", "2000", "2000"));
     d.propose(vec![Proposal::Create(blank), Proposal::Create(good)]).unwrap();
     let old = d.drafts();
-    assert!(matches!(old[0].problem(), Some(Error::Invalid(_))));
+    assert!(matches!(old[0].problem(), Some(Error::BadAmount)));
     // 1件でもだめなら、ほかの1件も入らない
     assert!(d.ledger.approve(&[&old[1], &old[0]]).is_err());
     assert!(d.summaries().is_empty());
@@ -151,7 +151,7 @@ fn refuses_bad_proposals() {
     assert!(matches!(d.propose(with(Proposal::Delete { no: 99, rev: 1 })), Err(Error::NotFound)));
     assert!(matches!(d.propose(with(Proposal::Delete { no, rev: 2 })), Err(Error::Conflict)));
     let bad_amount = d.entry("ガス代", "abc", "1");
-    assert!(matches!(d.propose(with(Proposal::Create(bad_amount))), Err(Error::Invalid(_))));
+    assert!(matches!(d.propose(with(Proposal::Create(bad_amount))), Err(Error::BadAmount)));
     assert!(d.ledger.pending().unwrap().is_empty());
 
     // 同じ仕訳への案は、片方だけ選べる

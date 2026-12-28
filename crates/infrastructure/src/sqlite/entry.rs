@@ -1,6 +1,6 @@
 //! 仕訳と、その履歴。
 use super::{SqliteLedger, closing::check_open, storage};
-use application::{AccountRepository, Action, EntryRepository, EntryView, Error, LineView, NewRevision, Result, Side};
+use domain::{AccountRepository, Action, Entry, EntryLine, EntryRepository, Error, Result, Revision, Side};
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 use std::collections::HashMap;
 
@@ -9,20 +9,20 @@ pub(super) const COLUMNS: &str =
     "entry_no, rev, action, date, summary, partner, strftime('%Y-%m-%d %H:%M', recorded_at, 'localtime')";
 
 impl EntryRepository for SqliteLedger {
-    fn append(&mut self, new: NewRevision) -> Result<i64> {
+    fn append(&mut self, new: Revision) -> Result<i64> {
         let tx = self.db.transaction_with_behavior(TransactionBehavior::Immediate).map_err(storage)?;
         let no = write_revision(&tx, &new, None)?;
         tx.commit().map_err(storage)?;
         Ok(no)
     }
 
-    fn current(&self, year: u16) -> Result<Vec<EntryView>> {
+    fn current(&self, year: u16) -> Result<Vec<Entry>> {
         let sql = format!(
             "SELECT {COLUMNS} FROM current_entries WHERE kind='normal' AND date BETWEEN ? AND ? ORDER BY date, entry_no"
         );
         let mut entries = views(&self.db, &sql, [format!("{year}-01-01"), format!("{year}-12-31")]).map_err(storage)?;
         // 版には登録したときの名前が残っている。一覧では今の名前にそろえる
-        let names: HashMap<i64, String> = self.accounts()?.into_iter().map(|a| (a.id, a.name)).collect();
+        let names: HashMap<i64, String> = self.accounts()?.into_iter().map(|a| (a.id, a.name.to_string())).collect();
         for l in entries.iter_mut().flat_map(|e| &mut e.lines) {
             if let Some(name) = names.get(&l.account_id) {
                 l.account_name.clone_from(name);
@@ -31,7 +31,7 @@ impl EntryRepository for SqliteLedger {
         Ok(entries)
     }
 
-    fn history(&self, no: i64) -> Result<Vec<EntryView>> {
+    fn history(&self, no: i64) -> Result<Vec<Entry>> {
         let sql = format!("SELECT {COLUMNS} FROM entry_revisions WHERE entry_no=? ORDER BY rev");
         views(&self.db, &sql, [no]).map_err(storage)
     }
@@ -63,17 +63,17 @@ pub(super) fn read_action(r: &Row, i: usize) -> rusqlite::Result<Action> {
     })
 }
 
-fn lines(db: &Connection, no: i64, rev: i64) -> rusqlite::Result<Vec<LineView>> {
+fn lines(db: &Connection, no: i64, rev: i64) -> rusqlite::Result<Vec<EntryLine>> {
     let mut st = db.prepare_cached(
         "SELECT side, account_id, account_name, amount FROM entry_lines WHERE entry_no=? AND rev=? ORDER BY line_no",
     )?;
     st.query_map([no, rev], |r| {
-        Ok(LineView { side: read_side(r, 0)?, account_id: r.get(1)?, account_name: r.get(2)?, amount: r.get(3)? })
+        Ok(EntryLine { side: read_side(r, 0)?, account_id: r.get(1)?, account_name: r.get(2)?, amount: r.get(3)? })
     })?
     .collect()
 }
 
-pub(super) fn views(db: &Connection, sql: &str, args: impl rusqlite::Params) -> rusqlite::Result<Vec<EntryView>> {
+pub(super) fn views(db: &Connection, sql: &str, args: impl rusqlite::Params) -> rusqlite::Result<Vec<Entry>> {
     let mut st = db.prepare_cached(sql)?;
     let mut views = st.query_map(args, view)?.collect::<rusqlite::Result<Vec<_>>>()?;
     for v in &mut views {
@@ -82,9 +82,9 @@ pub(super) fn views(db: &Connection, sql: &str, args: impl rusqlite::Params) -> 
     Ok(views)
 }
 
-fn view(r: &Row) -> rusqlite::Result<EntryView> {
+fn view(r: &Row) -> rusqlite::Result<Entry> {
     let text = |i| Ok::<_, rusqlite::Error>(r.get::<_, Option<String>>(i)?.unwrap_or_default());
-    Ok(EntryView {
+    Ok(Entry {
         no: r.get(0)?,
         rev: r.get(1)?,
         action: read_action(r, 2)?,
@@ -97,7 +97,7 @@ fn view(r: &Row) -> rusqlite::Result<EntryView> {
 }
 
 /// 版を1つ足す。下書きから作るときは、その番号も残す
-pub(super) fn write_revision(tx: &Connection, new: &NewRevision, draft: Option<i64>) -> Result<i64> {
+pub(super) fn write_revision(tx: &Connection, new: &Revision, draft: Option<i64>) -> Result<i64> {
     let kind = if new.opening { "opening" } else { "normal" };
     let (no, rev) = match new.target {
         None => {
@@ -134,13 +134,13 @@ pub(super) fn write_revision(tx: &Connection, new: &NewRevision, draft: Option<i
     }
     for (i, l) in new.body.iter().flat_map(|b| b.lines()).enumerate() {
         let name: String = tx
-            .query_row("SELECT name FROM accounts WHERE id=?", [l.account_id], |r| r.get(0))
+            .query_row("SELECT name FROM accounts WHERE id=?", [l.account_id()], |r| r.get(0))
             .optional()
             .map_err(storage)?
             .ok_or(Error::UnknownAccount)?;
         tx.execute(
             "INSERT INTO entry_lines (entry_no, rev, line_no, side, account_id, account_name, amount) VALUES (?,?,?,?,?,?,?)",
-            params![no, rev, i as i64 + 1, side_text(l.side), l.account_id, name, l.amount.yen()],
+            params![no, rev, i as i64 + 1, side_text(l.side()), l.account_id(), name, l.amount().yen()],
         )
         .map_err(storage)?;
     }

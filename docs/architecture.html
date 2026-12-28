@@ -19,6 +19,16 @@
 ├─ rustfmt.toml          整形の設定
 ├─ crates/
 │  ├─ domain/
+│  │  └─ src/
+│  │     ├─ account/     勘定科目
+│  │     ├─ entry/       仕訳
+│  │     ├─ opening.rs   開始残高
+│  │     ├─ ratio.rs     家事按分の割合
+│  │     ├─ closing.rs   年の締めと繰り越し
+│  │     ├─ year.rs      1年分の計算
+│  │     ├─ draft.rs     下書き
+│  │     ├─ date.rs      日付
+│  │     └─ amount.rs    金額
 │  ├─ application/
 │  │  └─ src/
 │  │     ├─ account/     勘定科目
@@ -43,8 +53,8 @@
 
 <h2>役割</h2>
 <div class="scroll"><table><thead><tr><th>場所</th><th>役割</th><th>依存先</th></tr></thead><tbody>
-<tr><td><code>crates/domain</code></td><td>帳簿の決まり。決まりを破る仕訳は、そもそも作れない</td><td>なし。外部の部品も使わない</td></tr>
-<tr><td><code>crates/application</code></td><td>機能の入り口(<code>Ledger</code>)と、保存先に求めること(<code>Repository</code>)</td><td>domain</td></tr>
+<tr><td><code>crates/domain</code></td><td>帳簿の決まりと、保存先への約束(<code>〜Repository</code>)。決まりを破る値や仕訳は、そもそも作れない</td><td>なし。外部の部品も使わない</td></tr>
+<tr><td><code>crates/application</code></td><td>機能の入り口(<code>Ledger</code>)。読み出し、domainに決まりを確かめてもらい、保存する</td><td>domain</td></tr>
 <tr><td><code>crates/infrastructure</code></td><td>保存先の実装。今はSQLite。CSVの読み取りやPDFの出力もここに足す</td><td>application、domain、rusqlite</td></tr>
 <tr><td><code>crates/presentation</code></td><td>画面。今はSlint</td><td>application、Slint</td></tr>
 <tr><td><code>crates/mcp</code></td><td>AIからの入り口。これから作る</td><td>application、rmcp</td></tr>
@@ -57,6 +67,7 @@
 <h2>規則</h2>
 <ul>
 <li>画面とMCPは機能を呼ぶだけ。計算、入力の読み取り、検査、SQLを書かない。</li>
+<li>検査と計算は<code>domain</code>に書く。<code>application</code>には書かない。</li>
 <li><code>application</code>は、まとまりごとにフォルダを分け、1つの機能を1つのファイルに書く。ファイル名は機能の名前と同じにする。</li>
 <li>部品のフォルダ名に技術名を使わない。</li>
 <li>フォルダ名と部品名(<code>Cargo.toml</code>の<code>name</code>)を同じにする。</li>

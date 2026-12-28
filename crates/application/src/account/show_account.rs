@@ -1,13 +1,14 @@
-use super::AccountInput;
-use crate::{Error, Ledger, Result};
+use crate::{Ledger, Result};
+use domain::find_account;
 
 impl Ledger {
     /// 次から選ぶときに出す。検索で見つけた科目を使ったときに呼ぶ
     pub fn show_account(&mut self, id: i64) -> Result<()> {
-        let a = self.repo.accounts()?.into_iter().find(|a| a.id == id).ok_or(Error::UnknownAccount)?;
+        let chart = self.chart()?;
+        let a = find_account(&chart.accounts, id)?;
         if a.shown {
             return Ok(());
         }
-        self.change_account(id, &AccountInput { name: a.name, place: a.place, shown: true })
+        self.repo.save_account(&chart.change(id, &a.name, a.place, true)?).map(|_| ())
     }
 }

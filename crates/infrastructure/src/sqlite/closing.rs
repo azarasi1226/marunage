@@ -1,6 +1,6 @@
 //! 年の締め。
 use super::{SqliteLedger, storage};
-use application::{Balances, ClosingRepository, Error, Result};
+use domain::{Balances, ClosingRepository, Error, Result};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 
 fn closed_through(db: &Connection) -> Result<Option<u16>> {

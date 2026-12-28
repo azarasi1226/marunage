@@ -21,25 +21,19 @@ pub fn show(app: &App, data: &Data) -> Result<()> {
     let ratios = app.ledger.borrow().ratios(app.year.get())?;
     let accounts = app.accounts.borrow();
     let row = |a: &Account| Row {
-        name: (&a.name).into(),
+        name: a.name.as_str().into(),
         reading: (&a.reading).into(),
         kind: kind_index(a.kind),
         place: place_name(app.places.iter().find(|p| p.id == a.place)),
         shown: a.shown,
         fixed: a.role.is_some(),
         own: a.own,
-        share: ratios.iter().find(|r| r.0 == a.id).map(|r| percent(r.1)).unwrap_or_default(),
+        share: ratios.iter().find(|r| r.0 == a.id).map(|r| r.1.to_string().into()).unwrap_or_default(),
     };
     data.set_accounts(list(accounts.iter().map(row)));
     data.set_as_is(AS_IS.into());
     data.set_charts(groups(app, &accounts, |_| true));
     Ok(())
-}
-
-/// 3500を `35`、3330を `33.3` にする
-pub fn percent(bp: u16) -> SharedString {
-    let text = format!("{}.{:02}", bp / 100, bp % 100);
-    text.trim_end_matches('0').trim_end_matches('.').into()
 }
 
 fn groups(app: &App, hits: &[Account], keep: impl Fn(&Kind) -> bool) -> slint::ModelRc<AccountGroup> {
@@ -169,7 +163,7 @@ fn open(app: &App, data: &Data, kind: i32, i: i32) {
     };
     data.set_places(list(choices.iter().map(|p| place_name(Some(p)))));
     *app.choices.borrow_mut() = choices;
-    data.set_account_name(account.as_ref().map(|a| (&a.name).into()).unwrap_or_default());
+    data.set_account_name(account.as_ref().map(|a| a.name.as_str().into()).unwrap_or_default());
     data.set_account_kind(kind);
     match &account {
         Some(a) => set_place(app, data, a.place),

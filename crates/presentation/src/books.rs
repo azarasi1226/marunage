@@ -151,7 +151,7 @@ pub fn wire(app: &Rc<App>, data: &Data) {
     data.on_ask_close(move |year| {
         a.with(|_, data| {
             let row = |c: application::Change| Change {
-                name: c.account.name.into(),
+                name: c.account.name.as_str().into(),
                 before: yen(c.before),
                 after: yen(c.after),
             };

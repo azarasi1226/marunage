@@ -63,8 +63,9 @@ fn every_standard_account_has_its_place() {
 #[test]
 fn finds_by_name_and_reading() {
     let mut l = new();
-    let names =
-        |l: &Ledger, text| -> Vec<String> { l.find_accounts(text).unwrap().into_iter().map(|a| a.name).collect() };
+    let names = |l: &Ledger, text| -> Vec<String> {
+        l.find_accounts(text).unwrap().into_iter().map(|a| a.name.to_string()).collect()
+    };
     assert_eq!(names(&l, "やちん"), ["地代家賃"]);
     assert_eq!(names(&l, "ヤチン"), ["地代家賃"]);
     assert_eq!(names(&l, " 家賃 "), ["地代家賃"]);

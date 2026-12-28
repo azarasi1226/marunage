@@ -1,6 +1,6 @@
 //! 勘定科目と、決算書の行。
-use super::{SqliteLedger, storage};
-use application::{Account, AccountRepository, Error, Kind, NewAccount, Place, Result, Role, Statement};
+use super::{SqliteLedger, broken, storage};
+use domain::{Account, AccountName, AccountRepository, Error, Kind, Place, Result, Role, Statement};
 use rusqlite::{Connection, ErrorCode, OptionalExtension, Row, TransactionBehavior, params};
 
 fn read_kind(r: &Row, i: usize) -> rusqlite::Result<Kind> {
@@ -66,7 +66,7 @@ impl AccountRepository for SqliteLedger {
                     let (kind, role) = (read_kind(r, 2)?, read_role(r, 3)?);
                     Ok(Account {
                         id: r.get(0)?,
-                        name: r.get(1)?,
+                        name: AccountName::new(&r.get::<_, String>(1)?).map_err(broken)?,
                         reading: r.get(5)?,
                         kind,
                         place: r.get(6)?,
@@ -101,27 +101,27 @@ impl AccountRepository for SqliteLedger {
         read().map_err(storage)
     }
 
-    fn save_account(&mut self, a: &NewAccount) -> Result<i64> {
+    fn save_account(&mut self, a: &Account) -> Result<i64> {
         let tx = self.db.transaction_with_behavior(TransactionBehavior::Immediate).map_err(storage)?;
         let (id, before) = match a.id {
-            Some(id) => {
-                let before = snapshot(&tx, id)?.ok_or(Error::UnknownAccount)?;
-                tx.execute(
-                    "UPDATE accounts SET name=?, reading=?, statement_line_id=?, is_active=? WHERE id=?",
-                    params![a.name, a.reading, a.place, a.shown, id],
-                )
-                .map_err(storage)?;
-                (id, Some(before))
-            }
-            None => {
+            0 => {
                 // 同じ分類の最後に足す。事業主貸などは、その後ろのまま
                 tx.execute(
                     "INSERT INTO accounts (name, reading, kind, statement_line_id, is_active, is_own, sort_order)
                      SELECT ?1, ?2, ?3, ?4, ?5, 1, MAX(sort_order) + 1 FROM accounts WHERE kind=?3 AND system_code IS NULL",
-                    params![a.name, a.reading, kind_text(a.kind), a.place, a.shown],
+                    params![a.name.as_str(), a.reading, kind_text(a.kind), a.place, a.shown],
                 )
                 .map_err(storage)?;
                 (tx.last_insert_rowid(), None)
+            }
+            id => {
+                let before = snapshot(&tx, id)?.ok_or(Error::UnknownAccount)?;
+                tx.execute(
+                    "UPDATE accounts SET name=?, reading=?, statement_line_id=?, is_active=? WHERE id=?",
+                    params![a.name.as_str(), a.reading, a.place, a.shown, id],
+                )
+                .map_err(storage)?;
+                (id, Some(before))
             }
         };
         log(&tx, id, before)?;

@@ -1,5 +1,4 @@
-use super::DraftSet;
-use crate::{Assistant, Ledger, Result};
+use crate::{Assistant, DraftSet, Ledger, Result};
 
 impl Ledger {
     pub fn pending(&self) -> Result<Vec<DraftSet>> {

@@ -1,5 +1,5 @@
 //! 設定の、開始残高と家事按分。
-use super::{App, accounts::percent, list};
+use super::{App, list};
 use crate::ui::{Data, Leg, Ratio};
 use application::{Opening, Result, format_yen, read_yen};
 use slint::{Model, ModelRc, VecModel};
@@ -27,7 +27,7 @@ pub fn show(app: &App, data: &Data) -> Result<()> {
     data.set_openings(ModelRc::new(VecModel::from(items)));
     data.set_opening_dirty(false);
     data.set_opening_error("".into());
-    let ratio = |r: &(i64, u16)| Ratio { account: app.index(r.0), percent: percent(r.1) };
+    let ratio = |r: &application::Ratio| Ratio { account: app.index(r.0), percent: r.1.to_string().into() };
     data.set_ratios(ModelRc::new(VecModel::from_iter(ledger.ratios(app.year.get())?.iter().map(ratio))));
     data.set_ratio_error("".into());
     drop(ledger);

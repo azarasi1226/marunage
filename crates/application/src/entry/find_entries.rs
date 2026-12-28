@@ -1,4 +1,5 @@
-use crate::{EntryView, Ledger, Result, text::half_width};
+use crate::{Entry, Ledger, Result};
+use domain::text::half_width;
 
 /// 空白で区切った言葉をすべて含むものを探す。`-` で始まる言葉を含むものは除く
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -10,7 +11,7 @@ pub struct Filter {
 }
 
 impl Filter {
-    fn hits(&self, e: &EntryView) -> bool {
+    fn hits(&self, e: &Entry) -> bool {
         let month = self.month.is_none_or(|m| e.date.get(5..7) == Some(format!("{m:02}").as_str()));
         let account = self.account_id.is_none_or(|id| e.lines.iter().any(|l| l.account_id == id));
         month && account && {
@@ -25,7 +26,7 @@ impl Filter {
 
 impl Ledger {
     /// 日付の古い順に返す
-    pub fn find_entries(&self, year: u16, filter: &Filter) -> Result<Vec<EntryView>> {
+    pub fn find_entries(&self, year: u16, filter: &Filter) -> Result<Vec<Entry>> {
         let mut entries = self.repo.current(year)?;
         entries.retain(|e| filter.hits(e));
         Ok(entries)
@@ -36,7 +37,7 @@ fn plain(s: &str) -> String {
     half_width(&s.replace('\u{3000}', " ")).to_lowercase()
 }
 
-fn has(e: &EntryView, word: &str) -> bool {
+fn has(e: &Entry, word: &str) -> bool {
     // 数字だけなら、金額か番号がちょうど同じもの。摘要の中の数字も見る
     let digits = word.trim_end_matches('円').replace(',', "");
     if let Ok(n) = digits.parse::<i64>()

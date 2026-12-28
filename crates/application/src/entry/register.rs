@@ -1,9 +1,9 @@
-use super::{Action, EntryInput, NewRevision, parse};
+use super::EntryInput;
 use crate::{Ledger, Result};
+use domain::Revision;
 
 impl Ledger {
     pub fn register(&mut self, year: u16, input: &EntryInput) -> Result<i64> {
-        let body = Some(parse(year, input)?);
-        self.repo.append(NewRevision { opening: false, target: None, action: Action::Create, body, reason: None })
+        self.repo.append(Revision::create(input.read(year)?))
     }
 }

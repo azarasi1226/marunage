@@ -1,16 +1,16 @@
 //! 仕訳の一覧と入力。
 use super::{App, day, list, sync, yen};
 use crate::ui::{Data, Entry, Leg, Version};
-use application::{Action, AutoEntry, AutoKind, EntryInput, EntryView, Filter, LineInput, LineView, Result, Side};
+use application::{Action, AutoEntry, AutoKind, EntryInput, EntryLine, Filter, LineInput, Result, Side};
 use slint::{Model, ModelRc, VecModel};
 use std::rc::Rc;
 
-fn legs(app: &App, lines: &[LineView], side: Side) -> ModelRc<Leg> {
-    let leg = |l: &LineView| Leg { account: app.index(l.account_id), amount: yen(l.amount) };
+fn legs(app: &App, lines: &[EntryLine], side: Side) -> ModelRc<Leg> {
+    let leg = |l: &EntryLine| Leg { account: app.index(l.account_id), amount: yen(l.amount) };
     list(lines.iter().filter(|l| l.side == side).map(leg))
 }
 
-fn row(app: &App, e: &EntryView) -> Entry {
+fn row(app: &App, e: &application::Entry) -> Entry {
     Entry {
         no: e.no as i32,
         rev: e.rev as i32,
@@ -40,7 +40,7 @@ pub fn auto_name(e: &AutoEntry) -> (String, i32) {
 /// 自動の仕訳は、番号をマイナスにして区別する
 fn auto_row(app: &App, i: usize, e: &AutoEntry) -> Entry {
     let (summary, auto) = auto_name(e);
-    let note = e.share.map(|(total, bp)| format!("{}円の{}%", yen(total), super::accounts::percent(10_000 - bp)));
+    let note = e.share.map(|(total, ratio)| format!("{}円の{}%", yen(total), ratio.rest()));
     let total = e.lines.iter().filter(|l| l.side == Side::Debit).map(|l| l.amount).sum();
     Entry {
         no: -(i as i32) - 1,
@@ -92,7 +92,7 @@ pub fn show(app: &App, data: &Data) -> Result<()> {
 }
 
 fn history(app: &App, no: i64) -> Result<Vec<Version>> {
-    let version = |e: EntryView| Version {
+    let version = |e: application::Entry| Version {
         title: format!("{}版 {}", e.rev, e.action.label()).into(),
         made: (&e.recorded_at).into(),
         detail: if e.action == Action::Delete {

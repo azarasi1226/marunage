@@ -1,9 +1,17 @@
-use domain::DomainError;
 use std::fmt;
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
-    Invalid(DomainError),
+    BadDate,
+    BadAmount,
+    EmptySummary,
+    MissingSide,
+    /// 借方と貸方に同じ科目がある
+    SameSides,
+    Unbalanced {
+        debit: i64,
+        credit: i64,
+    },
     /// 見ていた版のあとに、ほかで変更された
     Conflict,
     NotFound,
@@ -42,7 +50,14 @@ pub enum Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Invalid(e) => e.fmt(f),
+            Self::BadDate => write!(f, "日付を確かめてください(例: 6/13)"),
+            Self::BadAmount => write!(f, "金額は1円以上の整数で入れてください"),
+            Self::EmptySummary => write!(f, "摘要を入れてください"),
+            Self::MissingSide => write!(f, "借方と貸方の両方が必要です"),
+            Self::SameSides => write!(f, "借方と貸方に同じ科目があります"),
+            Self::Unbalanced { debit, credit } => {
+                write!(f, "借方{debit}円と貸方{credit}円が合いません")
+            }
             Self::Conflict => write!(f, "内容が変わっています。読み直してください"),
             Self::NotFound => write!(f, "仕訳が見つかりません"),
             Self::UnknownAccount => write!(f, "勘定科目が見つかりません"),
@@ -69,13 +84,6 @@ impl fmt::Display for Error {
         }
     }
 }
-
 impl std::error::Error for Error {}
-
-impl From<DomainError> for Error {
-    fn from(e: DomainError) -> Self {
-        Self::Invalid(e)
-    }
-}
 
 pub type Result<T> = std::result::Result<T, Error>;

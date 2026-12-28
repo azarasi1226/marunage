@@ -1,5 +1,6 @@
 //! 使い始めの残高。
-use crate::{EntryView, Result, text::half_width};
+use crate::Result;
+use domain::{Amount, text::half_width};
 
 mod opening_capital;
 mod saved_opening;
@@ -16,11 +17,10 @@ pub struct Opening {
     pub items: Vec<(i64, String)>,
 }
 
-pub trait OpeningRepository {
-    /// 使い始めの残高の最新の版。消してあれば、消した版を返す
-    fn opening(&self) -> Result<Option<EntryView>>;
-}
-
-pub(crate) fn blank(amount: &str) -> bool {
-    matches!(half_width(amount).trim_end_matches('円'), "" | "0")
+impl Opening {
+    /// 空欄と0円の科目は除く
+    fn read(&self) -> Result<Vec<(i64, Amount)>> {
+        let blank = |amount: &str| matches!(half_width(amount).trim_end_matches('円'), "" | "0");
+        self.items.iter().filter(|i| !blank(&i.1)).map(|(id, text)| Ok((*id, Amount::read(text)?))).collect()
+    }
 }

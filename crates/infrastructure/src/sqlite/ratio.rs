@@ -1,6 +1,6 @@
 //! 家事按分の割合。
-use super::{SqliteLedger, closing::check_open, storage};
-use application::{Ratio, RatioRepository, Result};
+use super::{SqliteLedger, broken, closing::check_open, storage};
+use domain::{BusinessRatio, Ratio, RatioRepository, Result};
 use rusqlite::{OptionalExtension, TransactionBehavior, params};
 
 impl RatioRepository for SqliteLedger {
@@ -12,13 +12,14 @@ impl RatioRepository for SqliteLedger {
                       WHERE year = (SELECT MAX(year) FROM business_ratios WHERE account_id = r.account_id AND year <= ?)
                       ORDER BY a.sort_order, a.id",
                 )?
-                .query_map([year], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .query_map([year], |r| Ok((r.get(0)?, BusinessRatio::from_bp(r.get(1)?).map_err(broken)?)))?
                 .collect::<rusqlite::Result<_>>()
         };
         read().map_err(storage)
     }
 
     fn set_ratio(&mut self, year: u16, (account, ratio): Ratio) -> Result<()> {
+        let ratio = ratio.bp();
         let tx = self.db.transaction_with_behavior(TransactionBehavior::Immediate).map_err(storage)?;
         check_open(&tx, year)?;
         let old: Option<u16> = tx

@@ -1,5 +1,5 @@
 //! 帳簿をSQLiteに保存する。
-use application::{Error, Result};
+use domain::{Error, Result};
 use rusqlite::{Connection, TransactionBehavior};
 use std::{path::Path, time::Duration};
 
@@ -25,6 +25,11 @@ pub struct SqliteLedger {
 
 fn storage(e: rusqlite::Error) -> Error {
     Error::Storage(e.to_string())
+}
+
+/// 保存されている値が、決まりに合わない
+fn broken(e: Error) -> rusqlite::Error {
+    rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Null, Box::new(e))
 }
 
 impl SqliteLedger {

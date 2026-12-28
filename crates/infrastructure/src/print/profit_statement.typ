@@ -1,4 +1,4 @@
-#title[損益計算書]
+#title([損益計算書])[#from 〜 #until]
 #let form = data.profit
 #let total(name, amount) = (strong(name), num(strong(amount)), rule)
 #let rows(part) = for (name, _, amount) in part.rows { (pad(left: 1em, name), num(amount), rule) }

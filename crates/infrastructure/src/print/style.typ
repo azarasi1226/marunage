@@ -20,20 +20,23 @@
 )
 
 #set document(title: year + "年 帳簿と決算書")
-#show heading: it => { text(size: 16pt, weight: "bold", it.body); h(1em) }
+#show heading: it => it.body
+#let from = [#year#[]年1月1日]
+#let until = [#year#[]年12月31日]
 
-// 表の始まり。前の表があれば、ページを変える
-#let title(name) = {
+#let banner(name, below) = align(center, {
+  block(stroke: (bottom: 0.7pt), inset: (x: 8mm, bottom: 1.8mm), below: 2mm, text(size: 16pt, weight: "bold", tracking: 0.2em, name))
+  below
+})
+// 表の始まり。前の表があれば、ページを変える。目次から飛べるように、見出しにする
+#let title(name, below) = {
   pagebreak(weak: true)
-  // 見出しと期間を同じ行に置く
-  grid(columns: (auto, 1fr), align: bottom, heading(name), [#data.year#[]年1月1日 〜 12月31日])
+  banner([#heading(name) <sheet>], below)
   v(2mm)
 }
 #let num(s) = align(right, s)
-#let small(s) = text(size: 8pt, fill: note, s)
 
 #let rule = table.hline(stroke: thin)
-#let heads(..names) = names.pos().map(n => small(n))
 // 罫線で囲む表の見出し
 #let head(..names) = (
   table.hline(stroke: bold),

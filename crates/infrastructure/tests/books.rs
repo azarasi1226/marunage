@@ -1,5 +1,5 @@
 //! 開始残高から決算書まで。金額は画面のモックの見本と同じ考え方で、手で計算した
-use application::{AutoKind, Date, EntryInput, Error, Ledger, LineInput, Opening, Printer, Sheet, Side};
+use application::{AutoKind, Date, EntryInput, Error, Ledger, LedgerAccount, LineInput, Opening, Printer, Sheet, Side};
 use infrastructure::{PdfPrinter, SqliteLedger};
 
 fn new() -> Ledger {
@@ -88,11 +88,11 @@ fn a_year_on_paper() {
     }
     assert_eq!(b.assets.amount, b.debts.amount + b.capital.amount);
     assert_eq!(b.assets.opening, b.debts.opening + b.capital.opening);
-    for (name, rows) in &p.ledger {
+    for LedgerAccount { name, rows, .. } in &p.ledger {
         assert_eq!(rows.last().unwrap().balance, of(&l, 2027, name).1, "{name}");
         assert_eq!(rows, &l.postings(2027, id(&l, name)).unwrap());
     }
-    assert!(books.balances.iter().all(|b| p.ledger.iter().any(|(name, _)| b.account.name == name.as_str())));
+    assert!(books.balances.iter().all(|b| p.ledger.iter().any(|a| b.account.name == a.name.as_str())));
     let sum =
         |side| -> i64 { p.journal.iter().flat_map(|r| &r.lines).filter(|l| l.side == side).map(|l| l.amount).sum() };
     assert_eq!(sum(Side::Debit), sum(Side::Credit));

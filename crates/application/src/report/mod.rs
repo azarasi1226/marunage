@@ -22,7 +22,7 @@ pub(crate) use load_year::load_year;
 pub(crate) use postings::postings;
 pub use postings::{JournalRow, Posting};
 pub(crate) use printout::printout;
-pub use printout::{Pages, Picture, Printer, Printout, Sheet};
+pub use printout::{LedgerAccount, Pages, Picture, Printer, Printout, Sheet};
 pub use profit_form::ProfitForm;
 pub use profit_statement::Profit;
 

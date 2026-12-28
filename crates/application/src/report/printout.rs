@@ -2,7 +2,7 @@ use super::postings::{journal, post};
 use super::{BalanceForm, JournalRow, Posting, ProfitForm, books, load_year};
 use crate::{
     AccountRepository, ClosingRepository, Date, EntriesQueryService, FirstYearQueryService, OpeningRepository,
-    RatioRepository, Result, StockRepository, TotalsQueryService,
+    RatioRepository, Result, Side, StockRepository, TotalsQueryService,
 };
 use std::path::Path;
 
@@ -16,8 +16,16 @@ pub struct Printout {
     pub profit: ProfitForm,
     pub balance: BalanceForm,
     pub journal: Vec<JournalRow>,
-    /// 総勘定元帳。動きのあった科目の名前と、その中身
-    pub ledger: Vec<(String, Vec<Posting>)>,
+    /// 総勘定元帳。動きのあった科目だけ
+    pub ledger: Vec<LedgerAccount>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LedgerAccount {
+    pub name: String,
+    /// 残高がふつうにある側。`rows` の残高がマイナスなら、その反対側にある
+    pub side: Side,
+    pub rows: Vec<Posting>,
 }
 
 /// 紙に出す表。並びは紙面の順
@@ -90,14 +98,18 @@ where
     let places = store.places()?;
     let (y, _) = load_year(store, year)?;
     let journal = journal(&y, year, store.entries(year)?)?;
-    let ledger = y.accounts.iter().map(|a| (a.name.to_string(), post(&journal, a))).filter(|(_, p)| !p.is_empty());
+    let ledger = y.accounts.iter().map(|a| LedgerAccount {
+        name: a.name.to_string(),
+        side: if a.kind.sign() > 0 { Side::Debit } else { Side::Credit },
+        rows: post(&journal, a),
+    });
     Ok(Printout {
         year,
         made,
         closed: store.closed_through()?.is_some_and(|y| year <= y),
         profit: ProfitForm::new(&books.profit_statement(&places), books.profit, &places, &y.accounts, &journal),
         balance: BalanceForm::new(&books.balance_sheet(&places), books.profit, &places),
-        ledger: ledger.collect(),
+        ledger: ledger.filter(|a| !a.rows.is_empty()).collect(),
         journal,
     })
 }

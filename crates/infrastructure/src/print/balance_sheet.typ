@@ -1,4 +1,4 @@
-#title[貸借対照表]
+#title([貸借対照表])[#until 現在]
 #let form = data.balance
 #let part(name, p) = {
   (strong(name), num(strong(p.opening)), num(strong(p.amount)), rule)

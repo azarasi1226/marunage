@@ -1,19 +1,18 @@
 //! 帳簿と決算書のPDF。紙面は `print/` のTypstのファイルに書き、ここでは文字にした中身を渡す。
 use application::{
-    BalanceForm, Error, FormPart, FormRow, LineView, Pages, Picture, Printer, Printout, ProfitForm, Result, Sheet,
-    Side, format_yen,
+    BalanceForm, Error, FormPart, FormRow, LedgerAccount, LineView, Pages, Picture, Posting, Printer, Printout,
+    ProfitForm, Result, Sheet, Side, format_yen,
 };
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use typst::{
     Library, LibraryExt, World,
     diag::{FileError, FileResult, SourceDiagnostic},
-    foundations::{Bytes, Content, Datetime, Dict, Duration, IntoValue, NativeElement},
+    foundations::{Bytes, Content, Datetime, Dict, Duration, IntoValue, Label, Selector},
     introspection::Introspector,
-    model::HeadingElem,
     syntax::{FileId, Source},
     text::{Font, FontBook},
-    utils::LazyHash,
+    utils::{LazyHash, PicoStr},
 };
 
 use typst_layout::PagedDocument;
@@ -56,8 +55,9 @@ impl Printer for PdfPrinter {
         });
         let layout: Vec<_> = [STYLE].into_iter().chain(layout).collect();
         let document = arrange(&layout.join("\n"), &data)?;
-        // どの表も、見出しから始まる
-        let titles = document.introspector().query(&HeadingElem::ELEM.select());
+        // どの表も、この印から始まる
+        let sheet = Label::new(PicoStr::intern("sheet")).ok_or_else(|| Error::Print("印がありません".into()))?;
+        let titles = document.introspector().query(&Selector::Label(sheet));
         let page = |title: &Content| document.introspector().page(title.location()?);
         let starts = titles.iter().filter_map(page).map(|n| n.get() - 1).collect();
         Ok(Box::new(Sheets { document, starts }))
@@ -103,11 +103,11 @@ fn amount(n: i64) -> String {
     if n == 0 { String::new() } else { yen(n) }
 }
 
-fn day(date: &str) -> String {
-    let short = |s: &str| s.trim_start_matches('0').to_owned();
+/// 月と日
+fn month_day(date: &str) -> [&str; 2] {
     match date.split('-').collect::<Vec<_>>()[..] {
-        [_, m, d] => format!("{}/{}", short(m), short(d)),
-        _ => date.into(),
+        [_, m, d] => [m, d].map(|s| s.trim_start_matches('0')),
+        _ => [date, ""],
     }
 }
 
@@ -144,8 +144,34 @@ fn balance(b: &BalanceForm) -> Value {
     })
 }
 
+fn number(no: Option<i64>) -> String {
+    no.map(|n| n.to_string()).unwrap_or_default()
+}
+
+/// 総勘定元帳の1つの科目。残高は、どちら側にあるかと、符号のない金額で書く
+fn account(a: &LedgerAccount) -> Value {
+    let balance = |n: i64| match (n, (a.side == Side::Debit) == (n > 0)) {
+        (0, _) => ["", "0"].map(String::from),
+        (_, true) => ["借".into(), yen(n.abs())],
+        (_, false) => ["貸".into(), yen(n.abs())],
+    };
+    let row = |r: &Posting| {
+        // 相手が2つ以上なら、決まりの言葉で「諸口」と書く
+        let other = if r.others.len() > 1 { "諸口" } else { r.others.first().map_or("", |s| s) };
+        let [side, left] = balance(r.balance);
+        json!([month_day(&r.date), other, r.summary, number(r.no), amount(r.debit), amount(r.credit), side, left])
+    };
+    let rows: Vec<_> = a.rows.iter().map(row).collect();
+    json!({
+        "name": a.name,
+        "rows": rows,
+        "debit": yen(a.rows.iter().map(|r| r.debit).sum()),
+        "credit": yen(a.rows.iter().map(|r| r.credit).sum()),
+        "balance": balance(a.rows.last().map_or(0, |r| r.balance)),
+    })
+}
+
 fn ledger(p: &Printout) -> Value {
-    let no = |no: Option<i64>| no.map(|n| n.to_string()).unwrap_or_default();
     let sum =
         |side| -> i64 { p.journal.iter().flat_map(|r| &r.lines).filter(|l| l.side == side).map(|l| l.amount).sum() };
     let legs = |lines: &[LineView], side| -> Vec<_> {
@@ -156,8 +182,8 @@ fn ledger(p: &Printout) -> Value {
         .iter()
         .map(|r| {
             json!({
-                "no": no(r.no),
-                "date": day(&r.date),
+                "no": number(r.no),
+                "date": month_day(&r.date),
                 "summary": r.summary,
                 "partner": r.partner,
                 "debits": legs(&r.lines, Side::Debit),
@@ -165,27 +191,7 @@ fn ledger(p: &Printout) -> Value {
             })
         })
         .collect();
-    let accounts: Vec<_> = p
-        .ledger
-        .iter()
-        .map(|(name, rows)| {
-            let all: Vec<_> = rows
-                .iter()
-                .map(|r| {
-                    let more = if r.others.len() > 1 { "ほか" } else { "" };
-                    let other = format!("{}{more}", r.others.first().map_or("", |s| s));
-                    json!([no(r.no), day(&r.date), r.summary, other, amount(r.debit), amount(r.credit), yen(r.balance)])
-                })
-                .collect();
-            json!({
-                "name": name,
-                "rows": all,
-                "debit": yen(rows.iter().map(|r| r.debit).sum()),
-                "credit": yen(rows.iter().map(|r| r.credit).sum()),
-                "balance": yen(rows.last().map_or(0, |r| r.balance)),
-            })
-        })
-        .collect();
+    let accounts: Vec<_> = p.ledger.iter().map(account).collect();
     json!({
         "journal": journal,
         "debit": yen(sum(Side::Debit)),

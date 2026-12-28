@@ -18,13 +18,21 @@ component NavItem inherits Rectangle {
     in property <int> count;
     in property <bool> current;
     in property <bool> needs-ai; // AIをつなぐまで使えない
+    in property <bool> named; // 名前にAIと書いてあるので、AIの印は要らない
+    in property <bool> inner; // 上のメニューの中に入るもの
     out property <bool> has-hover: area.has-hover;
     callback clicked();
     height: 42px;
-    border-radius: 6px;
-    background: current ? Theme.accent-bg : area.has-hover ? Theme.line : transparent;
+    // 上のメニューの記号の真下から線を下ろす
+    if root.inner: Rectangle { x: 21px; y: -4px; width: 1px; height: root.height + 4px; background: Theme.line; }
+    Rectangle {
+        x: root.inner ? 32px : 0px;
+        width: root.width - self.x;
+        border-radius: 6px;
+        background: root.current ? Theme.accent-bg : area.has-hover ? Theme.line : transparent;
+    }
     HorizontalLayout {
-        padding-left: 10px;
+        padding-left: root.inner ? 40px : 10px;
         padding-right: 10px;
         spacing: 8px;
         VerticalLayout {
@@ -40,7 +48,7 @@ component NavItem inherits Rectangle {
             }
         }
         Text { text: root.text; color: root.current ? Theme.accent : root.needs-ai ? Theme.sub : Theme.ink; font-weight: root.current ? 700 : 400; vertical-alignment: center; horizontal-stretch: 1; }
-        if root.needs-ai: VerticalLayout {
+        if root.needs-ai && !root.named: VerticalLayout {
             alignment: center;
             Rectangle {
                 width: 30px;
@@ -177,8 +185,11 @@ export component AppWindow inherits Window {
                 padding: 12px;
                 spacing: 4px;
                 YearSwitch { move(to) => { root.move-year(to); } }
-                for i in 5: item := NavItem {
-                    text: ["承認待ち", "仕訳", "抜けチェック", "帳簿と決算書", "明細と領収書"][i];
+                // 仕訳の中に、AIまるなげ、承認待ち、抜けチェックを入れる
+                for i in [1, 4, 0, 2, 3]: item := NavItem {
+                    text: ["承認待ち", "仕訳", "抜けチェック", "帳簿と決算書", "AIまるなげ"][i];
+                    inner: i == 4 || i == 0 || i == 2;
+                    named: i == 4;
                     icon: root.icons[i];
                     // 承認待ちは、下書きが残っている間はAIがなくても使える
                     needs-ai: !Data.connected && !Data.finding && (i == 4 || (Data.complete && i == 0 && Data.waiting == 0 && root.page != 0));

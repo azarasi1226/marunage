@@ -22,19 +22,19 @@ export struct Request { title: string, made: string, count: int, asking: int } /
 export struct File { name: string, info: string, state: int } // 0=まだ 1=仕分け済み 2=同じファイル
 // 仕訳の版。title=「1版 作成」など
 export struct Version { title: string, made: string, detail: string }
-// 科目。kind は kinds の番号。place=決算書の場所 shown=選ぶときに出すか fixed=計算に使うので変えられない own=自分で足した
-export struct Account { name: string, reading: string, kind: int, place: string, shown: bool, fixed: bool, own: bool }
+// 科目。kind は kinds の番号。place=帳票の中の場所 shown=選ぶときに出すか fixed=計算に使うので変えられない own=自分で足した share=家事按分で仕事に使う割合(%)。按分しなければ 0
+export struct Account { name: string, reading: string, kind: int, place: string, shown: bool, fixed: bool, own: bool, share: int }
 // 1つの分類の科目。ids は accounts の番号
 export struct AccountGroup { kind: int, ids: [int], addable: bool }
 // 借方か貸方の1行。account は accounts の番号。まだ選んでいなければ -1
 export struct Leg { account: int, amount: string }
-// 仕訳
-export struct Entry { no: int, date: string, summary: string, partner: string, debits: [Leg], credits: [Leg], accounts: string, amount: string, by: string, history: [Version] }
+// 仕訳。auto=自動で計算した行。0=人が入れた 1=家事按分 2=前の年からの繰り越し
+export struct Entry { no: int, date: string, summary: string, partner: string, debits: [Leg], credits: [Leg], accounts: string, amount: string, by: string, history: [Version], auto: int }
 export struct Rule { name: string, accounts: string, amount: string, months: [int] } // 1=済み 2=承認待ち 3=抜け 4=来ない月
 // no=元の仕訳の番号
 export struct Posting { no: int, date: string, summary: string, other: string, debit: string, credit: string, balance: string }
-// 損益計算書の1行。value と before は棒に使う金額。before=内訳の棒が始まる位置。上の棒の左端が 0
-export struct Figure { name: string, amount: string, value: float, before: float }
+// 損益計算書の1行。value は棒の長さに使う金額。内訳には要らない。sign=内訳の中で足し引きがあるときの記号。formal=e-Taxでの名前。違うときだけ入れる
+export struct Figure { name: string, amount: string, value: float, sign: string, formal: string }
 // 貸借対照表の1行。年初も今も0円の科目は入れない。formal=e-Taxでの名前。違うときだけ入れる
 export struct Holding { name: string, formal: string, opening: string, amount: string }
 // 貸借対照表の1つの部
@@ -86,10 +86,13 @@ export global Data {
     // 科目。消しても番号がずれないように、kind を -1 にして残す
     in-out property <[Account]> accounts;
     out property <[string]> kinds: ["収益", "費用", "資産", "負債", "資本"];
+    // 分類ごとの、載る帳票
+    out property <[string]> sheets: ["損益計算書", "損益計算書", "貸借対照表", "貸借対照表", "貸借対照表"];
     in-out property <[AccountGroup]> charts; // 設定に出す全部
     in-out property <[AccountGroup]> hits; // 選ぶ欄に出す分
     in-out property <int> hit: -1; // Enterで決まる科目
-    callback search-account(string, bool); // true なら、選ぶときに出さない科目も探す
+    callback search-account(string, bool); // true なら、選ぶときに出さない科目も最初から並べる
+    callback show-account(int); // 次から選ぶときに出す
     callback move-hit(int);
     // 設定で開いている科目。account-kind が -1 なら開いていない。account-open が -1 なら新しい科目
     in-out property <int> account-kind: -1;
@@ -98,6 +101,9 @@ export global Data {
     in-out property <string> account-name;
     in-out property <[string]> places;
     in-out property <int> account-place;
+    in-out property <string> as-is; // places のうち、科目の名前のまま載せるもの
+    // 帳票のどの部分に載るか。例: 貸借対照表の資産の部
+    pure callback part(int, string) -> string;
     in-out property <bool> account-placed; // 場所を自分で選んだか
     in-out property <bool> account-shown;
     in-out property <bool> account-fixed;
@@ -131,6 +137,20 @@ export global Data {
     callback undo-delete();
 
     in-out property <[Entry]> entries;
+    // 自動の行を一覧に混ぜるか
+    in-out property <bool> show-auto;
+    callback switch-auto(bool);
+
+    in-out property <int> year: 2027;
+    callback switch-year(int);
+    // 申告が終わった年を締める。見本で締められるのは2027年だけ
+    in-out property <bool> last-closed;
+    out property <bool> closed: year == 2027 && last-closed; // いまの年を締めたか
+    out property <bool> open-behind: year == 2028 && !last-closed; // 前の年をまだ締めていないか
+    in-out property <int> last-waiting; // 2027年に残っている承認待ち
+    in-out property <int> last-missing;
+    in-out property <bool> printing; // PDFにする前に、締めるか確かめる窓を出しているか
+    in-out property <bool> closing; // 確かめる窓を出しているか
 
     in-out property <[Rule]> rules: [
         { name: "家賃", accounts: "地代家賃 / 普通預金", amount: "80,000", months: [1,1,1,1,1,1,1,1,1,1,1,1] },
@@ -156,25 +176,30 @@ export global Data {
     callback find-entry(int) -> int; // 仕訳の番号から一覧の行を探す。なければ -1
 
     in property <Figure> sales: { name: "売上", amount: "2,400,000", value: 2400000 };
-    in property <Figure> cost: { name: "経費", amount: "680,000", value: 680000 };
+    in property <Figure> cost: { name: "経費", amount: "327,700", value: 327700 };
     in property <[Figure]> costs: [ // 多い順
-        { name: "地代家賃", amount: "480,000", value: 480000 },
-        { name: "水道光熱費", amount: "62,000", value: 62000, before: 480000 },
-        { name: "消耗品費", amount: "54,000", value: 54000, before: 542000 },
-        { name: "通信費", amount: "48,000", value: 48000, before: 596000 },
-        { name: "旅費交通費", amount: "36,000", value: 36000, before: 644000 },
+        { name: "地代家賃", amount: "168,000" },
+        { name: "消耗品費", amount: "54,000" },
+        { name: "通信費", amount: "48,000" },
+        { name: "旅費交通費", amount: "36,000" },
+        { name: "水道光熱費", amount: "21,700" },
     ];
     // 売上原価と専従者給与。使っていなければ value は 0 で、画面に出さない
-    in property <Figure> goods;
-    in property <[Figure]> goods-parts;
-    in property <Figure> family;
-    in property <Figure> gain: { name: "利益", amount: "1,720,000", value: 1720000 };
+    in property <Figure> goods: { name: "売上原価", amount: "320,000", value: 320000 };
+    in property <[Figure]> goods-parts: [
+        { name: "年初の在庫", amount: "100,000", sign: "+", formal: "期首商品棚卸高" },
+        { name: "仕入", amount: "300,000", sign: "+", formal: "仕入金額" },
+        { name: "年末の在庫", amount: "80,000", sign: "−", formal: "期末商品棚卸高" },
+    ];
+    in property <Figure> family: { name: "専従者給与", amount: "600,000", value: 600000 };
+    in property <Figure> gain: { name: "利益", amount: "1,152,300", value: 1152300 };
     in property <Part> assets: {
-        name: "資産の部", opening: "700,000", amount: "2,408,000",
+        name: "資産の部", opening: "800,000", amount: "1,940,300",
         rows: [
-            { name: "普通預金", opening: "500,000", amount: "1,008,000" },
+            { name: "普通預金", opening: "500,000", amount: "708,000" },
+            { name: "商品", opening: "100,000", amount: "80,000" },
             { name: "車両運搬具", opening: "200,000", amount: "200,000" },
-            { name: "事業主貸", amount: "1,200,000" },
+            { name: "事業主貸", amount: "952,300" },
         ],
     };
     in property <Part> debts: {
@@ -182,10 +207,10 @@ export global Data {
         rows: [{ name: "未払金", opening: "30,000", amount: "18,000" }],
     };
     in property <Part> capital: {
-        name: "資本の部", opening: "670,000", amount: "2,390,000",
+        name: "資本の部", opening: "770,000", amount: "1,922,300",
         rows: [
-            { name: "元入金", opening: "670,000", amount: "670,000" },
-            { name: "今年の利益", formal: "青色申告特別控除前の所得金額", amount: "1,720,000" },
+            { name: "元入金", opening: "770,000", amount: "770,000" },
+            { name: "今年の利益", formal: "青色申告特別控除前の所得金額", amount: "1,152,300" },
         ],
     };
 

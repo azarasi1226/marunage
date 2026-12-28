@@ -26,7 +26,7 @@ export component AccountSelect inherits Rectangle {
     in property <int> account: -1; // -1 はまだ選んでいない
     in property <string> hint: "科目を選ぶ";
     in property <string> extra; // 科目のほかに選べるもの
-    in property <bool> all; // 選ぶときに出さない科目も並べる。帳簿を見るときに使う
+    in property <bool> all; // 選ぶときに出さない科目も最初から並べる。帳簿を見るときに使う
     callback chosen(int); // extra を選んだら -1
     function open() {
         Data.search-account("", root.all);
@@ -34,6 +34,8 @@ export component AccountSelect inherits Rectangle {
     }
     function pick(i: int) {
         popup.close();
+        // 検索で出した科目は、一度使ったら次から並べる
+        if i >= 0 && !root.all { Data.show-account(i); }
         root.chosen(i);
     }
     height: 32px;
@@ -82,7 +84,7 @@ export component AccountSelect inherits Rectangle {
                 spacing: 8px;
                 input := LineEdit {
                     horizontal-stretch: 1;
-                    placeholder-text: "科目を検索";
+                    placeholder-text: root.all ? "科目を検索" : "検索(ここにない科目も出ます)";
                     edited(t) => { Data.search-account(t, root.all); }
                     accepted => { if Data.hit >= 0 { root.pick(Data.hit); } }
                     key-pressed(e) => {
@@ -113,6 +115,7 @@ export component AccountSelect inherits Rectangle {
                                         property <int> at: r * 4 + c;
                                         property <int> id: at < g.ids.length ? g.ids[at] : -1;
                                         text: id < 0 ? "" : Data.accounts[id].name;
+                                        ink: id < 0 || Data.accounts[id].shown ? Theme.ink : Theme.sub;
                                         current: id >= 0 && id == (Data.hit >= 0 ? Data.hit : root.account);
                                         clicked => { root.pick(id); }
                                     }
@@ -148,9 +151,11 @@ component AccountForm inherits Rectangle {
                 }
             }
             Field {
-                label: "決算書の場所";
+                label: Data.part(Data.account-kind, Data.places[Data.account-place]) + "に載る場所";
                 horizontal-stretch: 1;
-                ComboBox { model: Data.places; current-index <=> Data.account-place; selected => { Data.account-placed = true; Data.account-dirty = true; } }
+                // 決まっている科目は、場所を見せるだけ
+                if Data.places.length == 1: Label { text: Data.places[0] == Data.as-is ? Data.account-name : Data.places[0]; height: 32px; }
+                if Data.places.length > 1: ComboBox { model: Data.places; current-index <=> Data.account-place; selected => { Data.account-placed = true; Data.account-dirty = true; } }
             }
             VerticalLayout {
                 alignment: end;
@@ -174,7 +179,13 @@ component KindSection inherits VerticalLayout {
     // 開いているマス。なければ -1
     property <int> open: Data.account-kind != group.kind ? -1 : Data.account-open < 0 ? add : Data.account-at;
     spacing: 4px;
-    Label { text: Data.kinds[root.group.kind]; font-weight: 700; height: 28px; }
+    HorizontalLayout {
+        height: 28px;
+        spacing: 10px;
+        alignment: start;
+        Label { text: Data.kinds[root.group.kind]; font-weight: 700; }
+        Sub { text: Data.sheets[root.group.kind]; }
+    }
     Line { }
     for r in ceil((root.group.ids.length + (root.add >= 0 ? 1 : 0)) / 4): VerticalLayout {
         HorizontalLayout {

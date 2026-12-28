@@ -1,5 +1,5 @@
 //! 画面のモック。データは架空で、帳簿は開かない。
-//! 引数で最初の画面を選べる: mock.exe 画面 タブ チャット(0/1) 入力欄(0/1) 選んだ行 明るい配色(0/1) 依頼 AI(0/1/2)
+//! 引数で最初の画面を選べる: mock.exe 画面 タブ チャット(0/1) 入力欄(0/1) 選んだ行 明るい配色(0/1) 依頼 AI(0/1/2) 損益の見本(0/1/2) 年(0=2027 1=2028)
 //! AIは 0=なし 1=あり 2=なしで下書きが残っている
 #![cfg_attr(windows, windows_subsystem = "windows")]
 use slint::{ComponentHandle, Model, ModelRc, Timer, VecModel};
@@ -7,6 +7,9 @@ use std::{cell::RefCell, rc::Rc, time::Duration};
 
 #[path = "mock/accounts.rs"]
 mod accounts;
+#[path = "mock/years.rs"]
+mod years;
+use years::Books;
 
 slint::slint! {
     #[edition = "1.19"]
@@ -309,6 +312,9 @@ fn keep_screen(window: &MockWindow) -> Option<Timer> {
         let data = window.global::<Data>();
         data.set_claude(data.get_claude());
         data.set_codex(data.get_codex());
+        data.set_show_auto(data.get_show_auto());
+        data.set_last_closed(data.get_last_closed());
+        data.set_year(data.get_year());
     });
     Some(timer)
 }
@@ -527,7 +533,33 @@ fn main() -> Result<(), slint::PlatformError> {
         },
         move |name| used.borrow().orders.iter().flat_map(|o| &o.drafts).any(|d| d.uses(name)),
     );
-    journal(&window, arg(4, -1));
+    let turn = journal(&window, arg(4, -1));
+    // 年を切り替える。承認待ち、抜けチェック、明細も、その年のものにする
+    let rest = RefCell::new((
+        State { orders: vec![], current: 0, next_id: 0, done: vec![] },
+        years::rules(),
+        ModelRc::default(),
+        false,
+    ));
+    let (weak, st) = (window.as_weak(), state.clone());
+    data.on_switch_year(move |year| {
+        let window = weak.unwrap();
+        let data = window.global::<Data>();
+        if data.get_year() == year {
+            return;
+        }
+        window.set_selected(-1);
+        window.set_adding(false);
+        let mut state = st.borrow_mut();
+        let mut rest = rest.borrow_mut();
+        std::mem::swap(&mut *state, &mut rest.0);
+        let (rules, files, sort) = (data.get_rules(), data.get_files(), data.get_can_sort());
+        data.set_rules(std::mem::replace(&mut rest.1, rules));
+        data.set_files(std::mem::replace(&mut rest.2, files));
+        data.set_can_sort(std::mem::replace(&mut rest.3, sort));
+        turn(year);
+        render(&window, &state, "");
+    });
 
     let f = act.clone();
     let weak = window.as_weak();
@@ -535,6 +567,8 @@ fn main() -> Result<(), slint::PlatformError> {
         let window = weak.unwrap();
         let data = window.global::<Data>();
         let chat = data.get_chats().row_data(data.get_chat() as usize).unwrap();
+        // 見本の依頼は、どれも2027年の分
+        data.invoke_switch_year(2027);
         f(&|s| {
             s.current = s.orders.iter().position(|o| chat.order == o.id).unwrap_or(s.current);
             String::new()
@@ -614,29 +648,26 @@ fn main() -> Result<(), slint::PlatformError> {
         });
         window.set_page(0);
     });
-    // 損益計算書の見本。1=商品を仕入れて売り、家族に給料も払っている 2=赤字
-    let figure = |name: &str, amount: i64, before: i64| Figure {
+    // 損益計算書だけ変えた見本。1=仕入れも家族への給料もない 2=さらに赤字
+    let figure = |name: &str, amount: i64| Figure {
         name: name.into(),
         amount: yen(amount).into(),
         value: amount as f32,
-        before: before as f32,
+        ..Default::default()
     };
-    match arg(8, 0) {
-        1 => {
-            data.set_goods(figure("売上原価", 320_000, 0));
-            data.set_goods_parts(ModelRc::new(VecModel::from(vec![
-                figure("年初の在庫", 100_000, -80_000),
-                figure("仕入", 300_000, 20_000),
-                figure("年末の在庫", -80_000, 0),
-            ])));
-            data.set_family(figure("専従者給与", 600_000, 0));
-            data.set_gain(figure("利益", 800_000, 0));
-        }
-        2 => {
-            data.set_sales(figure("売上", 500_000, 0));
-            data.set_gain(figure("利益", -180_000, 0));
-        }
-        _ => {}
+    let plain = arg(8, 0);
+    if plain > 0 {
+        data.set_goods(Figure::default());
+        data.set_goods_parts(ModelRc::default());
+        data.set_family(Figure::default());
+        data.set_gain(figure("利益", if plain == 2 { -127_700 } else { 2_072_300 }));
+    }
+    if plain == 2 {
+        data.set_sales(figure("売上", 200_000));
+    }
+
+    if arg(9, 0) == 1 {
+        data.invoke_switch_year(2028);
     }
 
     let _keep = keep_screen(&window);
@@ -671,7 +702,7 @@ fn chat(window: &MockWindow, gas: i32, card: i32) {
         vec![
             me("今年の経費はいくら?"),
             step("帳簿を集計", "2027年の経費"),
-            answer("680,000円です。一番多いのは地代家賃の480,000円です。"),
+            answer("327,700円です。一番多いのは地代家賃の168,000円です。"),
         ],
     ];
     let chat =
@@ -783,8 +814,13 @@ fn render(window: &MockWindow, state: &State, notice: &str) {
     data.set_picked(drafts.iter().filter(|d| d.need == Need::None && d.checked).count() as i32);
     data.set_notice(notice.into());
 
+    // 見本のチャットと、締めるときに知らせる残りの件数は、2027年の分
+    let last = data.get_year() == 2027;
+    if last {
+        data.set_last_waiting(data.get_waiting());
+    }
     let chats = data.get_chats();
-    for (i, mut c) in chats.iter().enumerate() {
+    for (i, mut c) in chats.iter().enumerate().filter(|_| last) {
         let order = state.orders.iter().find(|o| c.order == o.id);
         c.waiting = order.map_or(0, |o| o.drafts.len() as i32);
         c.order_title = order.map_or(c.order_title, |o| o.title.as_str().into());
@@ -841,6 +877,9 @@ fn show_waiting(data: &Data) {
 fn count_missing(data: &Data) {
     let count: usize = data.get_rules().iter().map(|r| r.months.iter().filter(|m| *m == 3).count()).sum();
     data.set_missing(count as i32);
+    if data.get_year() == 2027 {
+        data.set_last_missing(count as i32);
+    }
 }
 
 fn update<T: Clone + PartialEq + 'static>(model: &ModelRc<T>, rows: impl Iterator<Item = T>) {
@@ -885,44 +924,44 @@ fn group<'a>(drafts: impl Iterator<Item = &'a Draft>) -> Group {
     }
 }
 
-/// 総勘定元帳。5月までの残高は、決算書の金額から一覧にある仕訳の分を戻して決める
-fn ledger(data: &Data, entries: Rc<VecModel<Entry>>) {
+/// 総勘定元帳。最初の残高は、決算書の金額から一覧にある仕訳の分を戻して決める
+fn ledger(
+    data: &Data,
+    entries: Rc<VecModel<Entry>>,
+    year: &Year,
+    first: Posting,
+) -> Box<dyn Fn(i32) -> ModelRc<Posting>> {
+    let shares = year.shares.clone();
+    let human = year.human.borrow().clone();
+    // 自動の行は、一覧に出していなくても元帳には載せる
+    let at_first = || shares.iter().chain(&human);
+    let shares = year.shares.clone();
+    let entered = move || shares.clone().into_iter().chain(entries.iter().filter(|e| e.auto == 0).collect::<Vec<_>>());
     let accounts = data.get_accounts();
     let find = |name: &str| accounts.iter().position(|a| a.kind >= 0 && a.name == name);
     // 借方の合計から貸方の合計を引いた額
     let total =
         |legs: &ModelRc<Leg>, id| legs.iter().filter(|l| l.account == id).filter_map(|l| parse(&l.amount)).sum::<i64>();
     let debit_side = |kind| kind == 1 || kind == 2; // 費用と資産は、借方で増える
-    let figures = data.get_costs().iter().map(|f| (f.name, f.amount)).collect::<Vec<_>>();
-    let holdings = [data.get_assets(), data.get_debts(), data.get_capital()]
-        .iter()
-        .flat_map(|p| p.rows.iter().collect::<Vec<_>>())
-        .map(|f| (f.name, f.amount))
-        .collect::<Vec<_>>();
-    let sales = data.get_sales();
     let mut before = std::collections::HashMap::new();
-    for (name, amount) in figures.into_iter().chain(holdings).chain([(sales.name, sales.amount)]) {
+    for (name, amount) in year.books.amounts() {
         let (Some(at), Some(amount)) = (find(&name), parse(&amount)) else { continue };
         let id = at as i32;
-        let moved: i64 = entries.iter().map(|e| total(&e.debits, id) - total(&e.credits, id)).sum();
+        let moved: i64 = at_first().map(|e| total(&e.debits, id) - total(&e.credits, id)).sum();
         let sign = if debit_side(accounts.row_data(at).expect("科目").kind) { 1 } else { -1 };
         before.insert(id, amount - sign * moved);
     }
 
-    let list = accounts.clone();
-    data.on_find_account(move |name| list.iter().position(|a| a.kind >= 0 && a.name == name).map_or(-1, |i| i as i32));
-    data.on_postings(move |id| {
+    Box::new(move |id| {
         let Some(account) = accounts.row_data(id as usize) else { return ModelRc::default() };
         let sign = if debit_side(account.kind) { 1 } else { -1 };
         let mut balance = before.get(&id).copied().unwrap_or(0);
         let show = |n: i64| if n == 0 { String::new() } else { yen(n) };
         let mut rows = vec![];
         if balance != 0 {
-            rows.push(Posting {
-                summary: "5月までの残高".into(), balance: yen(balance).into(), ..Default::default()
-            });
+            rows.push(Posting { balance: yen(balance).into(), ..first.clone() });
         }
-        let list: Vec<Entry> = entries.iter().collect();
+        let list: Vec<Entry> = entered().collect();
         for e in list.iter().rev() {
             let (debit, credit) = (total(&e.debits, id), total(&e.credits, id));
             if debit == 0 && credit == 0 {
@@ -943,11 +982,20 @@ fn ledger(data: &Data, entries: Rc<VecModel<Entry>>) {
             });
         }
         ModelRc::new(VecModel::from(rows))
-    });
+    })
 }
 
-/// 仕訳の画面の、保存と削除
-fn journal(window: &MockWindow, selected: i32) {
+/// 1年分の帳簿
+struct Year {
+    /// 人が入れた仕訳。開いていない間だけ、ここに置く
+    human: RefCell<Vec<Entry>>,
+    shares: Vec<Entry>,
+    opening: Entry,
+    books: Books,
+}
+
+/// 仕訳の画面の、保存と削除。年を切り替える手続きを返す
+fn journal(window: &MockWindow, selected: i32) -> impl Fn(i32) + use<> {
     let data = window.global::<Data>();
     let version = |title: String, made: &str, detail: String| Version {
         title: title.into(),
@@ -999,12 +1047,109 @@ fn journal(window: &MockWindow, selected: i32) {
         .iter()
         .map(sample),
     ));
+    // 自動の行。普段は一覧に出さない
+    let auto = |no, date: &str, summary: &str, note: &str, kind, accounts: &str, amount| {
+        let mut e = Entry {
+            no,
+            date: date.into(),
+            summary: summary.into(),
+            partner: note.into(),
+            auto: kind,
+            ..Default::default()
+        };
+        fill(&mut e, &data, &Split::new(accounts, amount));
+        e
+    };
+    let shares = [
+        auto(-1, "12/31", "地代家賃の私用分", "480,000円の65%", 1, "事業主貸 / 地代家賃", 312_000),
+        auto(-2, "12/31", "水道光熱費の私用分", "62,000円の65%", 1, "事業主貸 / 水道光熱費", 40_300),
+    ];
+    let opening = auto(
+        -3,
+        "1/1",
+        "前の年からの繰り越し",
+        "",
+        2,
+        "普通預金 500000 + 商品 100000 + 車両運搬具 200000 / 未払金 30000 + 元入金 770000",
+        0,
+    );
+    let share = |no, name: &str, all: i64| {
+        auto(
+            no,
+            "12/31",
+            &format!("{name}の私用分"),
+            &format!("{}円の65%", yen(all)),
+            1,
+            &format!("事業主貸 / {name}"),
+            all * 65 / 100,
+        )
+    };
+    let next = {
+        let shares = vec![share(-1, "地代家賃", 160_000), share(-2, "水道光熱費", 19_500)];
+        let opening = auto(-3, "1/1", "前の年からの繰り越し", "", 2, years::OPENING, 0);
+        let human: Vec<_> = years::ENTRIES.iter().map(sample).collect();
+        let all: Vec<_> = human.iter().chain(&shares).cloned().collect();
+        Year { books: Books::sum(&data, &opening, &all), human: RefCell::new(human), shares, opening }
+    };
+    let this = Year {
+        human: RefCell::new(entries.iter().collect()),
+        shares: shares.to_vec(),
+        opening,
+        books: Books::read(&data),
+    };
     data.set_entries(entries.clone().into());
-    ledger(&data, entries.clone());
+    let ledgers = [
+        ledger(&data, entries.clone(), &this, Posting { summary: "5月までの残高".into(), ..Default::default() }),
+        ledger(
+            &data,
+            entries.clone(),
+            &next,
+            Posting {
+                no: -3, date: "1/1".into(), summary: "前の年からの繰り越し".into(), ..Default::default()
+            },
+        ),
+    ];
+    let weak = window.as_weak();
+    data.on_postings(move |id| ledgers[(weak.unwrap().global::<Data>().get_year() - 2027) as usize](id));
+    let accounts = data.get_accounts();
+    data.on_find_account(move |name| {
+        accounts.iter().position(|a| a.kind >= 0 && a.name == name).map_or(-1, |i| i as i32)
+    });
+    let years = Rc::new([this, next]);
+    let (weak, list, all) = (window.as_weak(), entries.clone(), years.clone());
+    data.on_switch_auto(move |on| {
+        let window = weak.unwrap();
+        let data = window.global::<Data>();
+        let year = &all[(data.get_year() - 2027) as usize];
+        let human: Vec<Entry> = list.iter().filter(|e| e.auto == 0).collect();
+        let (first, last) = if on { (&year.shares[..], Some(year.opening.clone())) } else { (&[][..], None) };
+        list.set_vec(first.iter().cloned().chain(human).chain(last).collect::<Vec<_>>());
+        data.set_show_auto(on);
+    });
+    let (weak, list) = (window.as_weak(), entries.clone());
+    let turn = move |year: i32| {
+        let window = weak.unwrap();
+        let data = window.global::<Data>();
+        *years[(data.get_year() - 2027) as usize].human.borrow_mut() = list.iter().filter(|e| e.auto == 0).collect();
+        data.set_year(year);
+        let now = &years[(year - 2027) as usize];
+        list.set_vec(now.human.borrow().clone());
+        now.books.show(&data);
+        data.set_can_undo(false);
+        data.set_entry_notice("".into());
+        data.invoke_switch_auto(data.get_show_auto());
+    };
 
     let weak = window.as_weak();
     let list = entries.clone();
-    data.on_find_entry(move |no| list.iter().position(|e| e.no == no).map_or(-1, |i| i as i32));
+    let find = window.as_weak();
+    data.on_find_entry(move |no| {
+        // 自動の行は、出してから探す
+        if no < 0 {
+            find.unwrap().global::<Data>().invoke_switch_auto(true);
+        }
+        list.iter().position(|e| e.no == no).map_or(-1, |i| i as i32)
+    });
     data.on_open_entry(move |e| {
         let window = weak.unwrap();
         let data = window.global::<Data>();
@@ -1108,6 +1253,7 @@ fn journal(window: &MockWindow, selected: i32) {
         }
         data.set_can_undo(false);
     });
+    turn
 }
 
 /// 抜けチェックで入れた分を、仕訳の一覧に足す

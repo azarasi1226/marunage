@@ -8,6 +8,7 @@ import { BooksPage } from "books.slint";
 import { ImportPage } from "import.slint";
 import { SettingsPage } from "settings.slint";
 import { ChatPanel } from "chat.slint";
+import { ClosedStrip, BehindStrip, CloseDialog, PrintDialog } from "closing.slint";
 
 export { Data }
 
@@ -155,6 +156,8 @@ export component MockWindow inherits Window {
     in-out property <int> selected: -1;
     in-out property <int> theme <=> Theme.chosen;
     changed theme => { Theme.apply(); }
+    property <int> year: Data.year;
+    changed year => { years.current-index = 2028 - root.year; }
     // 作られて最初の1回だけ true。画面ファイルを直して作り直されたことを知るため
     private property <bool> known;
     public function is-new() -> bool {
@@ -172,7 +175,20 @@ export component MockWindow inherits Window {
                 padding-right: 12px;
                 spacing: 16px;
                 Text { text: "まるなげ確定申告"; color: Theme.accent; font-size: 17px; font-weight: 700; vertical-alignment: center; }
-                VerticalLayout { alignment: center; ComboBox { width: 110px; model: ["2027年", "2026年"]; } }
+                VerticalLayout { alignment: center; years := ComboBox {
+                    width: 110px;
+                    model: ["2028年", "2027年"];
+                    current-index: 1;
+                    selected => {
+                        // 仕訳の入力の途中なら、切り替えずに知らせる
+                        if root.page == 1 && (root.adding || root.selected >= 0) && Data.dirty {
+                            Data.entry-error = "先に保存するか、やめてください";
+                            self.current-index = 2028 - Data.year;
+                        } else {
+                            Data.switch-year(2028 - self.current-index);
+                        }
+                    }
+                } }
                 Rectangle { horizontal-stretch: 1; }
                 VerticalLayout { alignment: center; ChatToggle { text: Data.connected ? "チャット" : "AIをつなぐ"; on: root.chat && Data.connected; clicked => { if Data.connected { root.chat = !root.chat; } else { root.open-ai(); } } } }
             }
@@ -216,8 +232,10 @@ export component MockWindow inherits Window {
             Rectangle { width: 1px; background: Theme.line; }
             VerticalLayout {
                 horizontal-stretch: 1;
+                if Data.closed && root.page != 5: ClosedStrip { }
+                if Data.open-behind && root.page == 3: BehindStrip { }
                 if root.page == 0: ReviewPage { }
-                if root.page == 1: JournalPage { adding <=> root.adding; selected <=> root.selected; }
+                if root.page == 1: JournalPage { adding <=> root.adding; selected <=> root.selected; open-shares => { root.tab = 2; root.page = 5; } }
                 if root.page == 2: MissingPage { }
                 if root.page == 3: BooksPage {
                     tab <=> root.tab;
@@ -253,5 +271,7 @@ export component MockWindow inherits Window {
             Text { text: "AIをつなぐと使えます"; color: Theme.accent; font-size: 13px; font-weight: 700; }
         }
     }
+    if Data.closing: CloseDialog { }
+    if Data.printing: PrintDialog { }
     RenameOutside { }
 }

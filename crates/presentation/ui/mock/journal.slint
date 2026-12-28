@@ -1,6 +1,6 @@
 // 仕訳の検索と入力。行を押すと、その場で開いて直せる
 import { Button, ComboBox, LineEdit, ListView } from "std-widgets.slint";
-import { Theme, Label, Sub, Yen, Row, Bar, Center } from "parts.slint";
+import { Theme, Label, Sub, Yen, Row, Bar, Center, Check } from "parts.slint";
 import { SplitEditor } from "split.slint";
 import { Data, Entry, Leg } from "data.slint";
 import { AccountSelect } from "accounts.slint";
@@ -8,13 +8,16 @@ import { AccountSelect } from "accounts.slint";
 // 借方か貸方の科目。1行に1つずつ並べ、分かれているときだけ金額も出す
 component Accounts inherits VerticalLayout {
     in property <[Leg]> legs;
+    in property <bool> auto;
     alignment: center;
     spacing: 2px;
-    width: 122px;
+    width: 134px;
     for leg in root.legs: HorizontalLayout {
         height: 20px;
         spacing: 6px;
         Label { text: Data.accounts[leg.account].name; horizontal-stretch: 1; min-width: 0px; }
+        // 家事按分で仕事に使う割合
+        if !root.auto && Data.accounts[leg.account].share > 0: Sub { text: Data.accounts[leg.account].share + "%"; }
         if root.legs.length > 1: Sub { text: leg.amount; }
     }
 }
@@ -77,7 +80,35 @@ component EntryForm inherits Rectangle {
     Rectangle { x: 0; width: 4px; background: Theme.accent; }
 }
 
+// 人が入れた仕訳ではないことの印。前の年を締めるまでの繰り越しは「仮」
+component AutoMark inherits Rectangle {
+    in property <int> kind;
+    width: 34px;
+    height: 18px;
+    border-radius: 9px;
+    border-width: 1px;
+    border-color: Theme.accent;
+    Text { text: root.kind == 2 && Data.open-behind ? "仮" : "自動"; color: Theme.accent; font-size: 11px; font-weight: 700; }
+}
+
+// 自動の行を開いたとき。金額は直せないので、もとの割合を変えに行く
+component AutoForm inherits Rectangle {
+    in property <int> kind;
+    callback open-shares();
+    height: 56px;
+    background: Theme.accent-bg;
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 12px;
+        Label { text: root.kind == 1 ? "仕訳や割合が変わると、金額も自動で変わります" : Data.open-behind ? "2027年を締めるまでは、2027年を直すと変わります" : (Data.year - 1) + "年を締めたときの残高です"; horizontal-stretch: 1; min-width: 0px; }
+        if root.kind == 1: Center { Button { text: "割合を変える"; clicked => { root.open-shares(); } } }
+        if root.kind == 2 && Data.open-behind: Center { Button { text: "2027年を締める"; clicked => { Data.closing = true; } } }
+    }
+}
+
 export component JournalPage inherits VerticalLayout {
+    callback open-shares();
     in-out property <bool> adding;
     in-out property <int> selected: -1;
     property <int> filter: -1;
@@ -121,9 +152,9 @@ export component JournalPage inherits VerticalLayout {
     }
     Bar {
         Center { horizontal-stretch: 1; LineEdit { placeholder-text: "摘要、取引先、金額で検索"; } }
-        Center { ComboBox { model: ["すべての月", "7月", "6月", "5月"]; width: 120px; } }
+        Center { ComboBox { model: ["通年", "1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"]; width: 120px; } }
         Center { AccountSelect { width: 140px; all: true; hint: "すべての科目"; extra: "すべての科目"; account: root.filter; chosen(id) => { root.filter = id; } } }
-        Center { Button { text: "仕訳を入れる"; primary: true; clicked => { root.add(); } } }
+        Center { Button { text: "仕訳を入れる"; primary: true; enabled: !Data.closed; clicked => { root.add(); } } }
     }
     VerticalLayout {
         padding: 20px;
@@ -142,18 +173,18 @@ export component JournalPage inherits VerticalLayout {
                 gap: 16px;
                 Sub { text: "日付"; width: 44px; }
                 Sub { text: "摘要"; horizontal-stretch: 1; min-width: 0px; }
-                Sub { text: "借方"; width: 122px; }
-                Sub { text: "貸方"; width: 122px; }
+                Sub { text: "借方"; width: 134px; }
+                Sub { text: "貸方"; width: 134px; }
                 Sub { text: "金額"; width: 80px; horizontal-alignment: right; }
             }
             list := ListView {
                 vertical-stretch: 1;
                 for e[i] in Data.entries: item := VerticalLayout {
-                    if i != root.selected: Row {
+                    if i != root.selected || e.auto > 0: Row {
                         height: max(56px, max(e.debits.length, e.credits.length) * 22px + 16px);
                         plain: true;
                         gap: 16px;
-                        clickable: true;
+                        clickable: !Data.closed;
                         clicked => { root.toggle(i, e); }
                         Label { text: e.date; width: 44px; }
                         // 取引先は、あるときだけ摘要の下に出す
@@ -163,13 +194,18 @@ export component JournalPage inherits VerticalLayout {
                             horizontal-stretch: 1;
                             min-width: 0px;
                             Label { text: e.summary; min-width: 0px; }
-                            if e.partner != "": Sub { text: e.partner; min-width: 0px; }
+                            if e.partner != "" || e.auto > 0: HorizontalLayout {
+                                spacing: 6px;
+                                if e.auto > 0: AutoMark { kind: e.auto; }
+                                Sub { text: e.partner; horizontal-stretch: 1; min-width: 0px; }
+                            }
                         }
-                        Accounts { legs: e.debits; }
-                        Accounts { legs: e.credits; }
+                        Accounts { legs: e.debits; auto: e.auto > 0; }
+                        Accounts { legs: e.credits; auto: e.auto > 0; }
                         Yen { text: e.amount; width: 80px; }
                     }
-                    if i == root.selected: EntryForm {
+                    if i == root.selected && e.auto > 0: AutoForm { kind: e.auto; open-shares => { root.open-shares(); } }
+                    if i == root.selected && e.auto == 0: EntryForm {
                         property <bool> placed;
                         // 開いた行が下にはみ出したら、見える所まで送る
                         Timer {
@@ -191,9 +227,21 @@ export component JournalPage inherits VerticalLayout {
                 }
             }
         }
-        if Data.entry-notice != "": HorizontalLayout {
-            alignment: start;
+        HorizontalLayout {
+            height: 32px;
             spacing: 12px;
+            Check {
+                text: "自動の仕訳も出す";
+                checked: Data.show-auto;
+                clicked => {
+                    if root.can-leave() {
+                        root.selected = -1;
+                        root.adding = false;
+                        Data.switch-auto(!Data.show-auto);
+                    }
+                }
+            }
+            Rectangle { horizontal-stretch: 1; }
             Label { text: Data.entry-notice; color: Theme.accent; }
             if Data.can-undo: Button { text: "元に戻す"; clicked => { Data.undo-delete(); } }
         }

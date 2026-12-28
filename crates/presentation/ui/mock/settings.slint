@@ -14,16 +14,11 @@ component AmountRow inherits Row {
 
 component RatioRow inherits Row {
     in property <string> name;
-    in property <string> total;
     in property <string> ratio;
-    in property <string> business;
-    in property <string> private;
     height: 52px;
     Label { text: root.name; horizontal-stretch: 1; min-width: 0px; }
-    Yen { text: root.total; width: 90px; }
     VerticalLayout { alignment: center; LineEdit { width: 80px; text: root.ratio; horizontal-alignment: right; } }
-    Yen { text: root.business; width: 90px; }
-    Yen { text: root.private; width: 90px; }
+    Label { text: "%"; }
 }
 
 export component SettingsPage inherits VerticalLayout {
@@ -41,7 +36,7 @@ export component SettingsPage inherits VerticalLayout {
                 alignment: start;
                 spacing: 14px;
                 if root.tab == 0: VerticalLayout {
-                    Row { head: true; Sub { text: "2027年1月1日の残高"; } }
+                    Row { head: true; Sub { text: "2026年1月1日の残高"; } }
                     AmountRow { name: "普通預金"; value: "500,000"; }
                     AmountRow { name: "車両運搬具"; value: "200,000"; }
                     AmountRow { name: "未払金"; value: "30,000"; }
@@ -56,16 +51,13 @@ export component SettingsPage inherits VerticalLayout {
                     Row {
                         head: true;
                         Sub { text: "科目"; horizontal-stretch: 1; min-width: 0px; }
-                        Sub { text: "今年の合計"; width: 90px; horizontal-alignment: right; }
-                        Sub { text: "事業 %"; width: 80px; horizontal-alignment: right; }
-                        Sub { text: "事業分"; width: 90px; horizontal-alignment: right; }
-                        Sub { text: "私用分"; width: 90px; horizontal-alignment: right; }
+                        Sub { text: "仕事で使う割合"; }
                     }
-                    RatioRow { name: "地代家賃"; total: "480,000"; ratio: "35"; business: "168,000"; private: "312,000"; }
-                    RatioRow { name: "水道光熱費"; total: "62,000"; ratio: "35"; business: "21,700"; private: "40,300"; }
+                    RatioRow { name: "地代家賃"; ratio: "35"; }
+                    RatioRow { name: "水道光熱費"; ratio: "35"; }
                 }
-                if root.tab == 2: Sub { text: "私用分は、12月31日の仕訳で事業主貸に移します"; }
-                if root.tab == 2: HorizontalLayout { spacing: 8px; Button { text: "科目を足す"; } Rectangle { horizontal-stretch: 1; } Button { text: "12月31日の仕訳を作る"; primary: true; } }
+                if root.tab == 2: Sub { text: "残りは私用の分として、自動で経費から外れます"; }
+                if root.tab == 2: HorizontalLayout { alignment: start; Button { text: "科目を足す"; } }
                 if root.tab == 3: AiSettings { }
                 if root.tab == 4: VerticalLayout {
                     Row { height: 52px; Label { text: "最後のバックアップ"; horizontal-stretch: 1; } Label { text: "2027-07-31 10:15"; } }

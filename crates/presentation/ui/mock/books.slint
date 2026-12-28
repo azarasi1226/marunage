@@ -9,20 +9,19 @@ component Piece inherits Rectangle {
     in property <float> start;
     in property <float> end;
     in property <color> ink;
-    in property <length> thick;
     in property <color> rest: transparent; // 棒の残りに敷く色
     horizontal-stretch: 1;
     if root.rest != transparent: Rectangle {
         x: 8px;
         width: parent.width - 8px;
-        height: root.thick;
+        height: 26px;
         border-radius: 3px;
         background: root.rest;
     }
     Rectangle {
         x: 8px + (parent.width - 8px) * root.start;
         width: max(2px, (parent.width - 8px) * (root.end - root.start));
-        height: root.thick;
+        height: 26px;
         border-radius: 3px;
         background: root.ink;
     }
@@ -38,7 +37,7 @@ component Link inherits Rectangle {
     @children
 }
 
-// 損益計算書の1項目。符号、名前、金額、棒を大きく出し、すぐ下に内訳を並べる
+// 損益計算書の1項目。符号、名前、金額、棒を大きく出し、すぐ下に内訳を並べる。棒が多いと読めないので、内訳は数字だけにする
 component Term inherits VerticalLayout {
     in property <string> sign;
     in property <color> ink;
@@ -60,10 +59,9 @@ component Term inherits VerticalLayout {
             Text { text: root.sign; color: root.ink; font-size: 26px; font-weight: 700; width: 20px; horizontal-alignment: center; vertical-alignment: center; }
             Label { text: root.figure.name; font-size: 17px; font-weight: 700; width: 90px; }
             Text { text: root.figure.amount; color: root.ink; font-size: 24px; font-weight: 700; width: 124px; horizontal-alignment: right; vertical-alignment: center; }
-            Piece { start: root.start; end: root.end; ink: root.ink; thick: 26px; rest: root.rest; }
+            Piece { start: root.start; end: root.end; ink: root.ink; rest: root.rest; }
         }
     }
-    // 棒は、上の棒を左から順に切り分ける。年末の在庫のように戻す分は緑で、上の棒の左にはみ出した分を消す
     for f in root.parts: Link {
         height: 32px;
         name: f.name;
@@ -73,13 +71,9 @@ component Term inherits VerticalLayout {
             padding-right: 16px;
             spacing: 12px;
             Label { text: f.name; width: 90px; }
-            Yen { text: f.amount; width: 124px; }
-            Piece {
-                start: root.start + (f.before + min(0, f.value)) / root.full;
-                end: root.start + (f.before + max(0, f.value)) / root.full;
-                ink: f.value < 0 ? Theme.add : root.ink;
-                thick: 10px;
-            }
+            if f.sign != "": Label { text: f.sign; width: 14px; horizontal-alignment: center; }
+            Yen { text: f.amount; width: f.sign == "" ? 124px : 98px; }
+            Sub { text: f.formal; horizontal-stretch: 1; min-width: 0px; }
         }
     }
     if root.parts.length > 0: Rectangle { height: 12px; }
@@ -135,7 +129,6 @@ component Profit inherits VerticalLayout {
     // 計算の結果。科目が多くて上を送っても、ここは見えたままにする
     Rectangle { height: 2px; background: Theme.ink; }
     Term {
-        sign: "=";
         ink: Data.gain.value < 0 ? Theme.remove : Theme.add;
         full: root.full;
         figure: Data.gain;
@@ -219,7 +212,8 @@ export component BooksPage inherits VerticalLayout {
     Bar {
         side: 8px;
         Tabs { names: ["損益計算書", "貸借対照表", "総勘定元帳"]; current <=> root.tab; }
-        Center { Button { text: "PDFにする"; } }
+        if Data.year == 2027 && !Data.closed: Center { Button { text: "2027年を締める"; clicked => { Data.closing = true; } } }
+        Center { Button { text: "PDFにする"; clicked => { Data.printing = Data.open-behind; } } }
     }
     VerticalLayout {
         padding: 20px;
@@ -228,7 +222,7 @@ export component BooksPage inherits VerticalLayout {
             alignment: start;
             spacing: 10px;
             AccountSelect { width: 180px; all: true; account: root.account; chosen(id) => { root.account = id; } }
-            ComboBox { model: ["6月", "7月", "1年"]; width: 120px; }
+            ComboBox { model: ["通年", "1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"]; width: 120px; }
         }
         if root.tab == 0: Profit { open(id) => { root.open(id); } }
         if root.tab != 0: ScrollView {
@@ -248,7 +242,7 @@ export component BooksPage inherits VerticalLayout {
                     for p in root.postings: Row {
                         height: 44px;
                         plain: true;
-                        clickable: p.no > 0;
+                        clickable: p.no != 0;
                         clicked => { root.open-entry(Data.find-entry(p.no)); }
                         Label { text: p.date; width: 44px; }
                         Label { text: p.summary; horizontal-stretch: 1; min-width: 0px; }

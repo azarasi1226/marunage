@@ -7,6 +7,8 @@ export component MissingPage inherits VerticalLayout {
     // 選んでいるます
     property <int> picked: -1;
     property <int> month;
+    property <int> year: Data.year;
+    changed year => { root.picked = -1; }
     Bar {
         Label {
             text: Data.missing > 0 ? Data.missing + "か所抜けています" : "抜けはありません";
@@ -58,7 +60,7 @@ export component MissingPage inherits VerticalLayout {
                                 color: s == 1 ? Theme.add : s == 2 ? Theme.change : s == 3 ? Theme.remove : Theme.sub;
                             }
                             TouchArea {
-                                enabled: s == 2 || s == 3;
+                                enabled: s == 2 || (s == 3 && !Data.closed);
                                 mouse-cursor: self.enabled ? pointer : default;
                                 clicked => {
                                     if s == 2 { Data.open-draft(i, m); } else { root.picked = i; root.month = m; }
@@ -70,7 +72,7 @@ export component MissingPage inherits VerticalLayout {
             }
         }
     }
-    if root.picked >= 0: Rectangle {
+    if root.picked >= 0 && !Data.closed: Rectangle {
         height: 64px;
         background: Theme.side;
         HorizontalLayout {

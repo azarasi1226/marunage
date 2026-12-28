@@ -331,7 +331,7 @@ export component ReviewPage inherits Rectangle {
                     clicked => { Data.check-all(0, !self.checked); }
                 }
                 Label { text: Data.notice; color: Theme.accent; horizontal-stretch: 1; min-width: 0px; }
-                Button { text: Data.picked + "件を承認"; primary: true; enabled: Data.picked > 0; clicked => { Data.approve(); } }
+                Button { text: Data.picked + "件を承認"; primary: true; enabled: Data.picked > 0 && !Data.closed; clicked => { Data.approve(); } }
             }
         }
     }

@@ -62,11 +62,14 @@ pub fn recurrings(
         };
         let months = (1..=12).map(view).collect::<Result<Vec<_>>>()?;
         if months.iter().any(|m| m.state != MonthState::Blank) {
-            all.missing += usize::from(months.iter().any(|m| m.state == MonthState::Missing));
             let accounts = format!("{} / {}", names(&item.key.debits), names(&item.key.credits));
             all.items.push(RecurringView { item, accounts, months });
         }
     }
+    // 抜けのあるものを先に並べる
+    let missing = |r: &RecurringView| r.months.iter().any(|m| m.state == MonthState::Missing);
+    all.items.sort_by_key(|r| !missing(r));
+    all.missing = all.items.iter().filter(|r| missing(r)).count();
     Ok(all)
 }
 

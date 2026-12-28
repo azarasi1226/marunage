@@ -21,7 +21,9 @@ export component MissingPage inherits VerticalLayout {
     }
     if Data.rules.length == 0: Center {
         vertical-stretch: 1;
-        Sub { text: "同じ支払いが3回入ると、ここに並びます"; horizontal-alignment: center; }
+        spacing: 8px;
+        Label { text: "抜けはありません"; horizontal-alignment: center; }
+        Sub { text: "同じ支払いが3回入ると、ここで見張ります"; horizontal-alignment: center; }
     }
     if Data.rules.length > 0: Bar {
         Label {
@@ -30,52 +32,81 @@ export component MissingPage inherits VerticalLayout {
             font-weight: 700;
             horizontal-stretch: 1;
         }
-        Sub { text: "決まって来るものを、帳簿から拾っています"; }
     }
     if Data.rules.length > 0: ScrollView {
         vertical-stretch: 1;
-        VerticalLayout {
-            alignment: start;
-            padding: 20px;
-            Row {
-                head: true;
-                Sub { text: "名前"; horizontal-stretch: 1; min-width: 130px; }
-                HorizontalLayout {
-                    spacing: 2px;
-                    for m in 12: Sub { text: m + 1; width: 36px; horizontal-alignment: center; }
-                }
+        Rectangle {
+            // 今日の線。ここから右は、まだ来ていない。ますの字に重ならないように、後ろに引く
+            if Data.today-month > 0: Rectangle {
+                x: parent.width - 20px - 12px - 454px + (Data.today-month - 1) * 38px + Data.today-day / 31 * 36px;
+                y: 20px;
+                width: 2px;
+                height: rows.preferred-height - 40px;
+                background: Theme.accent;
+                accessible-role: image;
+                accessible-label: "今日";
             }
-            for r[i] in Data.rules: Row {
-                height: 58px;
-                Center {
-                    horizontal-stretch: 1;
-                    min-width: 130px;
-                    Label { text: r.name; }
-                    Sub { text: r.accounts; }
-                }
-                HorizontalLayout {
-                    spacing: 2px;
-                    for s[m] in r.months: Center {
-                        Rectangle {
-                            property <bool> chosen: root.picked == i && root.month == m;
+            rows := VerticalLayout {
+                alignment: start;
+                padding: 20px;
+                Row {
+                    head: true;
+                    Rectangle { horizontal-stretch: 1; min-width: 130px; }
+                    HorizontalLayout {
+                        spacing: 2px;
+                        for m in 12: Sub {
+                            property <bool> now: m + 1 == Data.today-month;
+                            text: m + 1;
                             width: 36px;
-                            height: 36px;
-                            border-radius: 4px;
-                            border-width: chosen ? 2px : 0px;
-                            border-color: s == 5 ? Theme.sub : Theme.remove;
-                            background: s == 1 ? Theme.add-bg : s == 2 ? Theme.change-bg : s == 3 ? Theme.remove-bg : transparent;
-                            Text {
-                                text: s == 1 ? "済" : s == 2 ? "承認\n待ち" : s == 3 ? "抜け" : s == 5 ? "なし" : "";
-                                font-size: s == 2 ? 11px : 12px;
-                                horizontal-alignment: center;
-                                font-weight: s == 3 ? 700 : 400;
-                                color: s == 1 ? Theme.add : s == 2 ? Theme.change : s == 3 ? Theme.remove : Theme.sub;
-                            }
-                            TouchArea {
-                                enabled: s == 2 || ((s == 3 || s == 5) && !Data.closed);
-                                mouse-cursor: self.enabled ? pointer : default;
-                                clicked => {
-                                    if s == 2 { Data.open-draft(i, m); } else { root.pick(i, m); }
+                            horizontal-alignment: center;
+                            color: self.now ? Theme.accent : Theme.sub;
+                            font-weight: self.now ? 700 : 400;
+                        }
+                    }
+                }
+                for r[i] in Data.rules: Row {
+                    height: 58px;
+                    Center {
+                        horizontal-stretch: 1;
+                        min-width: 130px;
+                        Label { text: r.name; }
+                        Sub { text: r.accounts; }
+                    }
+                    HorizontalLayout {
+                        spacing: 2px;
+                        for s[m] in r.months: Center {
+                            Rectangle {
+                                property <bool> chosen: root.picked == i && root.month == m;
+                                width: 36px;
+                                height: 36px;
+                                border-radius: 4px;
+                                border-width: chosen ? 2px : 0px;
+                                border-color: s == 5 ? Theme.sub : Theme.remove;
+                                background: s == 1 ? Theme.add-bg : s == 2 ? Theme.change-bg : s == 3 ? Theme.remove-bg : transparent;
+                                if s == 1: Path {
+                                    accessible-role: image;
+                                    accessible-label: "済";
+                                    width: 24px;
+                                    height: 24px;
+                                    viewbox-width: 24;
+                                    viewbox-height: 24;
+                                    commands: "M 7.5 12.5 L 10.5 15.5 L 16.5 9";
+                                    stroke: Theme.add;
+                                    stroke-width: 1.6px;
+                                }
+                                if s != 1: Text {
+                                    text: s == 2 ? "承認\n待ち" : s == 3 ? "抜け" : s == 5 ? "なし" : "";
+                                    font-size: s == 2 ? 11px : 12px;
+                                    horizontal-alignment: center;
+                                    font-weight: s == 3 ? 700 : 400;
+                                    color: s == 2 ? Theme.change : s == 3 ? Theme.remove : Theme.sub;
+                                }
+                                TouchArea {
+                                    enabled: s == 2 || ((s == 3 || s == 5) && !Data.closed);
+                                    mouse-cursor: self.enabled ? pointer : default;
+                                    clicked => {
+                                        if s == 2 { Data.open-draft(i, m); } else { root.pick(i, m); }
+                                    }
                                 }
                             }
                         }

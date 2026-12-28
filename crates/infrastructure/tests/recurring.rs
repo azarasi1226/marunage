@@ -85,6 +85,36 @@ fn stopped_things_stay_quiet() {
 }
 
 #[test]
+fn things_with_missing_months_come_first() {
+    let mut l = new();
+    for month in 1..=7 {
+        let legs = [(Side::Debit, "通信費", "5000"), (Side::Credit, "普通預金", "5000")];
+        put(&mut l, 2027, &format!("{month}/5"), "電話", &legs);
+        if month != 4 {
+            rent(&mut l, 2027, &format!("{month}/27"));
+        }
+    }
+    // 日にちは電話が先でも、抜けのある家賃が上に来る
+    let (items, signs) = look(&l, 2027);
+    assert_eq!(items.iter().map(|r| r.item.name.as_str()).collect::<Vec<_>>(), ["家賃", "電話"]);
+    assert_eq!(signs, "oooxooo.....ooooooo.....");
+}
+
+#[test]
+fn nothing_is_missing_until_its_day_has_passed() {
+    let mut l = new();
+    for month in 1..=12 {
+        rent(&mut l, 2026, &format!("{month}/20"));
+    }
+    let missing = |month, day| l.recurrings(2027, Date::new(2027, month, day).unwrap()).unwrap().missing;
+    assert_eq!([missing(1, 1), missing(1, 20), missing(1, 31)], [0, 0, 1]);
+    // まだ来ていない月は、抜けにしない
+    let all = l.recurrings(2027, Date::new(2027, 3, 10).unwrap()).unwrap();
+    let states: Vec<_> = all.items[0].months.iter().map(|m| m.state == MonthState::Missing).collect();
+    assert_eq!(states, [vec![true; 2], vec![false; 10]].concat());
+}
+
+#[test]
 fn split_entries_need_the_full_form() {
     let mut l = new();
     for date in ["1/27", "2/27", "3/27"] {

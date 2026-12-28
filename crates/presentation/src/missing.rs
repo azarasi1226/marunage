@@ -32,6 +32,9 @@ fn row(r: &RecurringView) -> Rule {
 pub fn show(app: &App, data: &Data) -> Result<()> {
     let all = find(app, &app.ledger.borrow(), app.year.get())?;
     data.set_missing(all.missing as i32);
+    let t = &app.today;
+    data.set_today_month(if app.year.get() == t.year { t.month.into() } else { 0 });
+    data.set_today_day(t.day.into());
     data.set_rules(list(all.items.iter().map(row)));
     *app.recurrings.borrow_mut() = all.items;
     Ok(())

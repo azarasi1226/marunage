@@ -21,7 +21,7 @@ mod stock;
 mod sync;
 mod theme;
 
-const MIGRATIONS: [&str; 15] = [
+const MIGRATIONS: [&str; 16] = [
     include_str!("../../migrations/0001_init.sql"),
     include_str!("../../migrations/0002_accounts.sql"),
     include_str!("../../migrations/0003_opening.sql"),
@@ -37,6 +37,7 @@ const MIGRATIONS: [&str; 15] = [
     include_str!("../../migrations/0013_papers.sql"),
     include_str!("../../migrations/0014_receipt_twins.sql"),
     include_str!("../../migrations/0015_bills.sql"),
+    include_str!("../../migrations/0016_doubts.sql"),
 ];
 
 pub struct SqliteLedger {

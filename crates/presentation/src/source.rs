@@ -148,11 +148,12 @@ pub fn show(app: &App, data: &Data) -> Result<()> {
     Ok(())
 }
 
-/// 除いた行の知らせ
+/// 除いた行と、合わない金額の知らせ
 fn left_out(s: &SourceView) -> String {
     let say = |n: usize, why: &str| (n > 0).then(|| format!("{why}{n}行を除きました"));
     let all = [say(s.old, "締めた年か使い始める前の"), say(s.unread, "日付か金額の読めない")];
-    all.into_iter().flatten().collect::<Vec<_>>().join("。")
+    let doubt = s.doubt.then(|| "残高か合計と合わないので、読み違いがあるかもしれません".into());
+    all.into_iter().flatten().chain(doubt).collect::<Vec<_>>().join("。")
 }
 
 /// 明細は件数、領収書は金額
@@ -292,13 +293,14 @@ fn is_paper(path: &Path) -> bool {
     PAPERS.contains(&kind.as_str())
 }
 
-fn add(app: &Rc<App>, paths: Vec<PathBuf>) {
+/// `table` なら、写真やPDFでも明細の一覧に出しておく。どちらなのかは、読むと決まる
+fn add(app: &Rc<App>, paths: Vec<PathBuf>, table: bool) {
     let mut intake = app.intake.borrow_mut();
     intake.error.clear();
     // 読めなかったものは、入れ直すか、自分で外すまで残す
     intake.passing.retain(|p| p.state != SAME && (p.state == READING || !paths.contains(&p.path)));
     for path in paths {
-        let receipt = is_paper(&path);
+        let receipt = !table && is_paper(&path);
         intake.passing.push(Passing { path: path.clone(), receipt, state: READING, note: String::new() });
         intake.queue.push_back(Task::Read(path));
     }
@@ -318,7 +320,8 @@ pub fn take_drops(app: &Rc<App>, window: &AppWindow) {
         match event {
             WindowEvent::HoveredFile(path) if open => {
                 window.set_page(4);
-                data.set_dropping(data.get_dropping() | if is_paper(path) { 1 } else { 2 });
+                // 写真とPDFは、領収書のことも明細のこともある
+                data.set_dropping(data.get_dropping() | if is_paper(path) { 3 } else { 2 });
             }
             WindowEvent::HoveredFileCancelled => data.set_dropping(0),
             WindowEvent::DroppedFile(path) => {
@@ -327,7 +330,7 @@ pub fn take_drops(app: &Rc<App>, window: &AppWindow) {
                     // 1つずつ届くので、そろってからまとめて入れる
                     if dropped.borrow().is_empty() {
                         let dropped = dropped.clone();
-                        Timer::single_shot(Duration::ZERO, move || add(&app, dropped.take()));
+                        Timer::single_shot(Duration::ZERO, move || add(&app, dropped.take(), false));
                     }
                     dropped.borrow_mut().push(path.clone());
                 }
@@ -346,10 +349,10 @@ pub fn wire(app: &Rc<App>, data: &Data) {
         let dialog = if receipt {
             dialog.add_filter("写真とPDF", &PAPERS)
         } else {
-            dialog.add_filter("CSVとExcel", &TABLES)
+            dialog.add_filter("明細", &[&TABLES[..], &PAPERS].concat())
         };
         if let Some(paths) = dialog.pick_files() {
-            add(&a, paths);
+            add(&a, paths, !receipt);
         }
     });
     let a = app.clone();

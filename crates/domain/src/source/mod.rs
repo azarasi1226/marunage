@@ -4,8 +4,10 @@ use crate::{
 };
 
 mod layout;
+mod paper;
 mod repository;
 pub use layout::{Layout, MoneyColumns};
+pub use paper::{PaperRow, PaperStatement};
 pub use repository::SourceRepository;
 
 /// 領収書の日付が、今年から何年前まで離れていてもよいか
@@ -73,6 +75,8 @@ pub struct Source {
     pub unread: usize,
     /// 締めた年か、使い始めより前なので除いた行の数
     pub old: usize,
+    /// 紙の明細で、残高か合計と合わないところがあるか
+    pub doubt: bool,
     pub state: SourceState,
 }
 
@@ -146,6 +150,22 @@ impl Source {
         Ok(Self { path: path.into(), ..Self::waiting(SourceKind::Receipt, name, digest, items) })
     }
 
+    /// 写真やPDFの明細
+    pub fn from_statement(
+        kind: SourceKind,
+        name: &str,
+        digest: &str,
+        statement: &PaperStatement,
+        today: Date,
+    ) -> Result<Self> {
+        let (items, unread) = statement.read(today);
+        if items.is_empty() {
+            return Err(Error::NotStatement);
+        }
+        let doubt = statement.is_doubtful();
+        Ok(Self { unread, doubt, ..Self::waiting(kind, name, digest, items) })
+    }
+
     fn waiting(kind: SourceKind, name: &str, digest: &str, items: Vec<SourceItem>) -> Self {
         Self {
             id: 0,
@@ -157,6 +177,7 @@ impl Source {
             items,
             unread: 0,
             old: 0,
+            doubt: false,
             state: SourceState::Waiting,
         }
     }

@@ -19,6 +19,8 @@ pub struct SourceView {
     pub unread: usize,
     /// 締めた年か、使い始めより前なので除いた行の数
     pub old: usize,
+    /// 紙の明細で、残高か合計と合わないところがあるか
+    pub doubt: bool,
 }
 
 pub trait SourcesQueryService {

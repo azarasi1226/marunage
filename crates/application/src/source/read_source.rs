@@ -86,12 +86,12 @@ where
     }
     let SourceFile { name, digest, path, content } = file;
     let mut accounts = store.accounts()?;
+    let opened = store.opening()?.filter(|e| !e.deleted).map(|e| e.body.date().year());
+    let first_year = opened.max(store.closed_through()?.map(|y| y + 1));
     Ok(Some(match content {
         SourceContent::Rows(rows) => {
-            let opened = store.opening()?.filter(|e| !e.deleted).map(|e| e.body.date().year());
-            let first_year = opened.max(store.closed_through()?.map(|y| y + 1));
             let own = find_account(&accounts, role_id(&accounts, Role::OwnerLoan)?)?.clone();
-            accounts.retain(|a| a.shown && a.role.is_none() && matches!(a.kind, Kind::Asset | Kind::Liability));
+            accounts.retain(is_wallet);
             ReadJob::Csv(CsvJob { name, digest, rows, wallets: accounts, own, first_year })
         }
         SourceContent::Paper(paper) => {
@@ -101,9 +101,14 @@ where
             let past = store.happened(today.year() - 1, today.year())?;
             let cash = find("現金").filter(|id| past.iter().any(|h| h.credits.contains(id))).unwrap_or(own);
             let card = find("未払金").unwrap_or(own);
-            ReadJob::Receipt(ReceiptJob { name, digest, path, paper, today, accounts, card, cash })
+            ReadJob::Receipt(ReceiptJob { name, digest, path, paper, today, card, cash, own, first_year, accounts })
         }
     }))
+}
+
+/// 明細の口座やカードとして、AIに選ばせる科目
+pub(super) fn is_wallet(a: &Account) -> bool {
+    a.shown && a.role.is_none() && matches!(a.kind, Kind::Asset | Kind::Liability)
 }
 
 impl ReadJob {

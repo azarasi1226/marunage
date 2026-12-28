@@ -276,6 +276,37 @@ fn receipts_are_sorted_together() {
     assert!(d.ledger.sources().unwrap().is_empty());
 }
 
+/// 通帳やカードの明細を、写真やPDFで入れる
+#[test]
+fn a_photo_of_a_statement_is_read_line_by_line() {
+    let mut d = Desk::new("passbook");
+    let png = |shade: u8| {
+        let mut out = std::io::Cursor::new(vec![]);
+        image::RgbImage::from_pixel(9, 9, image::Rgb([shade; 3])).write_to(&mut out, image::ImageFormat::Png).unwrap();
+        out.into_inner()
+    };
+    let book = ai(r#"{"statement": {"kind": "statement", "account": "普通預金", "total": null, "rows": [
+        {"date": "2027-01-05", "out": 5000, "in": null, "balance": 95000, "text": "デンキ"},
+        {"date": "2027-01-20", "out": null, "in": 30000, "balance": 125000, "text": "ヤマダ"},
+        {"date": null, "out": 100, "in": null, "balance": null, "text": "?"}]}}"#);
+    let id = d.read("a.png", png(1), &book).unwrap().unwrap();
+    assert!(book.asked.lock().unwrap()[0].guide.contains("普通預金"));
+    let s = d.first();
+    assert_eq!((s.kind, s.count, s.unread, s.doubt), (SourceKind::Csv, 2, 1, false));
+    d.sort(id, &ai(SORTED)).unwrap();
+    let set = d.ledger.pending().unwrap().remove(0);
+    assert_eq!((set.title.as_str(), set.drafts.len()), ("普通預金の明細 1/5〜1/20", 2));
+    assert!(set.drafts[0].paper.is_none());
+
+    // 残高が合わない
+    let wrong = ai(r#"{"statement": {"rows": [
+        {"date": "2027-02-05", "out": 5000, "in": null, "balance": 95000, "text": "デンキ"},
+        {"date": "2027-02-20", "out": 700, "in": null, "balance": 94000, "text": "ヤマダ"}]}}"#);
+    d.read("b.png", png(2), &wrong).unwrap();
+    assert!(d.first().doubt && d.first().account_id == 0);
+    assert_eq!(d.read("c.png", png(3), &ai(r#"{"statement": {"rows": []}}"#)), Err(Error::NotStatement));
+}
+
 /// 個人のお金で払ったことにした領収書と、カードの明細
 #[test]
 fn a_receipt_and_its_statement_are_twins() {

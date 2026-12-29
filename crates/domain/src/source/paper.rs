@@ -44,6 +44,7 @@ impl PaperStatement {
                     amount: Some(amount),
                     out,
                     text: r.text.trim().into(),
+                    done: false,
                 }),
                 (None, None) if r.date.is_none() => {}
                 _ => unread += 1,

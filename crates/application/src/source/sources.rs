@@ -17,10 +17,19 @@ pub struct SourceView {
     pub from: String,
     pub to: String,
     pub unread: usize,
-    /// 締めた年か、使い始めより前なので除いた行の数
+    /// 使い始めより前なので除いた行の数
     pub old: usize,
     /// 紙の明細で、残高か合計と合わないところがあるか
     pub doubt: bool,
+    /// 締めているので取り込めない年と、その行の数。古い順
+    pub closed: Vec<(u16, usize)>,
+}
+
+impl SourceView {
+    /// 締めているので取り込めない行の数
+    pub fn shut(&self) -> usize {
+        self.closed.iter().map(|(_, n)| n).sum()
+    }
 }
 
 pub trait SourcesQueryService {

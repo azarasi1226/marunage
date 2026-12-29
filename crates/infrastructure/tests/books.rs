@@ -320,6 +320,8 @@ fn draft_for_a_closed_year_is_refused() {
     assert!(matches!(l.approve(&[&sets[0].drafts[0].draft]), Err(Error::Closed(2027))));
     assert_eq!((l.entries(2027).unwrap().len(), l.pending().unwrap().len()), (1, 1));
     l.reopen(2027).unwrap();
+    // 締めを外したので、読み直した下書きは承認できる
+    let sets = l.pending().unwrap();
     l.approve(&[&sets[0].drafts[0].draft]).unwrap();
     drop((l, ai));
     std::fs::remove_dir_all(dir).unwrap();

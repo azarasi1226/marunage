@@ -169,6 +169,8 @@ pub struct Draft {
     pub twin: Option<i64>,
     /// 事業主貸と事業主借だけの案。個人の口座の、私用の支払いなど
     pub private: bool,
+    /// 締めた年の案なら、その年
+    pub closed: Option<u16>,
 }
 
 impl Draft {
@@ -185,6 +187,9 @@ impl Draft {
     fn revision(&self) -> Result<Revision> {
         if self.outdated {
             return Err(Error::Conflict);
+        }
+        if let Some(year) = self.closed {
+            return Err(Error::Closed(year));
         }
         if self.private {
             return Err(Error::Private);

@@ -191,6 +191,57 @@ fn bad_files_and_answers_change_nothing() {
     assert!(d.ledger.sources().unwrap().is_empty());
 }
 
+/// 締めた年の行は残しておき、締めを外したら、その行だけを取り込める
+#[test]
+fn rows_of_a_closed_year_are_left_until_it_opens() {
+    let mut d = Desk::new("closed");
+    let accounts = d.ledger.accounts().unwrap();
+    let id = |name: &str| accounts.iter().find(|a| a.name == name).unwrap().id;
+    let line = |side, account_id| LineInput { side, account_id, amount: "100".into() };
+    let lines = vec![line(Side::Debit, id("消耗品費")), line(Side::Credit, id("普通預金"))];
+    let old = EntryInput { date: "5/1".into(), summary: "見本".into(), partner: String::new(), lines };
+    d.ledger.register(2026, &old).unwrap();
+    d.ledger.close(2026).unwrap();
+
+    let only = "日付,内容,出金,入金\n2026/12/5,ﾔﾁﾝ,100,\n";
+    let shut = d.read("old.csv", only, &ai(LAYOUT)).unwrap().unwrap();
+    assert_eq!((d.first().count, d.first().closed), (1, vec![(2026, 1)]));
+    assert_eq!(d.sort(shut, &ai(SORTED)), Err(Error::Closed(2026)));
+    d.ledger.remove_source(shut).unwrap();
+
+    let mixed = "日付,内容,出金,入金\n2026/12/28,ﾄｳｷﾖｳﾃﾞﾝﾘﾖｸ,5000,\n2027/1/8,ｾﾌﾞﾝ,300,\n2027/1/9,ｶ)ヤマダ,,900\n";
+    let file = d.read("mix.csv", mixed, &ai(LAYOUT)).unwrap().unwrap();
+    assert_eq!((d.first().count, d.first().closed, d.first().old), (3, vec![(2026, 1)], 0));
+    let script = ai(SORTED);
+    d.sort(file, &script).unwrap();
+    assert!(!script.asked.lock().unwrap()[0].text.contains("ﾄｳｷﾖｳ"));
+    let set = d.ledger.pending().unwrap().remove(0);
+    assert_eq!((set.title.as_str(), set.drafts.len()), ("普通預金の明細 1/8〜1/9", 2));
+    // 締めた年へは、日付を直しても移せない
+    let lines = vec![line(Side::Debit, id("消耗品費")), line(Side::Credit, id("普通預金"))];
+    let back = EntryInput { date: "2026/12/28".into(), lines, ..old };
+    assert_eq!(d.ledger.edit_draft(&set.drafts[0].draft, 2027, &back, &[]), Err(Error::Closed(2026)));
+
+    assert_eq!(d.read("mix.csv", mixed, &ai("")), Err(Error::SameFile));
+    d.ledger.reopen(2026).unwrap();
+    // 却下した行は戻さない
+    d.ledger.reject(&[set.drafts[0].draft.id]).unwrap();
+    assert_eq!(d.read("mix.csv", mixed, &ai("")), Ok(None));
+    let s = d.first();
+    assert_eq!((s.id, s.count, s.total, s.closed.len(), s.from.as_str()), (file, 1, 5000, 0, "2026-12-28"));
+    d.sort(file, &ai(SORTED)).unwrap();
+    let left = d.ledger.pending().unwrap().pop().unwrap();
+    assert_eq!((left.drafts.len(), left.drafts[0].date().as_str()), (1, "2026-12-28"));
+    assert_eq!(d.read("mix.csv", mixed, &ai("")), Err(Error::SameFile));
+
+    // 下書きのあとに締めると、承認できない理由が付き、外すと消える
+    d.ledger.close(2026).unwrap();
+    let problem = |d: &Desk| d.ledger.pending().unwrap().pop().unwrap().drafts[0].draft.problem();
+    assert_eq!(problem(&d), Some(Error::Closed(2026)));
+    d.ledger.reopen(2026).unwrap();
+    assert_eq!(problem(&d), None);
+}
+
 /// 相手の名前だけでは分からない家賃などを、日にちと金額で見分けられるようにする
 #[test]
 fn regular_payments_are_shown_to_the_ai() {

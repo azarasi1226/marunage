@@ -1,6 +1,6 @@
 //! 取り込んだ明細と領収書。明細の1行や領収書の1枚が、下書き1件のもとになる。
 use crate::{
-    Account, Amount, Date, DraftBody, DraftLine, Error, Kind, NewDraft, Result, Role, Side, role_id,
+    Account, Amount, Date, DraftBody, DraftLine, Error, Kind, NewDraft, Result, Role, Side, check_open, role_id,
     text::without_dates,
 };
 
@@ -28,6 +28,8 @@ pub struct SourceItem {
     pub out: bool,
     /// 明細の原文
     pub text: String,
+    /// もう下書きにしたか。下書きを全部却下したファイルでは、もう一度仕分けられるので `false`
+    pub done: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -74,7 +76,7 @@ pub struct Source {
     pub items: Vec<SourceItem>,
     /// 日付か金額の、片方しか読めなかった行の数
     pub unread: usize,
-    /// 締めた年か、使い始めより前なので除いた行の数
+    /// 使い始めより前なので除いた行の数
     pub old: usize,
     /// 紙の明細で、残高か合計と合わないところがあるか
     pub doubt: bool,
@@ -125,7 +127,7 @@ impl Source {
         Ok(Self { unread, ..Self::waiting(kind, name, digest, items) })
     }
 
-    /// その年より前の行を除く。締めた年や、使い始める前の分は、下書きにしても承認できない
+    /// 使い始めの年より前の行を除く
     pub fn drop_before(&mut self, year: u16) -> Result<()> {
         let all = self.items.len();
         self.items.retain(|i| i.date.is_none_or(|d| d.year() >= year));
@@ -147,7 +149,7 @@ impl Source {
             if let (Some(paper), None) = (r.date, date) {
                 text = format!("{text} (紙の日付は{paper})");
             }
-            SourceItem { id: 0, row: i as i64 + 1, date, amount: r.total, out: true, text }
+            SourceItem { id: 0, row: i as i64 + 1, date, amount: r.total, out: true, text, done: false }
         };
         let items = receipts.into_iter().enumerate().map(item).collect();
         Ok(Self { path: path.into(), ..Self::waiting(SourceKind::Receipt, name, digest, items) })
@@ -197,13 +199,22 @@ impl Source {
         Ok(())
     }
 
-    /// 同じファイルを選び直した。全部却下したあとなら、もう一度仕分けられる
-    pub fn reopen(&mut self) -> Result<()> {
-        if self.state != SourceState::Rejected {
+    /// 同じファイルを選び直した。全部却下したか、締めていて残した行を今は取り込めるなら、もう一度仕分けられる。
+    /// `through` は、締めている一番新しい年
+    pub fn reopen(&mut self, through: Option<u16>) -> Result<()> {
+        let left = self.state == SourceState::Sorted && self.items.iter().any(|i| i.is_open(through));
+        if self.state != SourceState::Rejected && !left {
             return Err(Error::SameFile);
         }
         self.state = SourceState::Waiting;
         Ok(())
+    }
+
+    /// 仕分ける行だけにする。締めた年の行と、もう下書きにした行は残しておく
+    pub fn take_open(&mut self, through: Option<u16>) -> Result<()> {
+        let closed = self.items.iter().find_map(|i| i.closed_year(through));
+        self.items.retain(|i| i.is_open(through));
+        if self.items.is_empty() { Err(closed.map_or(Error::SameFile, Error::Closed)) } else { Ok(()) }
     }
 
     /// 最初の日と最後の日。1つも読めていなければ `None`
@@ -272,6 +283,15 @@ impl SourceItem {
     pub fn key(&self) -> String {
         source_key(&self.text)
     }
+
+    /// 締めた年の行なら、その年。日付が読めていなければ `None`
+    fn closed_year(&self, through: Option<u16>) -> Option<u16> {
+        self.date.map(Date::year).filter(|y| check_open(through, *y).is_err())
+    }
+
+    fn is_open(&self, through: Option<u16>) -> bool {
+        !self.done && self.closed_year(through).is_none()
+    }
 }
 
 /// 明細の原文から、数字や記号を除く
@@ -327,11 +347,30 @@ mod tests {
     #[test]
     fn a_file_is_sorted_once() {
         let mut s = source();
-        assert_eq!(s.reopen(), Err(Error::SameFile));
+        assert_eq!(s.reopen(None), Err(Error::SameFile));
         s.state = SourceState::Rejected;
-        s.reopen().unwrap();
+        s.reopen(None).unwrap();
         s.state = SourceState::Sorted;
-        assert_eq!((s.reopen(), s.drafts(&[], &[]).err()), (Err(Error::SameFile), Some(Error::SameFile)));
+        s.items.iter_mut().for_each(|i| i.done = true);
+        assert_eq!((s.reopen(None), s.drafts(&[], &[]).err()), (Err(Error::SameFile), Some(Error::SameFile)));
+    }
+
+    #[test]
+    fn rows_of_closed_years_wait() {
+        let mut s = source();
+        s.items[2].date = Date::new(2028, 1, 7).ok();
+        let mut shut = s.clone();
+        assert_eq!(shut.take_open(Some(2028)), Err(Error::Closed(2027)));
+        let mut open = s.clone();
+        open.take_open(Some(2027)).unwrap();
+        assert_eq!(open.items.iter().map(|i| i.row).collect::<Vec<_>>(), [s.items[2].row]);
+        // 締めを外すと、残した行だけを仕分けられる
+        s.items[2].done = true;
+        s.state = SourceState::Sorted;
+        assert_eq!(s.reopen(Some(2027)), Err(Error::SameFile));
+        s.reopen(None).unwrap();
+        s.take_open(None).unwrap();
+        assert_eq!(s.items.len(), 2);
     }
 
     #[test]

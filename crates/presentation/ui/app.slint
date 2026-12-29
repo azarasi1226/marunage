@@ -162,7 +162,10 @@ export component AppWindow inherits Window {
     in-out property <int> theme <=> Theme.chosen;
     in-out property <int> accent <=> Theme.picked;
     changed theme => { Theme.apply(); }
-    changed page => { Data.keep-typed(); }
+    changed page => {
+        Data.keep-typed();
+        if page == 0 { ReviewData.enter(); }
+    }
     changed tab => { Data.keep-typed(); }
     function move-year(to: int) {
         // 仕訳の入力の途中なら、切り替えずに知らせる
@@ -227,7 +230,8 @@ export component AppWindow inherits Window {
         VerticalLayout {
             horizontal-stretch: 1;
             if Data.fault != "": Text { text: Data.fault; color: Theme.remove; font-weight: 700; wrap: word-wrap; horizontal-alignment: center; }
-            if YearData.closed && root.page != 5: ClosedStrip { }
+            // AIまるなげは、選んでいる年に関係なく取り込む
+            if YearData.closed && root.page != 4 && root.page != 5: ClosedStrip { }
             if YearData.behind > 0 && YearData.late && root.page == 3: BehindStrip { }
             if root.page == 0: ReviewPage { }
             if root.page == 1: JournalPage { room: root.width - 218px - (root.chat && AiData.connected ? 340px : 48px); returning <=> root.returning; finished => { root.page = 2; } adding <=> root.adding; selected <=> root.selected; open-shares => { root.tab = 2; root.page = 5; } open-stock => { root.tab = 0; root.page = 3; } open-start => { root.tab = 0; root.page = 5; } }

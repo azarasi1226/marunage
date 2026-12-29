@@ -1,18 +1,30 @@
-use super::read_kind;
-use crate::sqlite::{SqliteLedger, storage};
+use super::{DONE, read_kind};
+use crate::sqlite::{SqliteLedger, closing::closed_through, storage};
 use application::{SourceView, SourcesQueryService};
-use domain::Result;
+use domain::{Result, check_open};
 
 impl SourcesQueryService for SqliteLedger {
     fn sources(&self) -> Result<Vec<SourceView>> {
-        let sql = "SELECT s.id, s.file_name, ifnull(s.account_id, 0), s.unread, count(*), ifnull(min(i.date), ''), ifnull(max(i.date), ''),
+        let sql = format!(
+            "SELECT s.id, s.file_name, ifnull(s.account_id, 0), s.unread, count(*), ifnull(min(i.date), ''), ifnull(max(i.date), ''),
                     ifnull(sum(abs(i.amount)), 0), s.kind,
-                    (SELECT description FROM source_items f WHERE f.source_id = s.id ORDER BY row_no LIMIT 1), s.bill, s.old, s.doubt
+                    (SELECT i.description FROM source_items i WHERE i.source_id = s.id AND NOT {DONE} ORDER BY i.row_no LIMIT 1), s.bill, s.old, s.doubt
                FROM sources s JOIN source_items i ON i.source_id = s.id
-              WHERE s.sorted_at IS NULL GROUP BY s.id ORDER BY s.id DESC";
+              WHERE s.sorted_at IS NULL AND NOT {DONE} GROUP BY s.id ORDER BY s.id DESC"
+        );
+        let years = format!(
+            "SELECT CAST(strftime('%Y', i.date) AS INTEGER) y, count(*) FROM source_items i
+              WHERE i.source_id = ? AND i.date IS NOT NULL AND NOT {DONE} GROUP BY y ORDER BY y"
+        );
+        let through = closed_through(&self.db)?;
         let read = || -> rusqlite::Result<Vec<_>> {
+            let mut years = self.db.prepare_cached(&years)?;
+            let mut closed = |id: i64| -> rusqlite::Result<Vec<(u16, usize)>> {
+                let all = years.query_map([id], |r| Ok((r.get(0)?, r.get::<_, i64>(1)? as usize)))?;
+                all.filter(|r| r.as_ref().map_or(true, |(y, _)| check_open(through, *y).is_err())).collect()
+            };
             self.db
-                .prepare_cached(sql)?
+                .prepare_cached(&sql)?
                 .query_map([], |r| {
                     Ok(SourceView {
                         id: r.get(0)?,
@@ -27,6 +39,7 @@ impl SourcesQueryService for SqliteLedger {
                         text: r.get(9)?,
                         old: r.get::<_, i64>(11)? as usize,
                         doubt: r.get(12)?,
+                        closed: closed(r.get(0)?)?,
                     })
                 })?
                 .collect()

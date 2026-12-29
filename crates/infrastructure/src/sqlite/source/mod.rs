@@ -23,6 +23,10 @@ fn read_state(r: &Row, sorted: usize, live: usize) -> rusqlite::Result<SourceSta
     })
 }
 
+/// 明細の行 `i` を、もう下書きにしたか。全部却下したファイルでは、もう一度仕分けられるので偽になる
+const DONE: &str = "(EXISTS (SELECT 1 FROM drafts d WHERE d.source_item_id = i.id) AND EXISTS (
+    SELECT 1 FROM drafts d JOIN source_items o ON o.id = d.source_item_id WHERE o.source_id = i.source_id AND d.status <> 'rejected'))";
+
 /// 仕分けたか、却下していない下書きがあるか
 const STATE: &str = "s.sorted_at IS NOT NULL, EXISTS (
     SELECT 1 FROM drafts d JOIN source_items i ON i.id = d.source_item_id WHERE i.source_id = s.id AND d.status <> 'rejected')";

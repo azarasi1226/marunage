@@ -1,4 +1,4 @@
-use super::{STATE, read_kind, read_state};
+use super::{DONE, STATE, read_kind, read_state};
 use crate::sqlite::{SqliteLedger, broken, storage};
 use domain::{Amount, Error, Result, Source, SourceItem, SourceKind, SourceRepository, SourceState};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
@@ -27,9 +27,9 @@ fn read(db: &Connection, column: &str, key: impl rusqlite::ToSql) -> Result<Opti
             .optional()?;
         let Some(source) = source else { return Ok(None) };
         let items = db
-            .prepare_cached(
-                "SELECT id, row_no, date, amount, description FROM source_items WHERE source_id=? ORDER BY row_no",
-            )?
+            .prepare_cached(&format!(
+                "SELECT id, row_no, date, amount, description, {DONE} FROM source_items i WHERE source_id=? ORDER BY row_no"
+            ))?
             .query_map([source.id], |r| {
                 let amount: Option<i64> = r.get(3)?;
                 Ok(SourceItem {
@@ -39,6 +39,7 @@ fn read(db: &Connection, column: &str, key: impl rusqlite::ToSql) -> Result<Opti
                     amount: amount.map(|n| Amount::new(n.abs()).map_err(broken)).transpose()?,
                     out: amount.is_none_or(|n| n < 0),
                     text: r.get(4)?,
+                    done: r.get(5)?,
                 })
             })?
             .collect::<rusqlite::Result<_>>()?;

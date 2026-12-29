@@ -70,24 +70,23 @@ pub struct CsvJob {
     wallets: Vec<Account>,
     /// 料金の一覧で、払ったところとして選んでおく科目
     own: Account,
-    /// これより前の年は、もう仕訳を入れられない
+    /// 使い始めの年。これより前の行は除く
     first_year: Option<u16>,
 }
 
-/// 同じファイルを取り込んでいれば断る。前の下書きを全部却下していれば、もう一度仕分けられるようにして `None` を返す
+/// 同じファイルを取り込んでいれば断る。まだ仕分けられる行があれば、もう一度仕分けられるようにして `None` を返す
 pub fn start_reading<S>(store: &mut S, file: SourceFile, today: Date) -> Result<Option<ReadJob>>
 where
     S: SourceRepository + AccountRepository + HappenedQueryService + OpeningRepository + ClosingRepository + ?Sized,
 {
     if let Some(mut same) = store.same_source(&file.digest)? {
-        same.reopen()?;
+        same.reopen(store.closed_through()?)?;
         store.save_source(&same)?;
         return Ok(None);
     }
     let SourceFile { name, digest, path, content } = file;
     let mut accounts = store.accounts()?;
-    let opened = store.opening()?.filter(|e| !e.deleted).map(|e| e.body.date().year());
-    let first_year = opened.max(store.closed_through()?.map(|y| y + 1));
+    let first_year = store.opening()?.filter(|e| !e.deleted).map(|e| e.body.date().year());
     Ok(Some(match content {
         SourceContent::Rows(rows) => {
             let own = find_account(&accounts, role_id(&accounts, Role::OwnerLoan)?)?.clone();

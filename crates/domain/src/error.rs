@@ -117,7 +117,7 @@ impl fmt::Display for Error {
             Self::BadBackup => write!(f, "このソフトのバックアップではないか、壊れています"),
             Self::NothingAsked => write!(f, "頼みたいことを入れてください"),
             Self::NotStatement => write!(f, "明細として読めませんでした"),
-            Self::OldRows => write!(f, "締めた年か、使い始める前の行しかありません"),
+            Self::OldRows => write!(f, "使い始める前の行しかありません"),
             Self::NoReceipt => write!(f, "領収書も明細も見つかりませんでした"),
             Self::BadPhoto => write!(f, "この写真は開けません。JPGかPNGにして入れてください"),
             Self::SameFile => write!(f, "取り込み済みのファイルです"),

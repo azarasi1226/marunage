@@ -26,8 +26,7 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
     let a = app.clone();
     data.on_switch_year(move |year| {
         if a.keep_typed() {
-            a.year.set(year as u16);
-            start_over(&a);
+            turn(&a, year as u16);
         }
     });
     let a = app.clone();
@@ -76,6 +75,12 @@ pub fn remains(app: &App, window: &AppWindow, year: u16) -> Result<()> {
     data.set_last_doubles(ledger.mistakes(year)?.doubles.len() as i32);
     data.set_last_waiting(review::left(app, year) as i32);
     Ok(())
+}
+
+/// 年を切り替える。打った内容は、先に保存しておく
+pub fn turn(app: &App, year: u16) {
+    app.year.set(year);
+    start_over(app);
 }
 
 /// 途中のものを閉じて、いまの年を読み直す

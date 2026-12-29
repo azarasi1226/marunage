@@ -1,9 +1,10 @@
 use super::read_draft;
-use crate::{Draft, DraftRepository, EntryInput, Result};
+use crate::{ClosingRepository, Draft, DraftRepository, EntryInput, Result};
+use domain::check_open;
 
-/// 承認する前に内容を直す。`others` は、科目だけを同じにする
+/// 承認する前に内容を直す。締めた年には移せない。`others` は、科目だけを同じにする
 pub fn edit_draft(
-    drafts: &mut dyn DraftRepository,
+    store: &mut (impl DraftRepository + ClosingRepository + ?Sized),
     seen: &Draft,
     year: u16,
     input: &EntryInput,
@@ -11,10 +12,13 @@ pub fn edit_draft(
 ) -> Result<()> {
     seen.editable()?;
     let body = read_draft(year, input)?;
+    if let Some(date) = body.date {
+        check_open(store.closed_through()?, date.year())?;
+    }
     let mut items = vec![];
     for other in others {
         items.push((*other, other.editable()?.clone().with_accounts_of(&body)));
     }
     items.push((seen, body));
-    drafts.edit_drafts(&items)
+    store.edit_drafts(&items)
 }

@@ -1,7 +1,7 @@
 use super::{DATA, ask};
 use crate::{
-    Account, AccountRepository, Ai, Date, DraftRepository, Error, HappenedQueryService, Kind, Result, Role, SourceKind,
-    SourceRepository,
+    Account, AccountRepository, Ai, ClosingRepository, Date, DraftRepository, Error, HappenedQueryService, Kind,
+    Result, Role, SourceKind, SourceRepository,
 };
 use domain::{
     Happened, NewDraft, NewDraftSet, Sorting, Source, SourceGroup, find_account, find_recurring, source_key,
@@ -80,12 +80,18 @@ pub struct Sorted {
     set: NewDraftSet,
 }
 
-/// 明細は1つずつ、領収書は何枚でもまとめて、1つの依頼にする
+/// 締めた年の行は含めない。明細は1つずつ、領収書は何枚でもまとめて、1つの依頼にする
 pub fn start_sorting<S>(store: &S, ids: &[i64], today: Date) -> Result<SortJob>
 where
-    S: SourceRepository + AccountRepository + PastItemsQueryService + HappenedQueryService + ?Sized,
+    S: SourceRepository + AccountRepository + PastItemsQueryService + HappenedQueryService + ClosingRepository + ?Sized,
 {
-    let sources = ids.iter().map(|id| store.find_source(*id)).collect::<Result<Vec<_>>>()?;
+    let through = store.closed_through()?;
+    let open = |id: &i64| {
+        let mut source = store.find_source(*id)?;
+        source.take_open(through)?;
+        Ok(source)
+    };
+    let sources = ids.iter().map(open).collect::<Result<Vec<_>>>()?;
     let kind = sources.first().ok_or(Error::Empty)?.kind;
     if sources.iter().any(|s| s.account_id == 0) {
         return Err(Error::NoWallet);

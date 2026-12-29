@@ -100,6 +100,7 @@ export global ReviewData {
     callback open-draft(int, int);
     in-out property <int> focus: -1; // 飛んできたカード。少しの間だけ色を付ける
     in-out property <length> focus-y;
+    callback enter(); // 承認待ちの画面に来た
     callback open-set(int); // 作った下書きを、承認待ちで開く
 }
 

@@ -50,6 +50,7 @@ impl Layout {
                     amount: Some(amount),
                     out,
                     text: format!("{} {}", self.label, join(row, &self.text, " ")).trim().into(),
+                    done: false,
                 }),
                 (None, None) => {}
                 _ => unread += 1,

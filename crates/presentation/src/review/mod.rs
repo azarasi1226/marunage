@@ -1,8 +1,8 @@
 //! 承認待ち。
 pub mod layout;
 
-use super::{App, day, list, split, yen};
-use crate::ui::{AppWindow, Card, CardSide, DraftForm, Group, Leg, Place, Request, ReviewData, SplitData};
+use super::{App, day, list, split, year, yen};
+use crate::ui::{AppWindow, Card, CardSide, DraftForm, Group, Leg, Place, Request, ReviewData, SplitData, YearData};
 use application::{Action, Draft, DraftSet, DraftView, EntryInput, Error, LineInput, LineView, Result, Side};
 use layout::{arrange, bundle, put_groups, reveal, show_moved};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
@@ -29,6 +29,7 @@ fn need(d: &DraftView) -> (i32, String) {
     match d.draft.problem() {
         None => (0, String::new()),
         Some(Error::Conflict) => (5, "仕訳が変わっている".into()),
+        Some(Error::Closed(year)) => (5, format!("{year}年は締めています")),
         Some(Error::Private) => (6, "私用とみた".into()),
         Some(Error::Twin(_)) => (2, "二重かも".into()),
         Some(Error::NoAccount) => (if blank == 1 && d.lines.len() == 2 { 1 } else { 4 }, "科目が不明".into()),
@@ -213,6 +214,28 @@ pub(crate) fn show(app: &App, window: &AppWindow) -> Result<()> {
     Ok(())
 }
 
+/// 開いている依頼の年に切り替える。年が混ざっていれば、件数の多い年にする
+pub(crate) fn follow(app: &App) {
+    app.with(|window| {
+        let now = app.year.get();
+        let mut years: HashMap<u16, usize> = HashMap::new();
+        for d in app.review.borrow().drafts() {
+            if let Some(year) = d.date().get(..4).and_then(|y| y.parse().ok()) {
+                *years.entry(year).or_default() += 1;
+            }
+        }
+        // 同じ件数なら、今の年のまま
+        let most = years.into_iter().max_by_key(|(year, n)| (*n, *year == now, *year)).map_or(now, |(year, _)| year);
+        let data = window.global::<YearData>();
+        let known = (data.get_oldest()..=data.get_newest()).contains(&i32::from(most));
+        // 書きかけの仕訳があれば、消さないように切り替えない
+        let writing = window.global::<SplitData>().get_dirty() && (window.get_adding() || window.get_selected() >= 0);
+        if most != now && known && !writing && app.keep_typed() {
+            year::turn(app, most);
+        }
+    });
+}
+
 fn render(app: &App, window: &AppWindow, desk: &Desk) {
     let data = window.global::<ReviewData>();
     let request = |s: &DraftSet| Request {
@@ -239,8 +262,13 @@ fn render(app: &App, window: &AppWindow, desk: &Desk) {
 
 /// 下書きを変えて、描き直す。`f` はうまくいったときの知らせを返す
 fn act(app: &App, f: impl FnOnce(&mut application::Ledger, &Desk) -> Result<String>) {
+    let current = app.review.borrow().current;
     let done = f(&mut app.ledger.borrow_mut(), &app.review.borrow());
     app.refresh();
+    if app.review.borrow().current != current {
+        // 片付いて、隣の依頼が開いた
+        follow(app);
+    }
     let notice = done.unwrap_or_else(|e| e.to_string());
     app.with(|window| window.global::<ReviewData>().set_notice(notice.into()));
 }
@@ -289,7 +317,11 @@ pub(crate) fn wire(app: &Rc<App>, window: &AppWindow) {
             data.set_notice("".into());
             render(&a, window, &desk);
         });
+        drop(desk);
+        follow(&a);
     });
+    let a = app.clone();
+    data.on_enter(move || follow(&a));
     let a = app.clone();
     data.on_rename(move |i, title| {
         act(&a, |ledger, desk| {
@@ -382,6 +414,9 @@ pub(crate) fn wire(app: &Rc<App>, window: &AppWindow) {
         let has = |s: &&DraftSet| s.drafts.iter().any(|d| Some(d.draft.id) == id);
         let Some(set) = desk.sets.iter().find(has).map(|s| s.id) else { return };
         desk.current = set;
+        drop(desk);
+        follow(&a);
+        let desk = a.review.borrow();
         a.with(|window| {
             let data = window.global::<ReviewData>();
             data.set_notice("".into());
@@ -400,6 +435,7 @@ pub(crate) fn wire(app: &Rc<App>, window: &AppWindow) {
             render(&a, window, &a.review.borrow());
             window.set_page(0);
         });
+        follow(&a);
     });
     wire_editor(app, window);
 }

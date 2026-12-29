@@ -121,6 +121,8 @@ pub fn show(app: &App, window: &AppWindow) -> Result<()> {
             SourceKind::Receipt => (&s.text).into(),
             _ => left_out(s).into(),
         },
+        warn: shut(s).into(),
+        shut: s.shut() == s.count,
         state: 0,
         receipt: s.kind == SourceKind::Receipt,
         account: app.index(s.account_id),
@@ -137,9 +139,20 @@ pub fn show(app: &App, window: &AppWindow) -> Result<()> {
 /// 除いた行と、合わない金額の知らせ
 fn left_out(s: &SourceView) -> String {
     let say = |n: usize, why: &str| (n > 0).then(|| format!("{why}{n}行を除きました"));
-    let all = [say(s.old, "締めた年か使い始める前の"), say(s.unread, "日付か金額の読めない")];
+    let all = [say(s.old, "使い始める前の"), say(s.unread, "日付か金額の読めない")];
     let doubt = s.doubt.then(|| "残高か合計と合わないので、読み違いがあるかもしれません".into());
     all.into_iter().flatten().chain(doubt).collect::<Vec<_>>().join("。")
+}
+
+/// 締めた年の分は取り込めないことの知らせ
+fn shut(s: &SourceView) -> String {
+    let years = s.closed.iter().map(|(y, _)| format!("{y}年")).collect::<Vec<_>>().join("と");
+    let unit = if s.kind == SourceKind::Receipt { "枚" } else { "件" };
+    match s.shut() {
+        0 => String::new(),
+        n if n == s.count => format!("{years}は締めているので、取り込めません"),
+        n => format!("{years}の{n}{unit}は、締めているので取り込めません"),
+    }
 }
 
 /// 明細は件数、領収書は金額
@@ -166,9 +179,9 @@ fn days(app: &App, s: &SourceView) -> String {
     }
 }
 
-/// 口座が決まっている
+/// 口座が決まっていて、取り込める行がある
 fn ready(s: &SourceView) -> bool {
-    s.account_id != 0
+    s.account_id != 0 && s.shut() < s.count
 }
 
 fn update(app: &App) {

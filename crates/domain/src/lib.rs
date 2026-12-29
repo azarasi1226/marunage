@@ -26,10 +26,10 @@ pub use account::{
 };
 pub use amount::Amount;
 pub use chat::{Chat, ChatRepository, Message};
-pub use closing::{ClosingRepository, Closings, carry_over, check_open};
+pub use closing::{ClosingRepository, Closings, carry_over, check_open, is_closed};
 pub use date::Date;
 pub use draft::{
-    Draft, DraftBody, DraftLine, DraftRepository, NewDraft, NewDraftSet, TWIN_DAYS, approve_all, check_year, read_title,
+    Draft, DraftBody, DraftLine, DraftRepository, NewDraft, NewDraftSet, TWIN_DAYS, approve_all, check_year,
 };
 pub use entry::{Action, Entry, EntryBody, EntryRepository, Line, Revision, Side};
 pub use error::{Error, Result};
@@ -40,7 +40,7 @@ pub use ratio::{BusinessRatio, Ratio, RatioRepository};
 pub use recurring::{Happened, MonthState, Recurring, RecurringKey, Watch, WatchRepository, find_recurring};
 pub use source::{
     Layout, MoneyColumns, PaperRow, PaperStatement, Receipt, Sorting, Source, SourceGroup, SourceItem, SourceKind,
-    SourceRepository, SourceState, source_key,
+    SourceRepository, source_key,
 };
 pub use stock::{Stock, StockRepository};
 pub use year::{AutoEntry, AutoKind, AutoLine, Balances, Year};

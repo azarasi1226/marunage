@@ -1,28 +1,29 @@
-use super::{DONE, STATE, read_kind, read_state};
-use crate::sqlite::{SqliteLedger, broken, storage};
-use domain::{Amount, Error, Result, Source, SourceItem, SourceKind, SourceRepository, SourceState};
-use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use super::{DONE, kind_text, read_kind};
+use crate::sqlite::{NOW, SqliteLedger, broken, read_date, read_text, storage};
+use domain::{Amount, Error, Result, Source, SourceItem, SourceRepository};
+use rusqlite::{Connection, OptionalExtension, params};
 
 fn read(db: &Connection, column: &str, key: impl rusqlite::ToSql) -> Result<Option<Source>> {
     let sql = format!(
-        "SELECT s.id, s.file_name, s.sha256, ifnull(s.account_id, 0), s.unread, s.kind, ifnull(s.path, ''), {STATE}, s.bill, s.old, s.doubt, s.year FROM sources s WHERE {column}=?"
+        "SELECT id, kind, file_name, path, sha256, year, ifnull(account_id, 0), unread, old, doubt, sorted_at IS NULL
+           FROM sources WHERE {column}=?"
     );
     let read = || {
         let source = db
             .query_row(&sql, [key], |r| {
                 Ok(Source {
                     id: r.get(0)?,
-                    name: r.get(1)?,
-                    digest: r.get(2)?,
-                    account_id: r.get(3)?,
+                    kind: read_kind(r, 1)?,
+                    name: r.get(2)?,
+                    path: read_text(r, 3)?,
+                    digest: r.get(4)?,
+                    year: r.get(5)?,
+                    account_id: r.get(6)?,
                     items: vec![],
-                    unread: r.get::<_, i64>(4)? as usize,
-                    kind: read_kind(r, 5, 9)?,
-                    path: r.get(6)?,
-                    state: read_state(r, 7, 8)?,
-                    old: r.get::<_, i64>(10)? as usize,
-                    doubt: r.get(11)?,
-                    year: r.get(12)?,
+                    unread: r.get::<_, i64>(7)? as usize,
+                    old: r.get::<_, i64>(8)? as usize,
+                    doubt: r.get(9)?,
+                    waiting: r.get(10)?,
                 })
             })
             .optional()?;
@@ -36,7 +37,7 @@ fn read(db: &Connection, column: &str, key: impl rusqlite::ToSql) -> Result<Opti
                 Ok(SourceItem {
                     id: r.get(0)?,
                     row: r.get(1)?,
-                    date: r.get::<_, Option<String>>(2)?.map(|d| d.parse().map_err(broken)).transpose()?,
+                    date: read_date(r, 2)?,
                     amount: amount.map(|n| Amount::new(n.abs()).map_err(broken)).transpose()?,
                     out: amount.is_none_or(|n| n < 0),
                     text: r.get(4)?,
@@ -51,29 +52,27 @@ fn read(db: &Connection, column: &str, key: impl rusqlite::ToSql) -> Result<Opti
 
 impl SourceRepository for SqliteLedger {
     fn find_source(&self, id: i64) -> Result<Source> {
-        read(&self.db, "s.id", id)?.ok_or(Error::Conflict)
+        read(&self.db, "id", id)?.ok_or(Error::Conflict)
     }
 
     fn same_source(&self, digest: &str) -> Result<Option<Source>> {
-        read(&self.db, "s.sha256", digest)
+        read(&self.db, "sha256", digest)
     }
 
     /// 明細の行は、最初に保存したあとは変わらない
     fn save_source(&mut self, s: &Source) -> Result<i64> {
         let account = Some(s.account_id).filter(|id| *id != 0);
-        let tx = self.db.transaction_with_behavior(TransactionBehavior::Immediate).map_err(storage)?;
+        let tx = self.begin()?;
         if s.id != 0 {
-            let waiting = s.state == SourceState::Waiting;
             let sql = "UPDATE sources SET account_id=?, year=?, sorted_at=CASE WHEN ? THEN NULL ELSE sorted_at END WHERE id=?";
-            tx.execute(sql, params![account, s.year, waiting, s.id]).map_err(storage)?;
+            tx.execute(sql, params![account, s.year, s.waiting, s.id]).map_err(storage)?;
             tx.commit().map_err(storage)?;
             return Ok(s.id);
         }
-        let kind = if s.kind == SourceKind::Receipt { "receipt" } else { "csv" };
         let path = Some(&s.path).filter(|p| !p.is_empty());
         tx.execute(
-            "INSERT INTO sources (kind, file_name, sha256, account_id, unread, path, bill, old, doubt, year) VALUES (?,?,?,?,?,?,?,?,?,?)",
-            params![kind, s.name, s.digest, account, s.unread as i64, path, s.kind == SourceKind::Bill, s.old as i64, s.doubt, s.year],
+            "INSERT INTO sources (kind, file_name, path, sha256, year, account_id, unread, old, doubt) VALUES (?,?,?,?,?,?,?,?,?)",
+            params![kind_text(s.kind), s.name, path, s.digest, s.year, account, s.unread as i64, s.old as i64, s.doubt],
         )
         .map_err(storage)?;
         let id = tx.last_insert_rowid();
@@ -90,16 +89,15 @@ impl SourceRepository for SqliteLedger {
     }
 
     fn delete_source(&mut self, id: i64) -> Result<()> {
-        let tx = self.db.transaction_with_behavior(TransactionBehavior::Immediate).map_err(storage)?;
-        let source = read(&tx, "s.id", id)?.ok_or(Error::Conflict)?;
-        if source.state != SourceState::Waiting {
+        let tx = self.begin()?;
+        let source = read(&tx, "id", id)?.ok_or(Error::Conflict)?;
+        if !source.waiting {
             return Err(Error::Conflict);
         }
         // 前に却下した下書きが行を指していれば消せないので、却下したあとの状態に戻す
         let used = "SELECT 1 FROM drafts d JOIN source_items i ON i.id = d.source_item_id WHERE i.source_id=?";
         if tx.prepare(used).and_then(|mut st| st.exists([id])).map_err(storage)? {
-            tx.execute("UPDATE sources SET sorted_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?", [id])
-                .map_err(storage)?;
+            tx.execute(&format!("UPDATE sources SET sorted_at={NOW} WHERE id=?"), [id]).map_err(storage)?;
         } else {
             tx.execute("DELETE FROM source_items WHERE source_id=?", [id]).map_err(storage)?;
             tx.execute("DELETE FROM sources WHERE id=?", [id]).map_err(storage)?;

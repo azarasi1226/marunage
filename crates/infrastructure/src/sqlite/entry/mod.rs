@@ -1,7 +1,9 @@
 //! 仕訳。
+use crate::sqlite::{SqliteLedger, read_text};
 use application::{EntryView, LineView};
-use domain::{Action, Side};
+use domain::{AccountRepository, Action, Result, Side};
 use rusqlite::{Connection, Row};
+use std::collections::HashMap;
 
 mod entries;
 mod history;
@@ -57,15 +59,37 @@ pub(super) fn views(db: &Connection, sql: &str, args: impl rusqlite::Params) -> 
     Ok(views)
 }
 
+/// 科目の番号と、今の名前
+pub(super) struct Names(HashMap<i64, String>);
+
+impl Names {
+    pub fn read(ledger: &SqliteLedger) -> Result<Self> {
+        Ok(Self(ledger.accounts()?.into_iter().map(|a| (a.id, a.name.to_string())).collect()))
+    }
+
+    /// 選んでいなければ空
+    pub fn of(&self, id: i64) -> String {
+        self.0.get(&id).cloned().unwrap_or_default()
+    }
+
+    /// 版には登録したときの名前が残っているので、今の名前にそろえる
+    pub fn renew(&self, view: &mut EntryView) {
+        for l in &mut view.lines {
+            if let Some(name) = self.0.get(&l.account_id) {
+                l.account_name.clone_from(name);
+            }
+        }
+    }
+}
+
 fn view(r: &Row) -> rusqlite::Result<EntryView> {
-    let text = |i| Ok::<_, rusqlite::Error>(r.get::<_, Option<String>>(i)?.unwrap_or_default());
     Ok(EntryView {
         no: r.get(0)?,
         rev: r.get(1)?,
         action: read_action(r, 2)?,
-        date: text(3)?,
-        summary: text(4)?,
-        partner: text(5)?,
+        date: read_text(r, 3)?,
+        summary: read_text(r, 4)?,
+        partner: read_text(r, 5)?,
         recorded_at: r.get(6)?,
         lines: vec![],
     })

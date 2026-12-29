@@ -33,7 +33,7 @@ pub fn propose(
         Proposal::Delete { no, rev } => NewDraft::delete(*no, *rev, &i.reason),
     };
     let list = inputs.iter().map(draft).collect::<Result<Vec<_>>>()?;
-    if only.is_some() {
+    if let Some(only) = only {
         check_year(only, year)?;
         for draft in &list {
             let old = draft.target().map(|(no, _)| store.find_entry(no)).transpose()?.flatten();

@@ -1,5 +1,5 @@
 //! バックアップ。帳簿のファイルをそのまま写すと、書きかけのものが混じるので、SQLiteの機能で写す。
-use super::{SqliteLedger, migrate, storage};
+use super::{SqliteLedger, file_error, migrate::migrate, storage};
 use application::{Backup, BackupStore, Result};
 use domain::Error;
 use rusqlite::{Connection, OpenFlags, OptionalExtension, backup::Backup as Copy, params};
@@ -9,9 +9,8 @@ use std::{
     time::Duration,
 };
 
-fn file_error(e: io::Error) -> Error {
-    Error::Storage(e.to_string())
-}
+/// 保存先のフォルダを残す、設定の名前
+const FOLDER: &str = "backup_folder";
 
 fn read(path: &Path) -> rusqlite::Result<Connection> {
     Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX)
@@ -62,23 +61,16 @@ fn read_name(path: PathBuf) -> Option<Backup> {
 
 impl BackupStore for SqliteLedger {
     fn backup_folder(&self) -> Result<PathBuf> {
-        let sql = "SELECT value FROM preferences WHERE name='backup_folder'";
-        let chosen: Option<String> = self.db.query_row(sql, [], |r| r.get(0)).optional().map_err(storage)?;
-        Ok(chosen.map_or_else(|| self.backup_folder.clone(), PathBuf::from))
+        Ok(self.preference(FOLDER)?.map_or_else(|| self.backup_folder.clone(), PathBuf::from))
     }
 
     fn set_backup_folder(&mut self, folder: &Path) -> Result<()> {
         // 初めの場所のままなら残さない。ほかのPCに戻したとき、そのPCの初めの場所を使う
         if folder == self.backup_folder {
-            return self
-                .db
-                .execute("DELETE FROM preferences WHERE name='backup_folder'", [])
-                .map(|_| ())
-                .map_err(storage);
+            return self.clear_preference(FOLDER);
         }
         let text = folder.to_str().ok_or_else(|| Error::Storage("フォルダの名前が読めません".into()))?;
-        let sql = "INSERT INTO preferences VALUES ('backup_folder', ?1) ON CONFLICT (name) DO UPDATE SET value=?1";
-        self.db.execute(sql, [text]).map(|_| ()).map_err(storage)
+        self.set_preference(FOLDER, text)
     }
 
     fn changed(&self) -> bool {

@@ -4,20 +4,18 @@ use application::{
     ProfitForm, Result, Sheet, Side, format_yen,
 };
 use serde_json::{Value, json};
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use typeset::{arrange, failed};
 use typst::{
-    Library, LibraryExt, World,
-    diag::{FileError, FileResult, SourceDiagnostic},
-    foundations::{Bytes, Content, Datetime, Dict, Duration, IntoValue, Label, Selector},
+    foundations::{Content, Label, Selector},
     introspection::Introspector,
-    syntax::{FileId, Source},
-    text::{Font, FontBook},
-    utils::{LazyHash, PicoStr},
+    utils::PicoStr,
 };
-
 use typst_layout::PagedDocument;
 use typst_pdf::PdfOptions;
 use typst_render::RenderOptions;
+
+mod typeset;
 
 /// 紙面で共通に使う見た目
 const STYLE: &str = include_str!("print/style.typ");
@@ -25,16 +23,6 @@ const PROFIT_STATEMENT: &str = include_str!("print/profit_statement.typ");
 const BALANCE_SHEET: &str = include_str!("print/balance_sheet.typ");
 const JOURNAL: &str = include_str!("print/journal.typ");
 const LEDGER: &str = include_str!("print/ledger.typ");
-
-/// 使う書体。標準と太字の組で、先にあるものを使う。最後の1組はテスト用
-const FONTS: [(&str, &str); 6] = [
-    ("BIZ-UDGothicR.ttc", "BIZ-UDGothicB.ttc"),
-    ("YuGothR.ttc", "YuGothB.ttc"),
-    ("meiryo.ttc", "meiryob.ttc"),
-    ("msgothic.ttc", "msgothic.ttc"),
-    ("ヒラギノ角ゴシック W3.ttc", "ヒラギノ角ゴシック W6.ttc"),
-    ("NotoSansCJK-Regular.ttc", "NotoSansCJK-Bold.ttc"),
-];
 
 pub struct PdfPrinter;
 
@@ -48,7 +36,7 @@ impl Printer for PdfPrinter {
             "closed": printout.closed,
             "profit": profit(&printout.profit),
             "balance": balance(&printout.balance),
-            "ledger": ledger(printout),
+            "ledger": books(printout),
         });
         let layout = sheets.iter().map(|sheet| match sheet {
             Sheet::ProfitStatement => PROFIT_STATEMENT,
@@ -174,7 +162,8 @@ fn account(a: &LedgerAccount) -> Value {
     })
 }
 
-fn ledger(p: &Printout) -> Value {
+/// 仕訳帳と総勘定元帳
+fn books(p: &Printout) -> Value {
     let sum =
         |side| -> i64 { p.journal.iter().flat_map(|r| &r.lines).filter(|l| l.side == side).map(|l| l.amount).sum() };
     let legs = |lines: &[LineView], side| -> Vec<_> {
@@ -201,76 +190,4 @@ fn ledger(p: &Printout) -> Value {
         "credit": yen(sum(Side::Credit)),
         "accounts": accounts,
     })
-}
-
-/// 珍しい漢字や絵文字など、上の書体にない文字に使う
-const SPARES: [&str; 5] = ["YuGothR.ttc", "seguisym.ttf", "seguiemj.ttf", "Apple Symbols.ttf", "Apple Color Emoji.ttc"];
-
-/// 標準と太字の書体と、あれば予備の書体を読む
-fn fonts() -> Result<Vec<Font>> {
-    let windows = std::env::var_os("WINDIR").map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
-    // Windows、Mac、テストに使うLinuxの順
-    let folders = [windows.join("Fonts"), "/System/Library/Fonts".into(), "/usr/share/fonts/opentype/noto".into()];
-    let read = |path: PathBuf| std::fs::read(path).ok().and_then(|data| Font::new(Bytes::new(data), 0));
-    let pairs = FONTS.iter().flat_map(|pair| folders.iter().map(move |f| (f.join(pair.0), f.join(pair.1))));
-    let mut fonts = pairs
-        .into_iter()
-        .find_map(|(plain, bold)| Some(vec![read(plain)?, read(bold)?]))
-        .ok_or_else(|| Error::Print("日本語の書体が見つかりません".into()))?;
-    fonts.extend(SPARES.iter().filter_map(|name| folders.iter().find_map(|f| read(f.join(name)))));
-    Ok(fonts)
-}
-
-/// Typstに渡すもの。ファイルやネットワークは見せない
-struct Desk {
-    library: LazyHash<Library>,
-    book: LazyHash<FontBook>,
-    fonts: Vec<Font>,
-    main: Source,
-}
-
-impl World for Desk {
-    fn library(&self) -> &LazyHash<Library> {
-        &self.library
-    }
-    fn book(&self) -> &LazyHash<FontBook> {
-        &self.book
-    }
-    fn main(&self) -> FileId {
-        self.main.id()
-    }
-    fn source(&self, id: FileId) -> FileResult<Source> {
-        if id == self.main.id() { Ok(self.main.clone()) } else { Err(FileError::AccessDenied) }
-    }
-    fn file(&self, _: FileId) -> FileResult<Bytes> {
-        Err(FileError::AccessDenied)
-    }
-    fn font(&self, index: usize) -> Option<Font> {
-        self.fonts.get(index).cloned()
-    }
-    fn today(&self, _: Option<Duration>) -> Option<Datetime> {
-        None
-    }
-}
-
-fn failed(e: &SourceDiagnostic) -> Error {
-    Error::Print(e.message.to_string())
-}
-
-/// 紙面に並べる。摘要などの文字は、命令として読まれないように、データとして渡す
-fn arrange(layout: &str, data: &Value) -> Result<PagedDocument> {
-    let fonts = fonts()?;
-    let mut inputs = Dict::new();
-    inputs.insert("data".into(), data.to_string().into_value());
-    inputs.insert("font".into(), fonts[0].info().family.as_str().into_value());
-    let desk = Desk {
-        library: LazyHash::new(Library::builder().with_inputs(inputs).build()),
-        book: LazyHash::new(FontBook::from_fonts(&fonts)),
-        fonts,
-        main: Source::detached(layout),
-    };
-    let document = typst::compile(&desk).output.map_err(|e| failed(&e[0]));
-    // 使い終わった計算の控えを、メモリーに残さない
-    typst::comemo::evict(0);
-    document
 }

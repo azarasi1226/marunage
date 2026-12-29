@@ -68,10 +68,6 @@ impl Assistant {
         entry::find_entries(&*self.store, year, filter)
     }
 
-    pub fn entries(&self, year: u16) -> Result<Vec<EntryView>> {
-        entry::entries(&*self.store, year)
-    }
-
     pub fn history(&self, no: i64) -> Result<Vec<EntryView>> {
         entry::history(&*self.store, no)
     }

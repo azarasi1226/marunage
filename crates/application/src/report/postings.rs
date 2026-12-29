@@ -48,13 +48,13 @@ where
         + ?Sized,
 {
     let (y, _) = load_year(store, year)?;
-    let rows = journal(&y, year, store.entries(year)?)?;
+    let rows = journal(&y, store.entries(year)?)?;
     Ok(post(&rows, find_account(&y.accounts, account_id)?))
 }
 
 /// 年初の残高、人が入れた仕訳、年末の自動の仕訳の順に並べる
-pub(super) fn journal(y: &Year, year: u16, entries: Vec<EntryView>) -> Result<Vec<JournalRow>> {
-    let autos = auto_entries(y, year)?.into_iter().enumerate();
+pub(super) fn journal(y: &Year, entries: Vec<EntryView>) -> Result<Vec<JournalRow>> {
+    let autos = auto_entries(y)?.into_iter().enumerate();
     let (first, last): (Vec<_>, Vec<_>) = autos
         .map(|(i, a)| {
             let summary = a.name();

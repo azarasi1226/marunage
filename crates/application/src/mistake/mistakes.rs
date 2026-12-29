@@ -1,16 +1,9 @@
 use crate::{AccountRepository, ClosingRepository, DistinctRepository, Double, Result, Typo, account::accounts_label};
-use domain::{Booked, find_doubles, find_typos};
+use domain::{Booked, find_doubles, find_typos, is_closed};
 
 pub trait BookedQueryService {
     /// `from` 年から `to` 年までの、今ある仕訳。日付の順。使い始めの残高は含めない
     fn booked(&self, from: u16, to: u16) -> Result<Vec<Booked>>;
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TypoView {
-    pub typo: Typo,
-    /// 前の同じところ、違うところ(少ないほう、多いほう)、後ろの同じところ
-    pub parts: [String; 4],
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -22,7 +15,7 @@ pub struct DoubleView {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Mistakes {
-    pub typos: Vec<TypoView>,
+    pub typos: Vec<Typo>,
     pub doubles: Vec<DoubleView>,
     /// 「このままでいい」と決めた表記ゆれ。仕訳は入っていない
     pub kept_typos: Vec<Typo>,
@@ -35,7 +28,7 @@ pub fn mistakes(
     store: &(impl BookedQueryService + AccountRepository + ClosingRepository + DistinctRepository + ?Sized),
     year: u16,
 ) -> Result<Mistakes> {
-    if store.closed_through()?.is_some_and(|closed| year <= closed) {
+    if is_closed(store.closed_through()?, year) {
         return Ok(Mistakes::default());
     }
     let (accounts, distinct) = (store.accounts()?, store.distinct()?);
@@ -49,7 +42,7 @@ pub fn mistakes(
         Some(DoubleView { accounts: accounts_label(&accounts, &item.debits, &item.credits), double })
     };
     Ok(Mistakes {
-        typos: typos.into_iter().map(|typo| TypoView { parts: typo.parts(), typo }).collect(),
+        typos,
         doubles: find_doubles(&of_year, &distinct).into_iter().filter_map(view).collect(),
         kept_typos,
         kept_doubles: distinct.doubles(&of_year),

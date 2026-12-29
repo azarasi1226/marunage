@@ -1,7 +1,8 @@
 //! 年末の在庫。
-use super::{SqliteLedger, broken, closing::check_open, storage};
+use super::{SqliteLedger, broken, closing::check_open, setting_log::log, storage};
 use domain::{Result, Stock, StockRepository};
-use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use rusqlite::{Connection, OptionalExtension, params};
+use serde_json::json;
 
 fn find(db: &Connection, year: u16) -> Result<Option<Stock>> {
     db.query_row("SELECT amount FROM stocks WHERE year=?", [year], |r| Stock::new(r.get(0)?).map_err(broken))
@@ -15,7 +16,7 @@ impl StockRepository for SqliteLedger {
     }
 
     fn set_stock(&mut self, year: u16, stock: Option<Stock>) -> Result<()> {
-        let tx = self.db.transaction_with_behavior(TransactionBehavior::Immediate).map_err(storage)?;
+        let tx = self.begin()?;
         check_open(&tx, year)?;
         let old = find(&tx, year)?;
         if old == stock {
@@ -29,15 +30,9 @@ impl StockRepository for SqliteLedger {
             ),
             None => tx.execute("DELETE FROM stocks WHERE year=?", [year]),
         }
-        .and_then(|_| {
-            tx.execute(
-                "INSERT INTO setting_log (target, target_key, before_json, after_json)
-                 VALUES ('stocks', ?1, iif(?2 IS NULL, NULL, json_object('amount', ?2)),
-                                       iif(?3 IS NULL, NULL, json_object('amount', ?3)))",
-                params![year.to_string(), old, new],
-            )
-        })
         .map_err(storage)?;
+        let json = |yen| json!({"amount": yen}).to_string();
+        log(&tx, "stocks", &year.to_string(), old.map(json), new.map(json))?;
         tx.commit().map_err(storage)
     }
 }

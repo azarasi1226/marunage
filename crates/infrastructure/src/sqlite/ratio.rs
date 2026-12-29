@@ -1,7 +1,8 @@
 //! 家事按分の割合。
-use super::{SqliteLedger, broken, closing::check_open, storage};
+use super::{SqliteLedger, broken, closing::check_open, setting_log::log, storage};
 use domain::{BusinessRatio, Ratio, RatioRepository, Result};
-use rusqlite::{OptionalExtension, TransactionBehavior, params};
+use rusqlite::{OptionalExtension, params};
+use serde_json::json;
 
 impl RatioRepository for SqliteLedger {
     fn ratios(&self, year: u16) -> Result<Vec<Ratio>> {
@@ -20,7 +21,7 @@ impl RatioRepository for SqliteLedger {
 
     fn set_ratio(&mut self, year: u16, (account, ratio): Ratio) -> Result<()> {
         let ratio = ratio.bp();
-        let tx = self.db.transaction_with_behavior(TransactionBehavior::Immediate).map_err(storage)?;
+        let tx = self.begin()?;
         check_open(&tx, year)?;
         let old: Option<u16> = tx
             .query_row(
@@ -38,15 +39,9 @@ impl RatioRepository for SqliteLedger {
              ON CONFLICT (year, account_id) DO UPDATE SET ratio_bp=?3",
             params![year, account, ratio],
         )
-        .and_then(|_| {
-            tx.execute(
-                "INSERT INTO setting_log (target, target_key, before_json, after_json)
-                 VALUES ('business_ratios', ?1 || '/' || ?2,
-                         iif(?3 IS NULL, NULL, json_object('ratio_bp', ?3)), json_object('ratio_bp', ?4))",
-                params![year, account, old, ratio],
-            )
-        })
         .map_err(storage)?;
+        let json = |bp| json!({"ratio_bp": bp}).to_string();
+        log(&tx, "business_ratios", &format!("{year}/{account}"), old.map(json), Some(json(ratio)))?;
         tx.commit().map_err(storage)
     }
 }

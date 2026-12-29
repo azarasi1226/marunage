@@ -18,8 +18,8 @@ fn key(name: String, accounts: &str) -> rusqlite::Result<RecurringKey> {
     Ok(RecurringKey { name, debits: ids(debits)?, credits: ids(credits)? })
 }
 
-fn month(r: &Row, i: usize) -> rusqlite::Result<Option<Month>> {
-    r.get::<_, Option<String>>(i)?.map(|s| s.parse().map_err(broken)).transpose()
+fn month(r: &Row) -> rusqlite::Result<Month> {
+    r.get::<_, String>(0)?.parse().map_err(broken)
 }
 
 impl WatchRepository for SqliteLedger {
@@ -34,8 +34,7 @@ impl WatchRepository for SqliteLedger {
             let skipped = self
                 .db
                 .prepare_cached("SELECT month FROM watch_skips WHERE watch_id=?")?
-                .query_map([id], |r| month(r, 0))?
-                .filter_map(rusqlite::Result::transpose)
+                .query_map([id], month)?
                 .collect::<rusqlite::Result<_>>()?;
             Ok(Watch { skipped, hidden })
         };

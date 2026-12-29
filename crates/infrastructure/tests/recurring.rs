@@ -1,10 +1,8 @@
 //! 抜け漏れ。見つける決まりそのものはdomainで確かめ、ここでは帳簿とのつながりを確かめる
 use application::{Date, EntryInput, Ledger, LineInput, MonthState, RecurringView, Side};
-use infrastructure::SqliteLedger;
+use common::new_ledger as new;
 
-fn new() -> Ledger {
-    Ledger::new(Box::new(SqliteLedger::in_memory().unwrap()))
-}
+mod common;
 
 fn put(l: &mut Ledger, year: u16, date: &str, summary: &str, legs: &[(Side, &str, &str)]) -> i64 {
     let accounts = l.all_accounts().unwrap();

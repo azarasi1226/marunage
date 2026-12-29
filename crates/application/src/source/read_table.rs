@@ -1,36 +1,8 @@
-use super::{DATA, ask, read_receipt::ReceiptJob};
-use crate::{
-    Account, AccountRepository, Ai, ClosingRepository, Date, Error, HappenedQueryService, Kind, OpeningRepository,
-    Paper, Result, Role, SourceKind, SourceRepository,
-};
-use domain::{Layout, MoneyColumns, Source, check_open, find_account, role_id};
+use super::{DATA, Terms, ask, statement_kind};
+use crate::{Ai, Result};
+use domain::{Layout, MoneyColumns, Source};
 use serde::Deserialize;
-use std::{fmt::Write, path::Path, sync::atomic::AtomicBool};
-
-/// 開いたファイル
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SourceFile {
-    pub name: String,
-    /// 中身の照合値
-    pub digest: String,
-    pub path: String,
-    pub content: SourceContent,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SourceContent {
-    /// 明細の行
-    Rows(Vec<Vec<String>>),
-    /// 領収書
-    Paper(Paper),
-}
-
-/// このPCにある、明細と領収書のファイル
-pub trait SourceFiles: Send + Sync {
-    fn open(&self, path: &Path) -> Result<SourceFile>;
-    /// 領収書を、いつものソフトで開いて見せる
-    fn show(&self, path: &Path) -> Result<()>;
-}
+use std::{fmt::Write, sync::atomic::AtomicBool};
 
 const GUIDE: &str = r#"お金の動きが載っているファイルの、一部の行を見せます。どの列に何があるかを、JSONだけで答えてください。
 {"kind": "statement", "tables": [{"from": 行, "to": 行, "label": null, "date": [列], "text": [列], "money": {...}}], "account": "科目"}
@@ -56,92 +28,12 @@ const MOST: usize = 600;
 /// 1つのマスの長さ
 const CELL: usize = 40;
 
-/// AIに読んでもらうところ。時間がかかるので、保存先とは切り離して動かせる
-pub enum ReadJob {
-    Csv(CsvJob),
-    Receipt(ReceiptJob),
-}
-
-/// 列の意味を、AIに聞くところ
-pub struct CsvJob {
-    name: String,
-    digest: String,
-    rows: Vec<Vec<String>>,
-    wallets: Vec<Account>,
-    /// 料金の一覧で、払ったところとして選んでおく科目
-    own: Account,
-    /// 使い始めの年。これより前の行は除く
-    first_year: Option<u16>,
-    year: u16,
-}
-
-/// 取り込むのは `year` の行だけ。同じファイルを取り込んでいれば断る。まだ仕分けられる行があれば、もう一度仕分けられるようにして `None` を返す
-pub fn start_reading<S>(store: &mut S, file: SourceFile, year: u16, today: Date) -> Result<Option<ReadJob>>
-where
-    S: SourceRepository + AccountRepository + HappenedQueryService + OpeningRepository + ClosingRepository + ?Sized,
-{
-    check_open(store.closed_through()?, year)?;
-    if let Some(mut same) = store.same_source(&file.digest)? {
-        same.reopen(year)?;
-        store.save_source(&same)?;
-        return Ok(None);
-    }
-    let SourceFile { name, digest, path, content } = file;
-    let mut accounts = store.accounts()?;
-    let first_year = store.opening()?.filter(|e| !e.deleted).map(|e| e.body.date().year());
-    Ok(Some(match content {
-        SourceContent::Rows(rows) => {
-            let own = find_account(&accounts, role_id(&accounts, Role::OwnerLoan)?)?.clone();
-            accounts.retain(is_wallet);
-            ReadJob::Csv(CsvJob { name, digest, rows, wallets: accounts, own, first_year, year })
-        }
-        SourceContent::Paper(paper) => {
-            let own = role_id(&accounts, Role::OwnerLoan)?;
-            let find = |name: &str| accounts.iter().find(|a| a.shown && a.name == name).map(|a| a.id);
-            // 事業用の現金や口座を使ってきた人だけ、それにする
-            let past = store.happened(today.year() - 1, today.year())?;
-            let used = |name| find(name).filter(|id| past.iter().any(|h| h.credits.contains(id)));
-            let cash = used("現金").unwrap_or(own);
-            let bank = used("普通預金");
-            let card = find("未払金").unwrap_or(own);
-            ReadJob::Receipt(ReceiptJob {
-                name,
-                digest,
-                path,
-                paper,
-                today,
-                card,
-                cash,
-                bank,
-                own,
-                first_year,
-                year,
-                accounts,
-            })
-        }
-    }))
-}
-
-/// 明細の口座やカードとして、AIに選ばせる科目
-pub(super) fn is_wallet(a: &Account) -> bool {
-    a.shown && a.role.is_none() && matches!(a.kind, Kind::Asset | Kind::Liability)
-}
-
-impl ReadJob {
-    pub fn run(self, ai: &dyn Ai, stop: &AtomicBool) -> Result<Source> {
-        match self {
-            Self::Csv(job) => job.run(ai, stop),
-            Self::Receipt(job) => job.run(ai, stop),
-        }
-    }
-}
-
-pub fn save_read(sources: &mut dyn SourceRepository, source: &Source) -> Result<i64> {
-    // 同時に読んでいるあいだに、同じファイルが先に入っていることがある
-    if source.id == 0 && sources.same_source(&source.digest)?.is_some() {
-        return Err(Error::SameFile);
-    }
-    sources.save_source(source)
+/// CSVやExcelの列の意味を、AIに聞くところ
+pub struct TableJob {
+    pub(super) name: String,
+    pub(super) digest: String,
+    pub(super) rows: Vec<Vec<String>>,
+    pub(super) terms: Terms,
 }
 
 #[derive(Deserialize)]
@@ -186,25 +78,14 @@ enum Money {
     },
 }
 
-impl CsvJob {
-    fn run(self, ai: &dyn Ai, stop: &AtomicBool) -> Result<Source> {
-        let names: Vec<_> = self.wallets.iter().map(|a| a.name.as_str()).collect();
-        let guide = format!("{GUIDE}\n- {DATA}\n\n科目: {}", names.join("、"));
+impl TableJob {
+    pub fn run(self, ai: &dyn Ai, stop: &AtomicBool) -> Result<Source> {
+        let guide = format!("{GUIDE}\n- {DATA}\n\n科目: {}", self.terms.names());
         let answer: Answer = ask(ai, guide, self.sample(), None, stop)?;
-        let kind = if answer.kind.as_deref() == Some("bill") { SourceKind::Bill } else { SourceKind::Csv };
+        let kind = statement_kind(answer.kind.as_deref());
         let tables: Vec<_> = answer.tables.into_iter().map(|t| t.layout(self.rows.len())).collect();
-        let mut source = Source::from_tables(kind, &self.name, &self.digest, &tables, &self.rows)?;
-        if let Some(year) = self.first_year {
-            source.drop_before(year)?;
-        }
-        source.choose_year(self.year)?;
-        if kind == SourceKind::Bill {
-            source.choose_account(&self.own)?;
-        }
-        if let Some(account) = self.wallets.iter().find(|a| answer.account.as_deref() == Some(a.name.as_str())) {
-            source.choose_account(account)?;
-        }
-        Ok(source)
+        let source = Source::from_tables(kind, &self.name, &self.digest, &tables, &self.rows)?;
+        self.terms.apply(source, answer.account.as_deref())
     }
 
     /// 表が変わると列の数も変わるので、その前後も見せる

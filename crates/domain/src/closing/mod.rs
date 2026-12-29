@@ -12,9 +12,14 @@ pub struct Closings {
     pub through: Option<u16>,
 }
 
-/// 締めた年は変えられない。`through` は、締めている一番新しい年
+/// `year` 年を締めているか。`through` は、締めている一番新しい年
+pub fn is_closed(through: Option<u16>, year: u16) -> bool {
+    through.is_some_and(|y| year <= y)
+}
+
+/// 締めた年は変えられない
 pub fn check_open(through: Option<u16>, year: u16) -> Result<()> {
-    if through.is_some_and(|y| year <= y) { Err(Error::Closed(year)) } else { Ok(()) }
+    if is_closed(through, year) { Err(Error::Closed(year)) } else { Ok(()) }
 }
 
 impl Closings {
@@ -37,7 +42,7 @@ impl Closings {
     }
 
     pub fn check_reopen(&self, year: u16) -> Result<()> {
-        if check_open(self.through, year).is_err() { Ok(()) } else { Err(Error::NotClosed(year)) }
+        if is_closed(self.through, year) { Ok(()) } else { Err(Error::NotClosed(year)) }
     }
 }
 
@@ -46,7 +51,7 @@ impl Closings {
 pub fn carry_over(closing: &Balances, about: impl Fn(i64) -> Option<(Kind, Option<Role>)>, capital: i64) -> Balances {
     let moves = |id| {
         about(id).is_some_and(|(kind, role)| {
-            matches!(kind, Kind::Asset | Kind::Liability) && !matches!(role, Some(Role::OwnerDraw | Role::OwnerLoan))
+            matches!(kind, Kind::Asset | Kind::Liability) && !role.is_some_and(Role::is_owner)
         })
     };
     let mut next: Balances = closing.iter().filter(|(id, n)| **n != 0 && moves(**id)).map(|(i, n)| (*i, *n)).collect();

@@ -1,6 +1,6 @@
 //! 使い始めの残高。
-use crate::Result;
-use domain::{Amount, text::half_width};
+use crate::{OpeningRepository, Result};
+use domain::{Amount, Entry, text::half_width};
 
 mod opening_capital;
 mod saved_opening;
@@ -20,6 +20,11 @@ pub struct Opening {
     pub year: u16,
     /// 科目の番号と、打ったままの金額。元入金は入れない
     pub items: Vec<(i64, String)>,
+}
+
+/// 今の開始残高。消してあれば `None`
+pub(crate) fn opening_entry(store: &(impl OpeningRepository + ?Sized)) -> Result<Option<Entry>> {
+    Ok(store.opening()?.filter(|e| !e.deleted))
 }
 
 impl Opening {

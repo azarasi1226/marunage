@@ -1,16 +1,16 @@
 //! 表記ゆれ。
 use super::{App, Deed, Told, list, tell};
 use crate::ui::{AppWindow, MistakeData, Typo as Row};
-use application::{Ledger, Typo, TypoView};
+use application::{Ledger, Typo};
 use slint::ComponentHandle;
 use std::rc::Rc;
 
-fn row(view: &TypoView) -> Row {
-    let [head, was, now, tail] = view.parts.each_ref().map(Into::into);
-    Row { head, was, now, tail, few: view.typo.entries.len() as i32, many: view.typo.often as i32 }
+fn row(typo: &Typo) -> Row {
+    let [head, was, now, tail] = typo.parts().each_ref().map(Into::into);
+    Row { head, was, now, tail, few: typo.entries.len() as i32, many: typo.often as i32 }
 }
 
-pub fn show(window: &AppWindow, typos: &[TypoView]) {
+pub fn show(window: &AppWindow, typos: &[Typo]) {
     window.global::<MistakeData>().set_typos(list(typos.iter().map(row)));
 }
 
@@ -20,7 +20,7 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
         let a = app.clone();
         move |i| {
             let desk = a.mistake.borrow();
-            let found = desk.shown.typos.get(i as usize).filter(|_| !desk.hurried()).map(|t| t.typo.clone());
+            let found = desk.shown.typos.get(i as usize).filter(|_| !desk.hurried()).cloned();
             drop(desk);
             let Some(typo) = found else { return };
             let done = f(&mut a.ledger.borrow_mut(), typo);

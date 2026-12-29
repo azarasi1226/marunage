@@ -1,10 +1,8 @@
 //! 勘定科目を探す、足す、直す、消す
 use application::{Account, AccountInput, EntryInput, Error, Kind, Ledger, LineInput, Side, Statement};
-use infrastructure::SqliteLedger;
+use common::new_ledger as new;
 
-fn new() -> Ledger {
-    Ledger::new(Box::new(SqliteLedger::in_memory().unwrap()))
-}
+mod common;
 
 fn get(l: &Ledger, name: &str) -> Account {
     l.all_accounts().unwrap().into_iter().find(|a| a.name == name).unwrap_or_else(|| panic!("{name}"))

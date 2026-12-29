@@ -39,14 +39,14 @@ pub use domain::{
     Account, AccountRepository, Action, AutoKind, Booked, Chat, ChatRepository, ClosingRepository, Date,
     DistinctRepository, Double, Draft, DraftBody, DraftLine, DraftRepository, EntryRepository, Error, Kind, Message,
     Month, MonthState, OpeningRepository, Place, Ratio, RatioRepository, Recurring, RecurringKey, Result, Role, Side,
-    Source, SourceKind, SourceRepository, Statement, StockRepository, Typo, WatchRepository,
+    Source, SourceKind, SourceRepository, Statement, StockRepository, Typo, WatchRepository, is_closed,
 };
 pub use draft::{DraftInput, DraftSet, DraftView, PendingQueryService, Proposal};
 pub use entry::{
     EntriesQueryService, EntryInput, EntryView, Filter, Found, HistoryQueryService, LineInput, LineView, month_of,
 };
 pub use ledger::Ledger;
-pub use mistake::{BookedQueryService, DoubleView, Mistakes, TypoView};
+pub use mistake::{BookedQueryService, DoubleView, Mistakes};
 pub use opening::{FirstYearQueryService, Opening};
 pub use recurring::{HappenedQueryService, HiddenView, MonthView, RecurringView, Recurrings};
 pub use report::{

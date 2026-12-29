@@ -1,6 +1,6 @@
 //! AIからの入り口。帳簿を読むことと、案を出すことだけができる。承認はここにはない。
 //! 受け取ったものを機能に渡し、返ってきたものをAIが読める形にするだけ。
-use application::{AI_GUIDE, Assistant, Date, DraftInput, EntryView, Error, Filter, MonthState, Side};
+use application::{AI_GUIDE, Assistant, Date, DraftInput, EntryView, Error, Filter, MonthState};
 use rmcp::{
     RoleServer, ServerHandler, ServiceExt,
     handler::server::wrapper::Parameters,
@@ -168,9 +168,4 @@ where
 pub fn run(assistant: Assistant, today: fn() -> application::Result<Date>) -> Result<(), Box<dyn std::error::Error>> {
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     runtime.block_on(serve(Server::new(assistant, today), rmcp::transport::stdio()))
-}
-
-/// 借方か貸方の行だけを取り出す
-fn on(e: &[application::LineView], side: Side) -> Vec<output::Leg> {
-    e.iter().filter(|l| l.side == side).map(output::leg).collect()
 }

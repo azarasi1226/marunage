@@ -1,11 +1,12 @@
 //! 下書き。
 use crate::sqlite::{
+    account::read_role,
     broken,
     entry::{read_action, read_side},
-    storage,
+    read_date, read_text, storage,
 };
-use domain::{Action, Amount, Date, Draft, DraftBody, DraftLine, Result, TWIN_DAYS};
-use rusqlite::{Connection, OptionalExtension, Row};
+use domain::{Action, Amount, Draft, DraftBody, DraftLine, Result, Role, TWIN_DAYS};
+use rusqlite::{Connection, OptionalExtension};
 
 mod pending;
 mod repository;
@@ -28,9 +29,8 @@ fn read(db: &Connection, id: i64) -> rusqlite::Result<Draft> {
         )?
         .query_row([id], |r| {
             let target = r.get::<_, Option<i64>>(1)?.zip(r.get::<_, Option<i64>>(2)?);
-            let text = |i| Ok::<_, rusqlite::Error>(r.get::<_, Option<String>>(i)?.unwrap_or_default());
             let latest: Option<i64> = r.get(7)?;
-            Ok((read_action(r, 0)?, target, read_date(r, 3)?, text(4)?, text(5)?, r.get(6)?, latest))
+            Ok((read_action(r, 0)?, target, read_date(r, 3)?, read_text(r, 4)?, read_text(r, 5)?, r.get(6)?, latest))
         })?;
     let body = if action == Action::Delete {
         None
@@ -60,10 +60,12 @@ fn read(db: &Connection, id: i64) -> rusqlite::Result<Draft> {
     })
 }
 
+/// 事業のお金が動かない案か
 fn private(db: &Connection, id: i64) -> rusqlite::Result<bool> {
-    let sql = "SELECT count(*) > 0 AND count(*) = sum(ifnull(a.system_code IN ('owner_draw','owner_loan'), 0))
-                 FROM draft_lines l LEFT JOIN accounts a ON a.id = l.account_id WHERE l.draft_id=?";
-    db.prepare_cached(sql)?.query_row([id], |r| Ok(r.get::<_, Option<bool>>(0)?.unwrap_or(false)))
+    let sql = "SELECT a.system_code FROM draft_lines l LEFT JOIN accounts a ON a.id = l.account_id WHERE l.draft_id=?";
+    let roles: Vec<Option<Role>> =
+        db.prepare_cached(sql)?.query_map([id], |r| read_role(r, 0))?.collect::<rusqlite::Result<_>>()?;
+    Ok(!roles.is_empty() && roles.iter().all(|r| r.is_some_and(Role::is_owner)))
 }
 
 /// 同じ口座から同じ向きに同じ金額が動き、日付の近い仕訳。
@@ -105,8 +107,4 @@ fn receipt_twin(db: &Connection, id: i64) -> rusqlite::Result<Option<i64>> {
     )?
     .query_row([id, TWIN_DAYS], |r| r.get(0))
     .optional()
-}
-
-fn read_date(r: &Row, i: usize) -> rusqlite::Result<Option<Date>> {
-    r.get::<_, Option<String>>(i)?.map(|s| s.parse().map_err(broken)).transpose()
 }

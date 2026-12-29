@@ -10,9 +10,11 @@ pub fn fix_draft(
     year: u16,
     input: &EntryInput,
 ) -> Result<()> {
-    check_year(only, seen.year)?;
-    if let Some(date) = read_draft(year, input)?.date {
-        check_year(only, date.year())?;
+    if let Some(only) = only {
+        check_year(only, seen.year)?;
+        if let Some(date) = read_draft(year, input)?.date {
+            check_year(only, date.year())?;
+        }
     }
     super::edit_draft(store, &seen.draft, year, input, &[])
 }

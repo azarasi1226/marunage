@@ -1,4 +1,4 @@
-use crate::{Date, Month};
+use crate::{Date, Error, Month, Result};
 
 /// 全角の数字と記号を半角にする
 pub fn half_width(s: &str) -> String {
@@ -16,6 +16,23 @@ fn half(c: char) -> char {
 pub fn without_dates(summary: &str) -> String {
     let text: String = undated(summary).into_iter().map(|(_, c)| c).collect();
     text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// 「電気代 6月分」なら「電気代」。日付しか書いていなければ、そのまま
+pub fn name_of(summary: &str) -> String {
+    let name = without_dates(summary);
+    if name.is_empty() { summary.into() } else { name }
+}
+
+/// 日付、数字、記号を除いて、小文字にそろえる。同じものかを見分けるために使う
+pub(crate) fn plain(summary: &str) -> String {
+    letters(summary).into_iter().map(|(_, c)| c).collect()
+}
+
+/// 題名は空にできない
+pub fn read_title(s: &str) -> Result<String> {
+    let title = s.trim();
+    if title.is_empty() { Err(Error::EmptyTitle) } else { Ok(title.into()) }
 }
 
 /// 日付、数字、記号を除いた文字と、元の文での位置。小文字にそろえる

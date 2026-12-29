@@ -3,11 +3,11 @@ use application::{
     Ai, Date, EntryInput, Error, Heard, Ledger, LineInput, Message, Opening, Prompt, Result, Side, SourceContent,
     SourceFiles, SourceKind, SourceView,
 };
-use infrastructure::{LocalFiles, SqliteLedger};
-use std::{
-    path::PathBuf,
-    sync::{Mutex, atomic::AtomicBool},
-};
+use common::Folder;
+use infrastructure::LocalFiles;
+use std::sync::{Mutex, atomic::AtomicBool};
+
+mod common;
 
 /// 決めた返事をするAI。頼まれたことも覚えておく
 struct Script {
@@ -39,13 +39,7 @@ fn today() -> Date {
 
 struct Desk {
     ledger: Ledger,
-    dir: PathBuf,
-}
-
-impl Drop for Desk {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
-    }
+    dir: Folder,
 }
 
 const BANK: &str = "\
@@ -68,15 +62,14 @@ const SORTED: &str = r#"{"items": [
 
 impl Desk {
     fn new(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("marunage-source-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        Self { ledger: Ledger::new(Box::new(SqliteLedger::open(&dir.join("a.db")).unwrap())), dir }
+        let dir = Folder::new(&format!("source-{name}"));
+        Self { ledger: dir.ledger(), dir }
     }
     fn read(&mut self, name: &str, text: impl AsRef<[u8]>, ai: &dyn Ai) -> Result<Option<i64>> {
         self.read_in(2027, name, text, ai)
     }
     fn read_in(&mut self, year: u16, name: &str, text: impl AsRef<[u8]>, ai: &dyn Ai) -> Result<Option<i64>> {
-        let path = self.dir.join(name);
+        let path = self.dir.path().join(name);
         std::fs::write(&path, text).unwrap();
         let Some(job) = self.ledger.start_reading(LocalFiles.open(&path)?, year, today())? else { return Ok(None) };
         let read = job.run(ai, &AtomicBool::new(false))?;
@@ -94,7 +87,7 @@ impl Desk {
 #[test]
 fn the_same_file_read_at_once_is_taken_once() {
     let mut d = Desk::new("twice");
-    let path = d.dir.join("bank.csv");
+    let path = d.dir.path().join("bank.csv");
     std::fs::write(&path, BANK).unwrap();
     let mut start = || d.ledger.start_reading(LocalFiles.open(&path).unwrap(), 2027, today()).unwrap().unwrap();
     let jobs = [start(), start()];
@@ -188,7 +181,7 @@ fn bad_files_and_answers_change_nothing() {
     assert_eq!(d.read("a.csv", BANK, &ai("{}")), Err(Error::NotStatement));
     assert!(matches!(d.read("a.csv", BANK, &ai("分かりません")), Err(Error::Ai(_))));
     assert_eq!(d.read("a.csv", "名前,住所\na,b\n", &ai(LAYOUT)), Err(Error::NotStatement));
-    assert!(matches!(LocalFiles.open(&d.dir.join("ない.csv")), Err(Error::File(_))));
+    assert!(matches!(LocalFiles.open(&d.dir.path().join("ない.csv")), Err(Error::File(_))));
     assert!(d.ledger.sources(2027).unwrap().is_empty());
 
     // 口座が分からなければ、選ぶまで仕分けない
@@ -417,7 +410,7 @@ fn a_photo_of_a_statement_is_read_line_by_line() {
     let id = d.read("a.png", png(1), &book).unwrap().unwrap();
     assert!(book.asked.lock().unwrap()[0].guide.contains("普通預金"));
     let s = d.first();
-    assert_eq!((s.kind, s.count, s.unread, s.doubt), (SourceKind::Csv, 2, 1, false));
+    assert_eq!((s.kind, s.count, s.unread, s.doubt), (SourceKind::Statement, 2, 1, false));
     d.sort(id, &ai(SORTED)).unwrap();
     let set = d.ledger.pending().unwrap().remove(0);
     assert_eq!((set.title.as_str(), set.drafts.len()), ("普通預金の明細 1/5〜1/20", 2));
@@ -531,7 +524,7 @@ fn bills_with_many_tables_are_read() {
 
 /// Excelの行。`|` でつないで返す
 fn sheet(name: &str) -> Vec<String> {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/files").join(name);
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/files").join(name);
     let SourceContent::Rows(rows) = LocalFiles.open(&path).unwrap().content else { panic!("{name}") };
     rows.iter().map(|r| r.join("|")).collect()
 }

@@ -1,13 +1,12 @@
 use super::{YEAR, read_draft};
 use crate::sqlite::{
     SqliteLedger,
-    entry::{COLUMNS, views},
+    entry::{COLUMNS, Names, views},
     storage,
 };
 use application::{DraftSet, DraftView, EntryView, LineView, PendingQueryService};
-use domain::{AccountRepository, Amount, Result};
+use domain::{Amount, Result};
 use rusqlite::Connection;
-use std::collections::HashMap;
 
 impl PendingQueryService for SqliteLedger {
     fn pending(&self) -> Result<Vec<DraftSet>> {
@@ -26,7 +25,7 @@ impl PendingQueryService for SqliteLedger {
                 .collect::<rusqlite::Result<Vec<_>>>()
             })
             .map_err(storage)?;
-        let names: HashMap<i64, String> = self.accounts()?.into_iter().map(|a| (a.id, a.name.to_string())).collect();
+        let names = Names::read(self)?;
         for set in &mut sets {
             let ids = tx
                 .prepare_cached(&format!(
@@ -43,11 +42,7 @@ impl PendingQueryService for SqliteLedger {
                     let mut before = before(&tx, draft.target).map_err(storage)?;
                     let mut twin = twin(&tx, draft.twin).map_err(storage)?;
                     // 科目の名前が変わっただけのときに、変更に見えないようにする
-                    for l in before.iter_mut().chain(&mut twin).flat_map(|b| &mut b.lines) {
-                        if let Some(name) = names.get(&l.account_id) {
-                            l.account_name.clone_from(name);
-                        }
-                    }
+                    before.iter_mut().chain(&mut twin).for_each(|e| names.renew(e));
                     let lines = match (&draft.body, &before) {
                         (Some(body), _) => body
                             .lines
@@ -55,7 +50,7 @@ impl PendingQueryService for SqliteLedger {
                             .map(|l| LineView {
                                 side: l.side,
                                 account_id: l.account_id,
-                                account_name: names.get(&l.account_id).cloned().unwrap_or_default(),
+                                account_name: names.of(l.account_id),
                                 amount: l.amount.map_or(0, Amount::yen),
                             })
                             .collect(),

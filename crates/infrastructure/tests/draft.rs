@@ -2,28 +2,21 @@
 use application::{
     Action, Assistant, DraftInput, DraftView, EntryInput, Error, Ledger, LineInput, MonthState, Proposal, Side,
 };
-use infrastructure::SqliteLedger;
-use std::path::PathBuf;
+use common::Folder;
+
+mod common;
 
 /// 人とAIが、同じ帳簿ファイルを別々に開いた状態
 struct Desk {
     ledger: Ledger,
     ai: Assistant,
-    dir: PathBuf,
-}
-
-impl Drop for Desk {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
-    }
+    dir: Folder,
 }
 
 impl Desk {
     fn new(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("marunage-draft-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        let open = || Box::new(SqliteLedger::open(&dir.join("ledger.db")).unwrap());
-        Self { ledger: Ledger::new(open()), ai: Assistant::new(open(), "Claude"), dir }
+        let dir = Folder::new(&format!("draft-{name}"));
+        Self { ledger: dir.ledger(), ai: Assistant::new(Box::new(dir.store()), "Claude"), dir }
     }
     fn entry(&self, summary: &str, debit: &str, credit: &str) -> EntryInput {
         let id = |name| self.ledger.accounts().unwrap().into_iter().find(|a| a.name == name).unwrap().id;
@@ -84,7 +77,7 @@ fn approve_create_update_delete() {
     assert!(matches!(d.ledger.approve(&[&drafts[0].draft]), Err(Error::Conflict)));
     assert_eq!(d.summaries().len(), 2);
 
-    let db = rusqlite::Connection::open(d.dir.join("ledger.db")).unwrap();
+    let db = rusqlite::Connection::open(d.dir.path().join("ledger.db")).unwrap();
     let origins: String = db
         .query_row(
             "SELECT group_concat(origin) FROM (SELECT origin FROM entry_revisions ORDER BY entry_no, rev)",

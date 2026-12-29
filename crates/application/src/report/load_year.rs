@@ -1,6 +1,7 @@
 use crate::{
     AccountRepository, ClosingRepository, Error, FirstYearQueryService, OpeningRepository, RatioRepository, Result,
-    Side, StockRepository,
+    StockRepository,
+    opening::{opening_entry, start_year},
 };
 use domain::{Balances, Year};
 
@@ -23,18 +24,9 @@ where
         + ?Sized,
 {
     let accounts = store.accounts()?;
-    let mut opening = Balances::new();
-    let saved = store.opening()?.filter(|e| !e.deleted);
-    for l in saved.iter().flat_map(|e| e.body.lines()) {
-        let amount = l.amount().yen();
-        *opening.entry(l.account_id()).or_default() += if l.side() == Side::Debit { amount } else { -amount };
-    }
-    let start = match &saved {
-        Some(e) => Some(e.body.date().year()),
-        None => store.first_year()?,
-    };
     // 使い始めの年から1年ずつ繰り越して、その年の年初の残高を作る
-    let start = start.unwrap_or(year);
+    let start = start_year(store)?.unwrap_or(year);
+    let mut opening = opening_entry(store)?.map(|e| e.body.balances()).unwrap_or_default();
     if year < start {
         opening.clear();
     }
@@ -46,11 +38,11 @@ where
     }
     let provisional = from < year;
     for y in from..year {
-        let past = Year::new(accounts.clone(), opening, false, store.totals(y)?, store.ratios(y)?, store.stock(y)?);
+        let past = Year::new(y, accounts.clone(), opening, false, store.totals(y)?, store.ratios(y)?, store.stock(y)?);
         opening = past.next()?;
     }
     Ok((
-        Year::new(accounts, opening, year == start, store.totals(year)?, store.ratios(year)?, store.stock(year)?),
+        Year::new(year, accounts, opening, year == start, store.totals(year)?, store.ratios(year)?, store.stock(year)?),
         provisional,
     ))
 }

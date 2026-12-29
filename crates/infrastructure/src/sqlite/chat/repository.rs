@@ -1,7 +1,7 @@
 use super::read;
 use crate::sqlite::{SqliteLedger, storage};
 use domain::{Chat, ChatRepository, Error, Message, Result};
-use rusqlite::{TransactionBehavior, params};
+use rusqlite::params;
 
 impl ChatRepository for SqliteLedger {
     fn find_chat(&self, id: i64) -> Result<Chat> {
@@ -9,7 +9,7 @@ impl ChatRepository for SqliteLedger {
     }
 
     fn save_chat(&mut self, chat: &Chat) -> Result<i64> {
-        let tx = self.db.transaction_with_behavior(TransactionBehavior::Immediate).map_err(storage)?;
+        let tx = self.begin()?;
         let mut kept = 0;
         let id = if chat.id == 0 {
             tx.execute("INSERT INTO chats (year, title) VALUES (?,?)", params![chat.year, chat.title])

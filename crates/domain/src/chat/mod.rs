@@ -1,5 +1,5 @@
 //! チャット。AIに頼んだことと、その返事。
-use crate::{Error, Result, read_title};
+use crate::{Error, Result, text::read_title};
 
 mod repository;
 pub use repository::ChatRepository;

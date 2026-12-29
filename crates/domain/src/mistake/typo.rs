@@ -1,7 +1,7 @@
 use super::{Booked, Distinct};
 use crate::{
     RecurringKey,
-    text::{letters, without_dates},
+    text::{letters, plain, without_dates},
 };
 use std::collections::BTreeMap;
 
@@ -94,8 +94,7 @@ fn shared(a: &[char], b: &[char]) -> (usize, usize) {
 impl Typo {
     /// 数字や記号を除いた、2つの摘要
     pub(super) fn names(&self) -> (String, String) {
-        let read = |s| letters(s).into_iter().map(|(_, c)| c).collect();
-        (read(&self.name), read(&self.right))
+        (plain(&self.name), plain(&self.right))
     }
 
     /// 2つの摘要を、前の同じところ、違うところ、後ろの同じところに分ける。違うところは、少ないほう、多いほうの順
@@ -109,8 +108,8 @@ impl Typo {
     /// 摘要の違うところだけを、多いほうに合わせる。「6月分」や番号は、そのまま残す
     pub fn fix(&self, summary: &str) -> String {
         let (from, to) = (letters(summary), letters(&self.right));
-        let plain = |l: &[(usize, char)]| l.iter().map(|(_, c)| *c).collect::<Vec<_>>();
-        let (head, tail) = shared(&plain(&from), &plain(&to));
+        let chars = |l: &[(usize, char)]| l.iter().map(|(_, c)| *c).collect::<Vec<_>>();
+        let (head, tail) = shared(&chars(&from), &chars(&to));
         let end = |i: usize| i + summary[i..].chars().next().map_or(0, char::len_utf8);
         let wrong = &from[head..from.len() - tail];
         let (start, stop) = match (wrong, head) {

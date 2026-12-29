@@ -34,3 +34,10 @@ pub enum Role {
     /// 期末商品棚卸高
     ClosingStock,
 }
+
+impl Role {
+    /// 事業主貸か事業主借か。事業のお金ではない出入りに使う
+    pub fn is_owner(self) -> bool {
+        matches!(self, Self::OwnerDraw | Self::OwnerLoan)
+    }
+}

@@ -1,3 +1,4 @@
+use super::opening_entry;
 use crate::{OpeningRepository, Result};
 
 pub trait FirstYearQueryService {
@@ -7,7 +8,7 @@ pub trait FirstYearQueryService {
 
 /// 使い始めの年。まだ何も入っていなければ `None`
 pub fn start_year(store: &(impl OpeningRepository + FirstYearQueryService + ?Sized)) -> Result<Option<u16>> {
-    match store.opening()?.filter(|e| !e.deleted) {
+    match opening_entry(store)? {
         Some(e) => Ok(Some(e.body.date().year())),
         None => store.first_year(),
     }

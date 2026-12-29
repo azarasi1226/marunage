@@ -53,6 +53,7 @@ struct Share {
 }
 
 pub struct Year {
+    year: u16,
     pub accounts: Vec<Account>,
     pub opening: Balances,
     /// 使い始めの年か
@@ -60,7 +61,7 @@ pub struct Year {
     totals: Balances,
     shares: Vec<Share>,
     /// 年末の在庫。まだ数えていなければ `None`
-    stock: Option<Stock>,
+    pub stock: Option<Stock>,
 }
 
 fn line(account_id: i64, net: i64) -> AutoLine {
@@ -69,6 +70,7 @@ fn line(account_id: i64, net: i64) -> AutoLine {
 
 impl Year {
     pub fn new(
+        year: u16,
         accounts: Vec<Account>,
         opening: Balances,
         first: bool,
@@ -81,7 +83,7 @@ impl Year {
             Share { account_id, total, ratio, private: ratio.private_part(total) }
         };
         let shares = ratios.into_iter().map(share).filter(|s| s.private != 0).collect();
-        Self { accounts, opening, first, totals, shares, stock }
+        Self { year, accounts, opening, first, totals, shares, stock }
     }
 
     fn role(&self, role: Role) -> Result<i64> {
@@ -115,7 +117,7 @@ impl Year {
             *closing.entry(*id).or_default() += n;
         }
         for l in self.stock_entries()?.into_iter().flat_map(|(_, lines)| lines) {
-            *closing.entry(l.account_id).or_default() += if l.side == Side::Debit { l.amount } else { -l.amount };
+            *closing.entry(l.account_id).or_default() += l.side.sign() * l.amount;
         }
         let draw = self.role(Role::OwnerDraw)?;
         for Share { account_id, private, .. } in &self.shares {
@@ -125,7 +127,14 @@ impl Year {
         Ok(closing)
     }
 
-    pub fn auto(&self, year: u16) -> Result<Vec<AutoEntry>> {
+    /// 収益 − 費用。青色申告特別控除を引く前
+    pub fn profit(&self) -> Result<i64> {
+        let closing = self.closing()?;
+        Ok(self.accounts.iter().filter(|a| a.kind.in_profit()).filter_map(|a| closing.get(&a.id)).map(|n| -n).sum())
+    }
+
+    pub fn auto(&self) -> Result<Vec<AutoEntry>> {
+        let year = self.year;
         let mut list = vec![];
         if !self.opening.is_empty() {
             let mut lines = vec![];

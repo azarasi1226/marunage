@@ -1,7 +1,7 @@
 //! 年の締め。
 use super::{SqliteLedger, storage};
 use domain::{Balances, ClosingRepository, Result};
-use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use rusqlite::{Connection, OptionalExtension, params};
 
 pub(super) fn closed_through(db: &Connection) -> Result<Option<u16>> {
     db.query_row("SELECT MAX(year) FROM closed_years", [], |r| r.get(0)).map_err(storage)
@@ -31,7 +31,7 @@ impl ClosingRepository for SqliteLedger {
     }
 
     fn close(&mut self, year: u16, next: &Balances) -> Result<()> {
-        let tx = self.db.transaction_with_behavior(TransactionBehavior::Immediate).map_err(storage)?;
+        let tx = self.begin()?;
         check_open(&tx, year)?;
         tx.execute("INSERT INTO closings (year, action) VALUES (?,'close')", [year]).map_err(storage)?;
         let id = tx.last_insert_rowid();
@@ -42,7 +42,7 @@ impl ClosingRepository for SqliteLedger {
     }
 
     fn reopen(&mut self, from: u16) -> Result<Vec<u16>> {
-        let tx = self.db.transaction_with_behavior(TransactionBehavior::Immediate).map_err(storage)?;
+        let tx = self.begin()?;
         let years: Vec<u16> = tx
             .prepare_cached("SELECT year FROM closed_years WHERE year >= ? ORDER BY year")
             .and_then(|mut st| st.query_map([from], |r| r.get(0))?.collect())

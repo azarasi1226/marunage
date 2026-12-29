@@ -1,7 +1,7 @@
 //! 取り込んだ明細と領収書。明細の1行や領収書の1枚が、下書き1件のもとになる。
 use crate::{
     Account, Amount, Date, DraftBody, DraftLine, Error, Kind, NewDraft, Result, Role, Side, check_open, role_id,
-    text::without_dates,
+    text::plain,
 };
 
 mod layout;
@@ -35,7 +35,7 @@ pub struct SourceItem {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SourceKind {
     /// 銀行やカードの明細
-    Csv,
+    Statement,
     /// 電気やガスなどの、料金の一覧
     Bill,
     /// 領収書かレシート
@@ -49,15 +49,6 @@ pub struct Receipt {
     pub total: Option<Amount>,
     /// 店の名前と、買ったもの
     pub text: String,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SourceState {
-    /// まだ仕分けていない
-    Waiting,
-    Sorted,
-    /// 仕分けた下書きを、全部却下した
-    Rejected,
 }
 
 /// 1つのファイルから読んだもの
@@ -82,7 +73,8 @@ pub struct Source {
     pub old: usize,
     /// 紙の明細で、残高か合計と合わないところがあるか
     pub doubt: bool,
-    pub state: SourceState,
+    /// これから仕分けるか
+    pub waiting: bool,
 }
 
 /// 同じ相手への、同じ向きの明細。科目はこのまとまりごとに決める
@@ -126,7 +118,7 @@ impl Source {
         if items.is_empty() {
             return Err(Error::NotStatement);
         }
-        Ok(Self { unread, ..Self::waiting(kind, name, digest, items) })
+        Ok(Self { unread, ..Self::new(kind, name, digest, items) })
     }
 
     /// 使い始めの年より前の行を除く
@@ -154,7 +146,7 @@ impl Source {
             SourceItem { id: 0, row: i as i64 + 1, date, amount: r.total, out: true, text, done: false }
         };
         let items = receipts.into_iter().enumerate().map(item).collect();
-        Ok(Self { path: path.into(), ..Self::waiting(SourceKind::Receipt, name, digest, items) })
+        Ok(Self { path: path.into(), ..Self::new(SourceKind::Receipt, name, digest, items) })
     }
 
     /// 写真やPDFの明細
@@ -170,10 +162,10 @@ impl Source {
             return Err(Error::NotStatement);
         }
         let doubt = statement.is_doubtful();
-        Ok(Self { unread, doubt, ..Self::waiting(kind, name, digest, items) })
+        Ok(Self { unread, doubt, ..Self::new(kind, name, digest, items) })
     }
 
-    fn waiting(kind: SourceKind, name: &str, digest: &str, items: Vec<SourceItem>) -> Self {
+    fn new(kind: SourceKind, name: &str, digest: &str, items: Vec<SourceItem>) -> Self {
         Self {
             id: 0,
             kind,
@@ -186,13 +178,13 @@ impl Source {
             unread: 0,
             old: 0,
             doubt: false,
-            state: SourceState::Waiting,
+            waiting: true,
         }
     }
 
     /// 何で払ったかを決める。個人の財布、口座、カードなら事業主借
     pub fn choose_account(&mut self, account: &Account) -> Result<()> {
-        if self.state != SourceState::Waiting {
+        if !self.waiting {
             return Err(Error::SameFile);
         }
         if account.role != Some(Role::OwnerLoan) && !matches!(account.kind, Kind::Asset | Kind::Liability) {
@@ -200,6 +192,11 @@ impl Source {
         }
         self.account_id = account.id;
         Ok(())
+    }
+
+    /// 何で払ったかを、決めてあるか
+    pub fn check_wallet(&self) -> Result<()> {
+        if self.account_id == 0 { Err(Error::NoWallet) } else { Ok(()) }
     }
 
     /// 取り込む年を決める。その年の行が1つもなければ、どの年の分かを知らせて断る
@@ -214,14 +211,14 @@ impl Source {
 
     /// 同じファイルを選び直した。全部却下したか、その年の行をまだ取り込んでいなければ、もう一度仕分けられる
     pub fn reopen(&mut self, year: u16) -> Result<()> {
-        if self.state == SourceState::Waiting {
+        if self.waiting {
             return Err(if self.year == year { Error::SameFile } else { Error::WaitingIn(self.year) });
         }
         self.choose_year(year)?;
         if !self.items.iter().any(|i| i.is_in(year) && !i.done) {
             return Err(Error::SameFile);
         }
-        self.state = SourceState::Waiting;
+        self.waiting = true;
         Ok(())
     }
 
@@ -254,12 +251,10 @@ impl Source {
 
     /// 1行ずつ、追加の下書きにする。`sortings` は [`Self::groups`] と同じ並び
     pub fn drafts(&self, sortings: &[Sorting], accounts: &[Account]) -> Result<Vec<NewDraft>> {
-        if self.state != SourceState::Waiting {
+        if !self.waiting {
             return Err(Error::SameFile);
         }
-        if self.account_id == 0 {
-            return Err(Error::NoWallet);
-        }
+        self.check_wallet()?;
         // 個人の口座に入ったお金は、事業主貸にする
         let own = accounts.iter().any(|a| a.id == self.account_id && a.role == Some(Role::OwnerLoan));
         let into = if own { role_id(accounts, Role::OwnerDraw)? } else { self.account_id };
@@ -307,7 +302,7 @@ impl SourceItem {
 
 /// 明細の原文から、数字や記号を除く
 pub fn source_key(text: &str) -> String {
-    let key: String = without_dates(text).to_lowercase().chars().filter(|c| c.is_alphabetic()).collect();
+    let key = plain(text);
     if key.is_empty() { text.trim().into() } else { key }
 }
 
@@ -329,7 +324,7 @@ mod tests {
             text: vec![1],
             money: MoneyColumns::Split { out: 2, into: 3 },
         };
-        Source::from_tables(SourceKind::Csv, "a.csv", "x", &[layout], &rows).unwrap()
+        Source::from_tables(SourceKind::Statement, "a.csv", "x", &[layout], &rows).unwrap()
     }
 
     #[test]
@@ -360,9 +355,10 @@ mod tests {
         let mut s = source();
         s.year = 2027;
         assert_eq!(s.reopen(2027), Err(Error::SameFile));
-        s.state = SourceState::Rejected;
+        // 仕分けた下書きを、全部却下した
+        s.waiting = false;
         s.reopen(2027).unwrap();
-        s.state = SourceState::Sorted;
+        s.waiting = false;
         s.items.iter_mut().for_each(|i| i.done = true);
         assert_eq!((s.reopen(2027), s.drafts(&[], &[]).err()), (Err(Error::SameFile), Some(Error::SameFile)));
     }
@@ -380,7 +376,7 @@ mod tests {
         assert_eq!(s.reopen(2027), Err(Error::WaitingIn(2028)));
         // 仕分けたあとは、残りの年の行だけを仕分けられる
         s.items[2].done = true;
-        s.state = SourceState::Sorted;
+        s.waiting = false;
         assert_eq!(s.reopen(2028), Err(Error::SameFile));
         s.reopen(2027).unwrap();
         s.take_year(None).unwrap();

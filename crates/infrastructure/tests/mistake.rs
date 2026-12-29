@@ -1,10 +1,8 @@
 //! 表記ゆれと二重登録。見つける決まりそのものはdomainで確かめ、ここでは帳簿とのつながりを確かめる
 use application::{EntryInput, Error, Ledger, LineInput, Side};
-use infrastructure::SqliteLedger;
+use common::new_ledger as new;
 
-fn new() -> Ledger {
-    Ledger::new(Box::new(SqliteLedger::in_memory().unwrap()))
-}
+mod common;
 
 fn put(l: &mut Ledger, year: u16, date: &str, summary: &str, amount: &str) -> i64 {
     let accounts = l.all_accounts().unwrap();
@@ -32,17 +30,17 @@ fn spellings_are_aligned_and_put_back() {
     let found = l.mistakes(2027).unwrap();
     assert!(found.doubles.is_empty() && l.mistakes(2026).unwrap().typos.is_empty());
     let view = &found.typos[0];
-    assert_eq!((view.parts.join("|"), view.typo.entries.len(), view.typo.often), ("ChatG|TP|PT|".into(), 1, 2));
+    assert_eq!((view.parts().join("|"), view.entries.len(), view.often), ("ChatG|TP|PT|".into(), 1, 2));
 
-    l.align_typo(&view.typo).unwrap();
+    l.align_typo(view).unwrap();
     assert_eq!(summary(&l, no), ("ChatGPT 1月分".into(), "みほん社".into()));
     assert!(l.mistakes(2027).unwrap().typos.is_empty());
-    assert_eq!(l.align_typo(&view.typo), Err(Error::Conflict));
-    l.undo_align(&view.typo).unwrap();
+    assert_eq!(l.align_typo(view), Err(Error::Conflict));
+    l.undo_align(view).unwrap();
     assert_eq!(summary(&l, no).0, "ChatGTP 1月分");
-    assert_eq!(l.undo_align(&view.typo), Err(Error::Conflict));
+    assert_eq!(l.undo_align(view), Err(Error::Conflict));
 
-    let again = l.mistakes(2027).unwrap().typos.remove(0).typo;
+    let again = l.mistakes(2027).unwrap().typos.remove(0);
     l.keep_typo(&again, true).unwrap();
     let mut found = l.mistakes(2027).unwrap();
     assert!(found.typos.is_empty());

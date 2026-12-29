@@ -1,5 +1,5 @@
 //! 勘定科目。
-use crate::{Error, Result};
+use crate::{Balances, Error, Result};
 
 mod chart;
 mod kind;
@@ -50,6 +50,16 @@ impl Account {
                 Some(None) => self.own,
                 None => false,
             }
+    }
+
+    /// 銀行やカードなどの明細がありそうな科目か。AIに、どの口座の明細かを選ばせるときに使う
+    pub fn has_statement(&self) -> bool {
+        self.shown && self.role.is_none() && matches!(self.kind, Kind::Asset | Kind::Liability)
+    }
+
+    /// 帳票に出す残高。ふつうに増えたときにプラスになる
+    pub fn balance_in(&self, balances: &Balances) -> i64 {
+        self.kind.sign() * balances.get(&self.id).copied().unwrap_or(0)
     }
 
     /// 家事按分を決められるのは、費用の科目だけ

@@ -1,10 +1,9 @@
 //! 開始残高から決算書まで。金額は画面のモックの見本と同じ考え方で、手で計算した
 use application::{AutoKind, Date, EntryInput, Error, Ledger, LedgerAccount, LineInput, Opening, Printer, Sheet, Side};
-use infrastructure::{PdfPrinter, SqliteLedger};
+use common::{Folder, new_ledger as new};
+use infrastructure::PdfPrinter;
 
-fn new() -> Ledger {
-    Ledger::new(Box::new(SqliteLedger::in_memory().unwrap()))
-}
+mod common;
 
 fn id(l: &Ledger, name: &str) -> i64 {
     l.all_accounts().unwrap().into_iter().find(|a| a.name == name).unwrap().id
@@ -113,10 +112,10 @@ fn a_year_on_paper() {
     let empty = l.printout(2020, Date::new(2028, 2, 1).unwrap()).unwrap();
     assert_eq!(PdfPrinter.print(&empty, &Sheet::ALL).unwrap().starts(), [0, 1, 2, 3]);
 
-    let path = std::env::temp_dir().join(format!("marunage-print-{}.pdf", std::process::id()));
+    let dir = Folder::new("print");
+    let path = dir.path().join("a.pdf");
     all.save(&path).unwrap();
     assert!(std::fs::read(&path).unwrap().starts_with(b"%PDF"));
-    std::fs::remove_file(&path).unwrap();
     assert!(matches!(all.save(&path.join("ない.pdf")), Err(Error::Print(_))));
 }
 
@@ -307,10 +306,8 @@ fn reopening_opens_later_years_and_shows_what_changed() {
 
 #[test]
 fn a_year_closes_after_its_drafts_are_decided() {
-    let dir = std::env::temp_dir().join(format!("marunage-closing-{}", std::process::id()));
-    let path = dir.join("ledger.db");
-    let store = || Box::new(SqliteLedger::open(&path).unwrap());
-    let (mut l, mut ai) = (Ledger::new(store()), application::Assistant::new(store(), "AI"));
+    let dir = Folder::new("closing");
+    let (mut l, mut ai) = (dir.ledger(), application::Assistant::new(Box::new(dir.store()), "AI"));
     put(&mut l, 2027, "6/25", "普通預金 / 売上", 400_000);
     let e = l.entries(2027).unwrap().remove(0);
     let input = |proposal| application::DraftInput { proposal, reason: "二重".into() };
@@ -332,8 +329,6 @@ fn a_year_closes_after_its_drafts_are_decided() {
     ai.propose(2027, "消す", &delete).unwrap();
     let sets = l.pending_in(2027).unwrap();
     l.approve(&[&sets[0].drafts[0].draft]).unwrap();
-    drop((l, ai));
-    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]

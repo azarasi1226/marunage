@@ -1,6 +1,6 @@
 """crates/infrastructure/migrations/ のSQLの決まりを確かめる。 実行: python3 tools/test_schema.py"""
 import pathlib, sqlite3, unittest
-SQL = "".join(p.read_text("utf-8") for p in sorted((pathlib.Path(__file__).parent.parent / "crates/infrastructure/migrations").glob("*.sql")))
+SQL = "".join(p.read_text("utf-8") for p in sorted((pathlib.Path(__file__).parent.parent / "crates/infrastructure/migrations").glob("0*.sql")))
 
 class Schema(unittest.TestCase):
     def setUp(self):
@@ -10,7 +10,7 @@ class Schema(unittest.TestCase):
         self.c.executescript(SQL)
         self.c.execute("DELETE FROM accounts")  # 番号を固定した科目でテストする
         self.c.execute("INSERT INTO accounts(id,name,kind,sort_order) VALUES (1,'水道光熱費','expense',1),(2,'普通預金','asset',2)")
-        self.c.execute("INSERT INTO change_sets(id,title,created_by) VALUES (1,'6月分','test')")
+        self.c.execute("INSERT INTO change_sets(id,title,year,created_by) VALUES (1,'6月分',2027,'test')")
 
     def put(self, no, rev, action, debit=5000, credit=5000, draft=None, date="2027-06-13"):
         c = self.c

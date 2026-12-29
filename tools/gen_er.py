@@ -1,7 +1,7 @@
 """crates/infrastructure/migrations/ のSQLから docs/er.html を作る。 実行: python3 tools/gen_er.py"""
 import html, pathlib, re, sqlite3
 ROOT = pathlib.Path(__file__).parent.parent
-SQL = "".join(p.read_text("utf-8") for p in sorted((ROOT / "crates/infrastructure/migrations").glob("*.sql")))
+SQL = "".join(p.read_text("utf-8") for p in sorted((ROOT / "crates/infrastructure/migrations").glob("0*.sql")))
 e = html.escape
 # 図での置き場所。表を足したらここにも足す(足し忘れるとエラーになる)
 GROUPS = [

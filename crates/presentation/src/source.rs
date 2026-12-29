@@ -191,7 +191,7 @@ fn others(s: &SourceView) -> String {
 /// 明細は件数、領収書は金額
 fn size(s: &SourceView) -> String {
     match s.kind {
-        SourceKind::Csv | SourceKind::Bill => format!("{}件", s.count),
+        SourceKind::Statement | SourceKind::Bill => format!("{}件", s.count),
         SourceKind::Receipt if s.total == 0 => "不明".into(),
         SourceKind::Receipt => format!("{}円", yen(s.total)),
     }

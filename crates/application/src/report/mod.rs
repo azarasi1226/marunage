@@ -78,7 +78,6 @@ pub struct Books {
 /// まとめの1行。1つの科目に当たる
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Item {
-    pub account_id: i64,
     pub name: String,
     /// 用紙での行の名前。科目の名前のまま載せるなら `None`
     pub line: Option<String>,
@@ -100,7 +99,7 @@ fn section<'a>(places: &[Place], rows: impl Iterator<Item = (&'a Balance, i64)>)
         let (opening, amount) = (sign * b.opening, sign * b.amount);
         s.opening += opening;
         s.amount += amount;
-        s.items.push(Item { account_id: b.account.id, name: b.account.name.to_string(), line, opening, amount });
+        s.items.push(Item { name: b.account.name.to_string(), line, opening, amount });
     }
     s
 }

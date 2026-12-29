@@ -1,5 +1,5 @@
 //! 下書き。AIが案を作り、人が承認すると仕訳になる。
-use crate::{Action, Amount, Date, EntryBody, Error, Line, Result, Revision, Side};
+use crate::{Action, Amount, Date, EntryBody, Error, Line, Result, Revision, Side, text::read_title};
 use std::collections::HashSet;
 
 mod repository;
@@ -152,15 +152,9 @@ impl NewDraftSet {
     }
 }
 
-/// `only` があれば、AIが作ったり直したりできるのは、その年だけ
-pub fn check_year(only: Option<u16>, year: u16) -> Result<()> {
-    only.filter(|only| *only != year).map_or(Ok(()), |only| Err(Error::OnlyYear(only)))
-}
-
-/// 題名は空にできない
-pub fn read_title(s: &str) -> Result<String> {
-    let title = s.trim();
-    if title.is_empty() { Err(Error::EmptyTitle) } else { Ok(title.into()) }
+/// チャットのAIが作ったり直したりできるのは、そのチャットの年 `only` だけ
+pub fn check_year(only: u16, year: u16) -> Result<()> {
+    if year == only { Ok(()) } else { Err(Error::OnlyYear(only)) }
 }
 
 /// 承認待ちの下書き

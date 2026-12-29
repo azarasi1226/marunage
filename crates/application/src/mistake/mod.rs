@@ -8,5 +8,5 @@ pub(crate) use align_typo::align_typo;
 pub(crate) use keep_double::keep_double;
 pub(crate) use keep_typo::keep_typo;
 pub(crate) use mistakes::mistakes;
-pub use mistakes::{BookedQueryService, DoubleView, Mistakes, TypoView};
+pub use mistakes::{BookedQueryService, DoubleView, Mistakes};
 pub(crate) use undo_align::undo_align;

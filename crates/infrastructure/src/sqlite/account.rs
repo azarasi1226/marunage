@@ -1,7 +1,7 @@
 //! 勘定科目と、決算書の行。
-use super::{SqliteLedger, broken, storage};
+use super::{SqliteLedger, broken, setting_log::log, storage};
 use domain::{Account, AccountName, AccountRepository, Error, Kind, Place, Result, Role, Statement};
-use rusqlite::{Connection, ErrorCode, OptionalExtension, Row, TransactionBehavior, params};
+use rusqlite::{Connection, ErrorCode, OptionalExtension, Row, params};
 
 fn read_kind(r: &Row, i: usize) -> rusqlite::Result<Kind> {
     Ok(match r.get_ref(i)?.as_str()? {
@@ -13,7 +13,7 @@ fn read_kind(r: &Row, i: usize) -> rusqlite::Result<Kind> {
     })
 }
 
-fn read_role(r: &Row, i: usize) -> rusqlite::Result<Option<Role>> {
+pub(super) fn read_role(r: &Row, i: usize) -> rusqlite::Result<Option<Role>> {
     Ok(match r.get_ref(i)?.as_str_or_null()? {
         Some("owner_draw") => Some(Role::OwnerDraw),
         Some("owner_loan") => Some(Role::OwnerLoan),
@@ -48,34 +48,24 @@ fn snapshot(db: &Connection, id: i64) -> Result<Option<String>> {
     .map_err(storage)
 }
 
-fn log(db: &Connection, id: i64, before: Option<String>) -> Result<()> {
-    let after = snapshot(db, id)?;
-    if before != after {
-        db.execute(
-            "INSERT INTO setting_log (target, target_key, before_json, after_json) VALUES ('accounts',?,?,?)",
-            params![id.to_string(), before, after],
-        )
-        .map_err(storage)?;
-    }
-    Ok(())
-}
-
 impl AccountRepository for SqliteLedger {
     fn accounts(&self) -> Result<Vec<Account>> {
         let read = || {
             self.db
-                .prepare_cached("SELECT id, name, kind, system_code, is_active, reading, statement_line_id, is_own FROM accounts ORDER BY sort_order, id")?
+                .prepare_cached(
+                    "SELECT id, name, reading, kind, statement_line_id, is_own, system_code, is_active
+                       FROM accounts ORDER BY sort_order, id",
+                )?
                 .query_map([], |r| {
-                    let (kind, role) = (read_kind(r, 2)?, read_role(r, 3)?);
                     Ok(Account {
                         id: r.get(0)?,
                         name: AccountName::new(&r.get::<_, String>(1)?).map_err(broken)?,
-                        reading: r.get(5)?,
-                        kind,
-                        place: r.get(6)?,
-                        own: r.get(7)?,
-                        role,
-                        shown: r.get(4)?,
+                        reading: r.get(2)?,
+                        kind: read_kind(r, 3)?,
+                        place: r.get(4)?,
+                        own: r.get(5)?,
+                        role: read_role(r, 6)?,
+                        shown: r.get(7)?,
                     })
                 })?
                 .collect::<rusqlite::Result<Vec<_>>>()
@@ -105,7 +95,7 @@ impl AccountRepository for SqliteLedger {
     }
 
     fn save_account(&mut self, a: &Account) -> Result<i64> {
-        let tx = self.db.transaction_with_behavior(TransactionBehavior::Immediate).map_err(storage)?;
+        let tx = self.begin()?;
         let (id, before) = match a.id {
             0 => {
                 // 同じ分類の最後に足す。事業主貸などは、その後ろのまま
@@ -127,13 +117,13 @@ impl AccountRepository for SqliteLedger {
                 (id, Some(before))
             }
         };
-        log(&tx, id, before)?;
+        log(&tx, "accounts", &id.to_string(), before, snapshot(&tx, id)?)?;
         tx.commit().map_err(storage)?;
         Ok(id)
     }
 
     fn delete_account(&mut self, id: i64) -> Result<()> {
-        let tx = self.db.transaction_with_behavior(TransactionBehavior::Immediate).map_err(storage)?;
+        let tx = self.begin()?;
         let before = snapshot(&tx, id)?.ok_or(Error::UnknownAccount)?;
         tx.execute("DELETE FROM business_ratios WHERE account_id=?", [id]).map_err(storage)?;
         // 仕訳や下書きが指していれば、データベースが止める
@@ -141,7 +131,7 @@ impl AccountRepository for SqliteLedger {
             Some(ErrorCode::ConstraintViolation) => Error::AccountInUse,
             _ => storage(e),
         })?;
-        log(&tx, id, Some(before))?;
+        log(&tx, "accounts", &id.to_string(), Some(before), None)?;
         tx.commit().map_err(storage)
     }
 }

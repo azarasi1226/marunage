@@ -9,6 +9,11 @@ pub struct LineView {
     pub amount: i64,
 }
 
+/// 借方の合計
+pub(crate) fn debit_total(lines: &[LineView]) -> i64 {
+    lines.iter().filter(|l| l.side == Side::Debit).map(|l| l.amount).sum()
+}
+
 /// 画面に出す、仕訳の1つの版
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EntryView {
@@ -35,6 +40,6 @@ impl EntryView {
         format!("{} / {}", names(Side::Debit), names(Side::Credit))
     }
     pub fn total(&self) -> i64 {
-        self.lines.iter().filter(|l| l.side == Side::Debit).map(|l| l.amount).sum()
+        debit_total(&self.lines)
     }
 }

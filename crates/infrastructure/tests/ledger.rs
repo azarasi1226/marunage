@@ -1,15 +1,8 @@
 //! 画面と同じ入り口だけを使って、帳簿の動きを確かめる
 use application::{Action, EntryInput, Error, Filter, Ledger, LineInput, Side};
-use infrastructure::SqliteLedger;
-use std::path::Path;
+use common::{Folder, new_ledger};
 
-fn in_memory() -> Ledger {
-    Ledger::new(Box::new(SqliteLedger::in_memory().unwrap()))
-}
-
-fn open(path: &Path) -> Ledger {
-    Ledger::new(Box::new(SqliteLedger::open(path).unwrap()))
-}
+mod common;
 
 fn input(l: &Ledger, date: &str, debit: &str, credit: &str) -> EntryInput {
     let id = |name| l.accounts().unwrap().into_iter().find(|a| a.name == name).unwrap().id;
@@ -26,7 +19,7 @@ fn input(l: &Ledger, date: &str, debit: &str, credit: &str) -> EntryInput {
 
 #[test]
 fn register_revise_remove() {
-    let mut l = in_memory();
+    let mut l = new_ledger();
     let no = l.register(2027, &input(&l, "6/13", "5,000", "5000")).unwrap();
     let e = &l.entries(2027).unwrap()[0];
     assert_eq!((e.accounts_label().as_str(), e.total(), e.rev), ("水道光熱費 / 普通預金", 5000, 1));
@@ -46,7 +39,7 @@ fn register_revise_remove() {
 
 #[test]
 fn failed_input_leaves_nothing() {
-    let mut l = in_memory();
+    let mut l = new_ledger();
     assert!(matches!(l.register(2027, &input(&l, "6/13", "5000", "4000")), Err(Error::Unbalanced { .. })));
     let mut bad = input(&l, "6/13", "5000", "5000");
     bad.lines[1].account_id = 9999;
@@ -57,21 +50,19 @@ fn failed_input_leaves_nothing() {
 
 #[test]
 fn reopens_saved_file_and_two_windows_conflict() {
-    let dir = std::env::temp_dir().join(format!("marunage-test-{}", std::process::id()));
-    let path = dir.join("ledger.db");
-    let (mut a, mut b) = (open(&path), open(&path));
+    let dir = Folder::new("test");
+    let (mut a, mut b) = (dir.ledger(), dir.ledger());
     let no = a.register(2027, &input(&a, "0613", "5000", "5000")).unwrap();
     assert_eq!(b.entries(2027).unwrap().len(), 1);
     b.revise(no, 1, 2027, &input(&b, "6/14", "5100", "5100"), "").unwrap();
     assert!(matches!(a.revise(no, 1, 2027, &input(&a, "6/15", "1", "1"), ""), Err(Error::Conflict)));
     drop((a, b));
-    assert_eq!(open(&path).entries(2027).unwrap()[0].date, "2027-06-14");
-    std::fs::remove_dir_all(dir).unwrap();
+    assert_eq!(dir.ledger().entries(2027).unwrap()[0].date, "2027-06-14");
 }
 
 #[test]
 fn deleted_entry_can_be_restored() {
-    let mut l = in_memory();
+    let mut l = new_ledger();
     let no = l.register(2027, &input(&l, "6/13", "5000", "5000")).unwrap();
     assert!(l.restore(no).is_err());
     l.remove(no, 1, "").unwrap();
@@ -84,7 +75,7 @@ fn deleted_entry_can_be_restored() {
 
 #[test]
 fn searches_entries() {
-    let mut l = in_memory();
+    let mut l = new_ledger();
     for (date, summary, partner, amount) in [
         ("6/13", "電気代 6月分", "みどり電力", "5200"),
         ("7/3", "ガス代", "あおばガス", "15200"),
@@ -127,7 +118,7 @@ fn searches_entries() {
 
 #[test]
 fn refuses_missing_or_same_accounts() {
-    let mut l = in_memory();
+    let mut l = new_ledger();
     let mut i = input(&l, "6/13", "1", "1");
     i.lines[0].account_id = 0;
     assert!(matches!(l.register(2027, &i), Err(Error::NoAccount)));
@@ -138,7 +129,7 @@ fn refuses_missing_or_same_accounts() {
 #[test]
 fn theme_is_remembered() {
     use application::{Accent, Theme};
-    let mut l = Ledger::new(Box::new(SqliteLedger::in_memory().unwrap()));
+    let mut l = new_ledger();
     assert_eq!(l.saved_theme().unwrap(), None);
     for theme in [Theme::Dark, Theme::Light] {
         l.set_theme(theme).unwrap();

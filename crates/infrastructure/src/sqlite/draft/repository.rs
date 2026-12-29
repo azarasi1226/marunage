@@ -1,20 +1,12 @@
 use super::{YEAR, read_draft};
 use crate::sqlite::{
-    SqliteLedger,
+    NOW, SqliteLedger,
     closing::check_open,
     entry::{action_text, side_text, write_revision},
     storage,
 };
 use domain::{Amount, Draft, DraftBody, DraftRepository, Error, NewDraftSet, Result, Revision};
-use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
-
-const NOW: &str = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
-
-impl SqliteLedger {
-    fn begin(&mut self) -> Result<Transaction<'_>> {
-        self.db.transaction_with_behavior(TransactionBehavior::Immediate).map_err(storage)
-    }
-}
+use rusqlite::{Connection, OptionalExtension, params};
 
 impl DraftRepository for SqliteLedger {
     fn add_drafts(&mut self, created_by: &str, new: &NewDraftSet) -> Result<i64> {

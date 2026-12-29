@@ -1,5 +1,5 @@
-use crate::{Draft, EntryView, LineView};
-use domain::text::without_dates;
+use crate::{Draft, EntryView, LineView, entry::debit_total};
+use domain::text::name_of;
 
 /// 画面に出す、承認待ちの下書き
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -20,13 +20,11 @@ pub struct DraftView {
 impl DraftView {
     /// 「電気代 6月分」なら「電気代」。同じものを並べるときに使う
     pub fn name(&self) -> String {
-        let summary = match (&self.draft.body, &self.before) {
-            (Some(body), _) => &body.summary,
-            (None, Some(before)) => &before.summary,
-            _ => return String::new(),
-        };
-        let name = without_dates(summary);
-        if name.is_empty() { summary.clone() } else { name }
+        match (&self.draft.body, &self.before) {
+            (Some(body), _) => name_of(&body.summary),
+            (None, Some(before)) => name_of(&before.summary),
+            _ => String::new(),
+        }
     }
 
     /// `2027-06-13` の形。決まっていなければ空
@@ -40,7 +38,7 @@ impl DraftView {
 
     /// 借方の合計。決まっていなければ0
     pub fn total(&self) -> i64 {
-        self.lines.iter().filter(|l| l.side == crate::Side::Debit).map(|l| l.amount).sum()
+        debit_total(&self.lines)
     }
 }
 

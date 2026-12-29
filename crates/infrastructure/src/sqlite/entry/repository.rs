@@ -1,11 +1,11 @@
 use super::{action_text, read_action, read_side, side_text};
 use crate::sqlite::{SqliteLedger, broken, closing::closed_through, storage};
 use domain::{Action, Amount, Date, Entry, EntryBody, EntryRepository, Error, Line, Result, Revision};
-use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use rusqlite::{Connection, OptionalExtension, params};
 
 impl EntryRepository for SqliteLedger {
     fn append(&mut self, new: Revision) -> Result<i64> {
-        let tx = self.db.transaction_with_behavior(TransactionBehavior::Immediate).map_err(storage)?;
+        let tx = self.begin()?;
         let no = write_revision(&tx, &new, None)?;
         tx.commit().map_err(storage)?;
         Ok(no)

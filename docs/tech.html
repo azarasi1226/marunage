@@ -79,7 +79,7 @@
 <tr><td>Windows用のビルド</td><td>WSLから<code>cargo-xwin</code>。<code>azarasi-voice</code>と同じ方法</td></tr>
 <tr><td>Mac用のビルド</td><td>GitHub Actions(<code>.github/workflows/mac.yml</code>)。Macがあれば<code>cargo build --release -p bootstrap</code></td></tr>
 <tr><td>画面のテスト</td><td>判断や計算は中核に置いて<code>cargo test</code>で確かめる。見た目と操作は、Windowsで動かして確認する</td></tr>
-<tr><td>データベースの更新</td><td><code>crates/infrastructure/migrations/</code>を番号順に実行し、済んだ番号を<code>PRAGMA user_version</code>に残す。更新の前に、元の帳簿を隣に<code>.v5.db</code>のような名前で残す</td></tr>
+<tr><td>データベースの更新</td><td>新しい帳簿は<code>crates/infrastructure/migrations/0024_init.sql</code>で作る。このあとの変更は<code>0025_</code>から番号を付けて足し、済んだ番号を<code>PRAGMA user_version</code>に残す。更新の前に、元の帳簿を隣に<code>.v24.db</code>のような名前で残す。23より前の帳簿は開けない</td></tr>
 </tbody></table></div>
 
 <h2>バージョン</h2>

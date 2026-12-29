@@ -1,22 +1,9 @@
 //! 画面の配色。
-use super::{SqliteLedger, storage};
+use super::SqliteLedger;
 use application::{Accent, Result, Theme, ThemeRepository};
-use rusqlite::OptionalExtension;
 
 const ACCENTS: [(Accent, &str); 4] =
     [(Accent::Green, "green"), (Accent::Blue, "blue"), (Accent::Purple, "purple"), (Accent::Pink, "pink")];
-
-impl SqliteLedger {
-    fn preference(&self, name: &str) -> Result<Option<String>> {
-        let sql = "SELECT value FROM preferences WHERE name=?";
-        self.db.query_row(sql, [name], |r| r.get(0)).optional().map_err(storage)
-    }
-
-    fn set_preference(&self, name: &str, value: &str) -> Result<()> {
-        let sql = "INSERT INTO preferences VALUES (?1, ?2) ON CONFLICT (name) DO UPDATE SET value=?2";
-        self.db.execute(sql, [name, value]).map(|_| ()).map_err(storage)
-    }
-}
 
 impl ThemeRepository for SqliteLedger {
     fn theme(&self) -> Result<Option<Theme>> {

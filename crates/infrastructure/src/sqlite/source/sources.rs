@@ -5,16 +5,18 @@ use domain::Result;
 
 impl SourcesQueryService for SqliteLedger {
     fn sources(&self, year: u16) -> Result<Vec<SourceView>> {
+        // その年に取り込む行。[`domain::Source::take_year`] と同じ決まり
+        let taken = format!("NOT {DONE} AND (i.date IS NULL OR CAST(substr(i.date, 1, 4) AS INTEGER) = s.year)");
         let sql = format!(
-            "SELECT s.id, s.file_name, ifnull(s.account_id, 0), s.unread, count(*), ifnull(min(i.date), ''), ifnull(max(i.date), ''),
-                    ifnull(sum(abs(i.amount)), 0), s.kind,
-                    (SELECT i.description FROM source_items i WHERE i.source_id = s.id AND NOT {DONE} AND (i.date IS NULL OR substr(i.date, 1, 4) = ?1 || '') ORDER BY i.row_no LIMIT 1), s.bill, s.old, s.doubt
+            "SELECT s.id, s.kind, s.file_name, ifnull(s.account_id, 0), count(*), ifnull(sum(abs(i.amount)), 0),
+                    (SELECT i.description FROM source_items i WHERE i.source_id = s.id AND {taken} ORDER BY i.row_no LIMIT 1),
+                    ifnull(min(i.date), ''), ifnull(max(i.date), ''), s.unread, s.old, s.doubt
                FROM sources s JOIN source_items i ON i.source_id = s.id
-              WHERE s.sorted_at IS NULL AND s.year = ?1 AND NOT {DONE} AND (i.date IS NULL OR substr(i.date, 1, 4) = ?1 || '') GROUP BY s.id ORDER BY s.id DESC"
+              WHERE s.sorted_at IS NULL AND s.year = ? AND {taken} GROUP BY s.id ORDER BY s.id DESC"
         );
         let years = format!(
-            "SELECT CAST(strftime('%Y', i.date) AS INTEGER) y, count(*) FROM source_items i
-              WHERE i.source_id = ?1 AND i.date IS NOT NULL AND NOT {DONE} GROUP BY y HAVING y <> ?2 ORDER BY y"
+            "SELECT CAST(substr(i.date, 1, 4) AS INTEGER) y, count(*) FROM source_items i
+              WHERE i.source_id = ? AND i.date IS NOT NULL AND NOT {DONE} GROUP BY y HAVING y <> ? ORDER BY y"
         );
         let read = || -> rusqlite::Result<Vec<_>> {
             let mut years = self.db.prepare_cached(&years)?;
@@ -27,17 +29,17 @@ impl SourcesQueryService for SqliteLedger {
                 .query_map([year], |r| {
                     Ok(SourceView {
                         id: r.get(0)?,
-                        name: r.get(1)?,
-                        account_id: r.get(2)?,
-                        unread: r.get::<_, i64>(3)? as usize,
+                        kind: read_kind(r, 1)?,
+                        name: r.get(2)?,
+                        account_id: r.get(3)?,
                         count: r.get::<_, i64>(4)? as usize,
-                        from: r.get(5)?,
-                        to: r.get(6)?,
-                        total: r.get(7)?,
-                        kind: read_kind(r, 8, 10)?,
-                        text: r.get(9)?,
-                        old: r.get::<_, i64>(11)? as usize,
-                        doubt: r.get(12)?,
+                        total: r.get(5)?,
+                        text: r.get(6)?,
+                        from: r.get(7)?,
+                        to: r.get(8)?,
+                        unread: r.get::<_, i64>(9)? as usize,
+                        old: r.get::<_, i64>(10)? as usize,
+                        doubt: r.get(11)?,
                         others: others(r.get(0)?)?,
                     })
                 })?

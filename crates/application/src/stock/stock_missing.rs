@@ -15,6 +15,6 @@ where
         + FirstYearQueryService
         + ?Sized,
 {
-    let profit = books(store, year)?.profit_statement(&store.places()?);
-    Ok(profit.uses_stock && store.stock(year)?.is_none())
+    let books = books(store, year)?;
+    Ok(books.stock.is_none() && books.profit_statement(&store.places()?).uses_stock)
 }

@@ -1,6 +1,6 @@
 //! 画面(Slint)。入力を渡して機能を呼び、返ってきたものを表示するだけ。
 //! 決まりや計算をここに書かない。
-use application::{Account, Ai, Ledger, Place, Printer, Result, SourceFiles, format_yen};
+use application::{Account, Ai, Ledger, Place, Printer, Result, SourceFiles, format_yen, is_closed};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
 use std::{
     cell::{Cell, RefCell},
@@ -190,7 +190,7 @@ impl App {
 
     /// いまの年を締めたか
     fn closed(&self) -> Result<bool> {
-        Ok(self.ledger.borrow().closed_through()?.is_some_and(|y| self.year.get() <= y))
+        Ok(is_closed(self.ledger.borrow().closed_through()?, self.year.get()))
     }
 
     /// 打った内容が残っていれば保存する。保存できなければ `false`

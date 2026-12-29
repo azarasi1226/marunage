@@ -1,6 +1,6 @@
-use super::{DATA, ask, read_source::is_wallet};
-use crate::{Ai, Date, Error, Paper, Result};
-use domain::{Account, Amount, PaperRow, PaperStatement, Receipt, Source, SourceKind, find_account};
+use super::{DATA, Terms, ask, statement_kind};
+use crate::{Ai, Date, Paper, Result};
+use domain::{Account, Amount, PaperRow, PaperStatement, Receipt, Source};
 use serde::Deserialize;
 use std::sync::atomic::AtomicBool;
 
@@ -25,24 +25,19 @@ const GUIDE: &str = r#"お金の紙を見せます。領収書やレシートか
 - total は、この紙の rows の出金の合計が印刷してあれば、その数字。繰越分や手数料などを含む請求額や、合計がないときは null です。
 - account は、この明細の口座やカードに当たる科目。下の一覧の名前をそのまま使います。カードなら、多くは未払金です。料金の一覧や、迷うときは null にします。"#;
 
-/// 領収書を、AIに読んでもらうところ
-pub struct ReceiptJob {
+/// 写真やPDFの、領収書か明細を、AIに読んでもらうところ
+pub struct PaperJob {
     pub(super) name: String,
     pub(super) digest: String,
     pub(super) path: String,
     pub(super) paper: Paper,
     pub(super) today: Date,
-    pub(super) accounts: Vec<Account>,
     /// 払い方ごとに、払ったところとして選んでおく科目
-    pub(super) card: i64,
-    pub(super) cash: i64,
+    pub(super) card: Account,
+    pub(super) cash: Account,
     /// 事業の口座を帳簿で使っていなければ、どの口座か分からない
-    pub(super) bank: Option<i64>,
-    /// 料金の一覧と電子マネーで、払ったところとして選んでおく科目
-    pub(super) own: i64,
-    /// これより前の年は、もう仕訳を入れられない
-    pub(super) first_year: Option<u16>,
-    pub(super) year: u16,
+    pub(super) bank: Option<Account>,
+    pub(super) terms: Terms,
 }
 
 #[derive(Deserialize)]
@@ -80,11 +75,10 @@ struct Line {
     paid: Option<String>,
 }
 
-impl ReceiptJob {
+impl PaperJob {
     pub fn run(self, ai: &dyn Ai, stop: &AtomicBool) -> Result<Source> {
-        let names: Vec<_> = self.accounts.iter().filter(|a| is_wallet(a)).map(|a| a.name.as_str()).collect();
         let guide =
-            format!("{GUIDE}\n\n{}\n今日: {}\n科目: {}", DATA.replace("明細", "紙"), self.today, names.join("、"));
+            format!("{GUIDE}\n\n{}\n今日: {}\n科目: {}", DATA.replace("明細", "紙"), self.today, self.terms.names());
         let answer: Answer = ask(ai, guide, "これを読んでください。".into(), Some(self.paper.clone()), stop)?;
         if let Some(book) = answer.statement {
             return self.statement(book);
@@ -98,27 +92,26 @@ impl ReceiptJob {
             text: [r.shop, r.items].into_iter().flatten().collect::<Vec<_>>().join(" "),
         });
         let mut source = Source::from_receipts(&self.name, &self.digest, &self.path, receipts.collect(), self.today)?;
-        source.choose_year(self.year)?;
+        source.choose_year(self.terms.year)?;
         if let Some(wallet) = wallet {
-            source.choose_account(find_account(&self.accounts, wallet).map_err(|_| Error::NoWallet)?)?;
+            source.choose_account(wallet)?;
         }
         Ok(source)
     }
 
     /// 払ったところ。決められない払い方は `None` にして、本人に選んでもらう
-    fn wallet(&self, paid: Option<&str>) -> Option<i64> {
+    fn wallet(&self, paid: Option<&str>) -> Option<&Account> {
         match paid {
-            Some("cash") | None => Some(self.cash),
-            Some("card") => Some(self.card),
-            Some("debit") => self.bank,
-            Some("emoney") => Some(self.own),
+            Some("cash") | None => Some(&self.cash),
+            Some("card") => Some(&self.card),
+            Some("debit") => self.bank.as_ref(),
+            Some("emoney") => Some(&self.terms.own),
             Some(_) => None,
         }
     }
 
     fn statement(self, book: Book) -> Result<Source> {
         let yen = |n: Option<serde_json::Number>| n.and_then(|n| n.as_i64());
-        let kind = if book.kind.as_deref() == Some("bill") { SourceKind::Bill } else { SourceKind::Csv };
         let row = |r: BookLine| PaperRow {
             date: r.date.and_then(|d| d.parse().ok()),
             out: yen(r.out),
@@ -127,18 +120,8 @@ impl ReceiptJob {
             text: r.text.unwrap_or_default(),
         };
         let read = PaperStatement { rows: book.rows.into_iter().map(row).collect(), total: yen(book.total) };
-        let mut source = Source::from_statement(kind, &self.name, &self.digest, &read, self.today)?;
-        if let Some(year) = self.first_year {
-            source.drop_before(year)?;
-        }
-        source.choose_year(self.year)?;
-        if kind == SourceKind::Bill {
-            source.choose_account(find_account(&self.accounts, self.own)?)?;
-        }
-        let named = |a: &&Account| is_wallet(a) && book.account.as_deref() == Some(a.name.as_str());
-        if let Some(account) = self.accounts.iter().find(named) {
-            source.choose_account(account)?;
-        }
-        Ok(source)
+        let kind = statement_kind(book.kind.as_deref());
+        let source = Source::from_statement(kind, &self.name, &self.digest, &read, self.today)?;
+        self.terms.apply(source, book.account.as_deref())
     }
 }

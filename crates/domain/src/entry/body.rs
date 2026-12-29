@@ -1,5 +1,5 @@
 use super::{Line, Side};
-use crate::{Date, Error, Result};
+use crate::{Balances, Date, Error, Result};
 
 /// 決まりを満たした仕訳の内容。`new` を通らないと作れない
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,6 +35,15 @@ impl EntryBody {
     /// 摘要だけを変える
     pub fn with_summary(&self, summary: &str) -> Result<Self> {
         Self::new(self.date, summary, self.partner().unwrap_or_default(), self.lines.clone())
+    }
+
+    /// 科目ごとの「借方 − 貸方」
+    pub fn balances(&self) -> Balances {
+        let mut balances = Balances::new();
+        for l in &self.lines {
+            *balances.entry(l.account_id()).or_default() += l.side().sign() * l.amount().yen();
+        }
+        balances
     }
 
     pub fn date(&self) -> Date {

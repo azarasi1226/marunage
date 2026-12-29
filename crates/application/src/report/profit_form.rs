@@ -1,5 +1,5 @@
 use super::{FormPart, JournalRow, Profit};
-use crate::{Account, Place, Side};
+use crate::{Account, Place, month_of};
 
 /// 用紙の形にした損益計算書。使っていない行も載せる
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,10 +35,10 @@ impl ProfitForm {
         };
         let (mut months, mut home, mut other) = ([(0, 0); 12], 0, 0);
         for r in journal {
-            let month = r.date.get(5..7).and_then(|m| m.parse::<usize>().ok()).unwrap_or(0);
+            let Some(month) = month_of(&r.date).map(usize::from) else { continue };
             for l in &r.lines {
                 let Some((account, line)) = line(l.account_id) else { continue };
-                let amount = account.kind.sign() * if l.side == Side::Debit { l.amount } else { -l.amount };
+                let amount = account.kind.sign() * l.side.sign() * l.amount;
                 match (line, account.name.as_str()) {
                     ("売上(収入)金額", "家事消費等") => home += amount,
                     ("売上(収入)金額", "雑収入") => other += amount,

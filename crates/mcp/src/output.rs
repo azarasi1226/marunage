@@ -1,5 +1,4 @@
 //! AIに返す形。
-use crate::on;
 use application::{Books, DraftSet, EntryView, Kind, LineView, MonthState, RecurringView, Side};
 use serde::Serialize;
 
@@ -32,7 +31,7 @@ pub struct Leg {
     amount: Option<i64>,
 }
 
-pub fn leg(l: &LineView) -> Leg {
+fn leg(l: &LineView) -> Leg {
     Leg { account: l.account_name.clone(), amount: Some(l.amount).filter(|n| *n > 0) }
 }
 
@@ -182,4 +181,9 @@ pub struct Proposed {
     pub set: i64,
     pub count: usize,
     pub status: &'static str,
+}
+
+/// 借方か貸方の行だけを取り出す
+fn on(e: &[LineView], side: Side) -> Vec<Leg> {
+    e.iter().filter(|l| l.side == side).map(leg).collect()
 }

@@ -6,6 +6,13 @@ pub enum Side {
     Credit,
 }
 
+impl Side {
+    /// 残高を「借方 − 貸方」で数えるときの符号
+    pub fn sign(self) -> i64 {
+        if self == Self::Debit { 1 } else { -1 }
+    }
+}
+
 /// 仕訳の1行
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Line {

@@ -1,9 +1,10 @@
 use super::postings::{journal, post};
-use super::{BalanceForm, JournalRow, Posting, ProfitForm, books, load_year};
+use super::{BalanceForm, Books, JournalRow, Posting, ProfitForm, load_year};
 use crate::{
     AccountRepository, ClosingRepository, Date, EntriesQueryService, FirstYearQueryService, OpeningRepository,
     RatioRepository, Result, Side, StockRepository, TotalsQueryService,
 };
+use domain::is_closed;
 use std::path::Path;
 
 /// 紙に出す、1年分の帳簿と決算書
@@ -122,10 +123,10 @@ where
         + EntriesQueryService
         + ?Sized,
 {
-    let books = books(store, year)?;
+    let (y, provisional) = load_year(store, year)?;
+    let books = Books::of(&y, provisional)?;
     let places = store.places()?;
-    let (y, _) = load_year(store, year)?;
-    let journal = journal(&y, year, store.entries(year)?)?;
+    let journal = journal(&y, store.entries(year)?)?;
     let ledger = y.accounts.iter().map(|a| LedgerAccount {
         name: a.name.to_string(),
         side: if a.kind.sign() > 0 { Side::Debit } else { Side::Credit },
@@ -134,7 +135,7 @@ where
     Ok(Printout {
         year,
         made,
-        closed: store.closed_through()?.is_some_and(|y| year <= y),
+        closed: is_closed(store.closed_through()?, year),
         profit: ProfitForm::new(&books.profit_statement(&places), books.profit, &places, &y.accounts, &journal),
         balance: BalanceForm::new(&books.balance_sheet(&places), books.profit, &places),
         ledger: ledger.filter(|a| !a.rows.is_empty()).collect(),

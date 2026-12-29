@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>データ形式</title><link rel="stylesheet" href="style.css"></head><body>
-<header><nav><a href="index.html">全体</a><a href="progress.html">進み具合</a><a href="features.html">機能</a><a href="accounting.html">会計の決まり</a><a href="domain.html">ドメインモデル</a><a href="review.html">承認画面</a><a href="data-format.html" aria-current="page">データ形式</a><a href="er.html">ER図</a><a href="tech.html">技術選定</a><a href="architecture.html">コードの構成</a></nav>
+<header><nav><a href="index.html">全体</a><a href="progress.html">進み具合</a><a href="features.html">機能</a><a href="accounting.html">会計の決まり</a><a href="domain.html">ドメインモデル</a><a href="review.html">承認画面</a><a href="mistakes.html">ミスチェック</a><a href="data-format.html" aria-current="page">データ形式</a><a href="er.html">ER図</a><a href="tech.html">技術選定</a><a href="architecture.html">コードの構成</a></nav>
 <h1>データ形式</h1></header>
 <main>
 <h2>規則</h2>
@@ -65,6 +65,7 @@
 <p>AIのサービスに送るのは、小さくした写真(PDFはそのまま)と、科目を決めるための、読んだ文字・日にち・金額、科目の名前、過去の仕訳の摘要と科目、決まって来るものの日にちと前回の金額。写真はアプリに保存せず、ファイルの場所だけを残して、承認のときに開けるようにする。領収書の保存は本人がする。</p>
 <p>取り込みの画面に出すのは、これから仕分けるものだけ。仕分けると承認待ちに移り、画面から消える。</p>
 <h2 id="twins">二重登録の防止</h2>
+<p>帳簿に入る前に見る。入ったあとは<a href="mistakes.html#doubles">ミスチェック</a>で見つける。</p>
 <ul>
 <li><strong>同じファイル:</strong> 照合値が同じなら取り込まない。下書きを全部却下したあとなら、もう一度仕分けられる。</li>
 <li><strong>もう帳簿にある支払い:</strong> 同じ口座から同じ向きに同じ金額が動き、日付が3日以内の仕訳があれば、追加の下書きに「二重かも」と印を付ける。手で入れた仕訳も、期間が重なる明細も見つかる。自動では捨てず、本人が却下するか「二重ではない」を選ぶ。</li>
@@ -79,29 +80,6 @@
 <tr><td>家事按分</td><td>12月31日付で、私用分を「事業主貸 / 費用の科目」に振り替える。金額は保存せず、割合から毎回計算する。割合は年ごとに持ち、決めていない年は前の年のものを使う。経費にする側の1円未満は切り捨てる。端数の決まりは見つからず、<a href="https://www.zeiri4.com/c_5/q_81035/">どちらかに決めればよいという税理士の回答</a>がある</td></tr>
 </tbody></table></div>
 
-<h2 id="missing">ミスチェック</h2>
-<p>表記ゆれ、二重登録、抜け漏れの3つを見る。締めた年は、表記ゆれと二重登録を出さない。</p>
-<h3 id="typos">表記ゆれ</h3>
-<div class="scroll"><table><thead><tr><th>見ること</th><th>規則</th></tr></thead><tbody>
-<tr><td>比べるもの</td><td>その年と前の年の、科目が同じ摘要。「6月分」、数字、記号は除く。3文字以下の摘要は比べない</td></tr>
-<tr><td>似ているか</td><td>1文字の足し忘れ、余り、間違い、隣どうしの入れ替わりが1か所。8文字以上なら2か所まで。2か所のときは、違うところに同じ文字がなければ別の言葉とみなす</td></tr>
-<tr><td>件数</td><td>片方が、もう片方の半分以下</td></tr>
-</tbody></table></div>
-<p>そろえるのは、その年の仕訳の、違う文字だけ。「6月分」などは残す。</p>
-<h3 id="doubles">二重登録</h3>
-<p>日付、金額、科目が同じ仕訳を出す。摘要は違っていてもよい。1つの明細に並ぶものと、承認するときに「二重ではない」を選んだものは出さない。</p>
-<p>表記ゆれと二重登録で保存するのは、「別のもの」と決めた組だけ。結果は保存せず、毎回仕訳から探す。</p>
-<h3>抜け漏れ</h3>
-<p>結果は保存せず、毎回仕訳から計算する。前の2年と翌年の仕訳も見る。</p>
-<div class="scroll"><table><thead><tr><th>見ること</th><th>規則</th></tr></thead><tbody>
-<tr><td>同じものか</td><td>摘要と科目が同じ。摘要の「6月分」、数字、記号は除いて比べる</td></tr>
-<tr><td>間隔</td><td>毎月、2か月、3か月、6か月ごとなら3回以上。年1回なら2回以上</td></tr>
-<tr><td>外すもの</td><td>ひと月に何度もあるもの、日にちが7日より離れてばらつくもの、間隔が決まらないもの</td></tr>
-<tr><td>抜け</td><td>来るはずの月になく、いつもの日を7日過ぎた。隣の月に入っていれば抜けにしない</td></tr>
-</tbody></table></div>
-<p>抜けのあるものを上に並べ、まだ来ていない月は灰色にして、判定しない。</p>
-<p>保存するのは、人が決めた「この月はなし」と「もう見張らない」だけ。どちらも抜けに戻せる。</p>
-
 <h2 id="closing">年を締める</h2>
 <p>申告が終わった年を、うっかり直さないようにする。外せばいつでも直せる。</p>
 <div class="scroll"><table><thead><tr><th>前の年を締めていないとき</th><th>動き</th></tr></thead><tbody>
@@ -111,7 +89,7 @@
 <tr><td>その年を締める</td><td>できない。先に前の年を締める</td></tr>
 </tbody></table></div>
 <ul>
-<li>締めるとき、承認待ちと抜けが残っていれば知らせる。</li>
+<li>締めるとき、承認待ち、<a href="mistakes.html">抜けと二重登録</a>、入れていない年末の在庫が残っていれば知らせる。</li>
 <li>締めた年は、仕訳、開始残高、家事按分の割合、年末の在庫を変えられない。AIの案も承認できない。</li>
 <li>締めを外すと、それより後の年の締めも外れる。残高が後の年に続くため。</li>
 <li>締めたときの残高は、外したあとも残す。もう一度締めるときに、前と変わった残高を見せる。</li>

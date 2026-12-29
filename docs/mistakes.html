@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ミスチェック</title><link rel="stylesheet" href="style.css"></head><body>
+<header><nav><a href="index.html">全体</a><a href="progress.html">進み具合</a><a href="features.html">機能</a><a href="accounting.html">会計の決まり</a><a href="domain.html">ドメインモデル</a><a href="review.html">承認画面</a><a href="mistakes.html" aria-current="page">ミスチェック</a><a href="data-format.html">データ形式</a><a href="er.html">ER図</a><a href="tech.html">技術選定</a><a href="architecture.html">コードの構成</a></nav>
+<h1>ミスチェック</h1></header>
+<main>
+<h2>見つけるもの</h2>
+<div class="scroll"><table><thead><tr><th>名前</th><th>内容</th><th>直し方</th></tr></thead><tbody>
+<tr><td><a href="#typos">表記ゆれ</a></td><td>よくある摘要と、1、2文字だけ違う摘要</td><td>下にそろえる、別のもの</td></tr>
+<tr><td><a href="#doubles">二重登録</a></td><td>日付、金額、科目が同じ仕訳</td><td>消す、別のもの</td></tr>
+<tr><td><a href="#missing">抜け漏れ</a></td><td>決まって来るのに、まだない仕訳</td><td>帳簿に入れる、この月はなし、もう見張らない</td></tr>
+</tbody></table></div>
+<ul>
+<li>AIは使わない。</li>
+<li>帳簿の仕訳だけを見る。開始残高と、自動の仕訳は見ない。</li>
+<li>結果は保存せず、毎回仕訳から探す。</li>
+<li>メニューの数字は、表記ゆれの組、二重登録の組、抜けのある項目を足した数。何か月抜けていても、1つの項目は1と数える。</li>
+<li>締めた年は直せないので、表記ゆれと二重登録を出さない。抜け漏れは見るだけ。</li>
+</ul>
+
+<h2>摘要の比べ方</h2>
+<p>表記ゆれと抜け漏れは、摘要から次のものを除き、科目(借方と貸方の両方)が同じ仕訳どうしで比べる。</p>
+<ul>
+<li>「6月分」「2027年6月」のような日付</li>
+<li>数字、記号、空白</li>
+<li>全角と半角、大文字と小文字の違い</li>
+</ul>
+<p>「電気代 6月分」と「電気代 7月分」は同じ摘要になる。文字が残らない摘要は見ない。</p>
+
+<h2 id="typos">表記ゆれ</h2>
+<div class="scroll"><table><thead><tr><th>見ること</th><th>規則</th></tr></thead><tbody>
+<tr><td>範囲</td><td>その年と前の年の仕訳を比べ、その年にあるものだけを出す</td></tr>
+<tr><td>長さ</td><td>両方とも4文字以上</td></tr>
+<tr><td>違い</td><td>1文字の足し忘れ、余り、間違い、隣どうしの入れ替わりを、それぞれ1か所と数える。1か所まで。両方とも8文字以上なら2か所まで</td></tr>
+<tr><td>違いが2か所のとき</td><td>違うところに同じ文字が1つもなければ、別の言葉とみなす</td></tr>
+<tr><td>件数</td><td>少ないほうが、多いほうの半分以下。そろえる先が2つ以上あれば、一番多いもの</td></tr>
+</tbody></table></div>
+<div class="scroll"><table><thead><tr><th>例</th><th>結果</th><th>理由</th></tr></thead><tbody>
+<tr><td>ChatGTP / ChatGPT</td><td>出す</td><td>隣どうしの入れ替わりが1か所</td></tr>
+<tr><td>クレジツトカード / クレジットカード</td><td>出す</td><td>間違いが1か所</td></tr>
+<tr><td>電気代 / 電話代</td><td>出さない</td><td>3文字</td></tr>
+<tr><td>ファミリーマート新宿店 / ファミリーマート渋谷店</td><td>出さない</td><td>2か所違い、同じ文字がない</td></tr>
+</tbody></table></div>
+<div class="scroll"><table><thead><tr><th>ボタン</th><th>動き</th></tr></thead><tbody>
+<tr><td>下にそろえる</td><td>その年の、少ないほうの仕訳を全部直す。変えるのは違う文字だけで、「6月分」や番号は残す。前の年の仕訳は変えない</td></tr>
+<tr><td>別のもの</td><td>2つの摘要の組を覚え、次から出さない</td></tr>
+</tbody></table></div>
+
+<h2 id="doubles">二重登録</h2>
+<p>その年の、日付、金額、科目(借方と貸方の両方)が同じ仕訳を1組にする。摘要は違っていてもよい。次のものは出さない。</p>
+<ul>
+<li>1回の依頼や1つのファイルから入れたものどうし。本当に2回払ったとみなす。</li>
+<li>承認するときに「二重ではない」を選んだ仕訳。</li>
+</ul>
+<div class="scroll"><table><thead><tr><th>ボタン</th><th>動き</th></tr></thead><tbody>
+<tr><td>消す</td><td>選んだ1件を削除する。履歴には残る</td></tr>
+<tr><td>別のもの</td><td>その組のどの2件も別のものと覚え、次から出さない。あとから同じ仕訳が増えれば、また出す</td></tr>
+</tbody></table></div>
+<p>承認の前に見る「二重かも」とは規則が違う。</p>
+<div class="scroll"><table><thead><tr><th></th><th>二重かも</th><th>二重登録</th></tr></thead><tbody>
+<tr><td>いつ見るか</td><td>承認する前</td><td>帳簿に入ったあと</td></tr>
+<tr><td>日付</td><td>3日以内</td><td>同じ日</td></tr>
+<tr><td>科目</td><td>口座が同じ。領収書と明細は違ってもよい</td><td>借方と貸方の両方が同じ</td></tr>
+<tr><td>くわしく</td><td><a href="data-format.html#twins">二重登録の防止</a></td><td>このページ</td></tr>
+</tbody></table></div>
+
+<h2 id="missing">抜け漏れ</h2>
+<h3>決まって来るもの</h3>
+<p>2年前から翌年までの仕訳から見つける。毎月、2か月、3か月、6か月、年1回の順に試し、はじめに合ったものにする。</p>
+<div class="scroll"><table><thead><tr><th>見ること</th><th>規則</th></tr></thead><tbody>
+<tr><td>回数</td><td>3回以上。年1回のものは2回以上</td></tr>
+<tr><td>いつもの日</td><td>ほかの日にちに一番近い日にち。月末と月初は近いとみなす</td></tr>
+<tr><td>何月の分か</td><td>いつもの日が一番近い月。月末の分が翌月の初めにずれても、前の月の分になる</td></tr>
+<tr><td>日にち</td><td>いつもの日から7日以内に来た月の数が、全部の件数の4分の3以上。ひと月に何度もあるものは、ここで外れる</td></tr>
+<tr><td>間隔</td><td>4分の3以上が間隔どおりで、最初から最後までの、来るはずの月の3分の2以上に来ている</td></tr>
+</tbody></table></div>
+<h3>月の表し方</h3>
+<div class="scroll"><table><thead><tr><th>表示</th><th>意味</th></tr></thead><tbody>
+<tr><td>チェック</td><td>帳簿にある</td></tr>
+<tr><td>承認待ち</td><td>その月の下書きがある。押すと下書きを開く</td></tr>
+<tr><td>抜け</td><td>来るはずの月になく、いつもの日を7日過ぎた。隣の月に余分にあれば、その分とみなして抜けにしない</td></tr>
+<tr><td>なし</td><td>「この月はなし」か「もう見張らない」を選んだ</td></tr>
+<tr><td>空白</td><td>来ない月か、まだ7日過ぎていない</td></tr>
+<tr><td>灰色</td><td>まだ始まっていない月。今月の終わりに線を引く</td></tr>
+</tbody></table></div>
+<p>抜けのあるものを上に並べる。その中では、間隔の短い順、日にちの早い順。</p>
+<h3>抜けの直し方</h3>
+<div class="scroll"><table><thead><tr><th>ボタン</th><th>動き</th></tr></thead><tbody>
+<tr><td>帳簿に入れる</td><td>日付と金額を確かめて、すぐ仕訳にする。日付はいつもの日、金額は最近の3回が同じならその金額を入れておく。科目が3つ以上の仕訳は、ここからは入れられない</td></tr>
+<tr><td>この月はなし</td><td>その月だけ、抜けにしない</td></tr>
+<tr><td>もう見張らない</td><td>その月から後を、抜けにしない</td></tr>
+<tr><td>抜けに戻す</td><td>「この月はなし」と「もう見張らない」を取り消す</td></tr>
+</tbody></table></div>
+
+<h2>元に戻す</h2>
+<ul>
+<li>表記ゆれと二重登録のボタンは、押した直後の1つだけを「元に戻す」で戻せる。年を切り替えると出なくなる。</li>
+<li>そろえた仕訳をほかで直していたら、戻さずに知らせる。</li>
+<li>そろえる、消すと、それを戻したことは、仕訳の新しい版として残る。</li>
+</ul>
+
+<h2>保存するもの</h2>
+<p>人が決めたことだけを保存する。</p>
+<div class="scroll"><table><thead><tr><th>決めたこと</th><th>表</th><th>内容</th></tr></thead><tbody>
+<tr><td>表記ゆれの「別のもの」</td><td><a href="er.html#distinct_names"><code>distinct_names</code></a></td><td>摘要の組</td></tr>
+<tr><td>二重登録の「別のもの」</td><td><a href="er.html#distinct_entries"><code>distinct_entries</code></a></td><td>仕訳番号の組</td></tr>
+<tr><td>もう見張らない</td><td><a href="er.html#watches"><code>watches</code></a></td><td>摘要と科目、見張らない最初の月</td></tr>
+<tr><td>この月はなし</td><td><a href="er.html#watch_skips"><code>watch_skips</code></a></td><td>来なかった月</td></tr>
+</tbody></table></div>
+
+<h2>ほかの画面とAI</h2>
+<ul>
+<li>年を締めるとき、抜けと二重登録が残っていれば知らせる。表記ゆれは金額が変わらないので知らせない。</li>
+<li>AIが仕訳を作るときは、過去の摘要にそろえさせる。</li>
+<li>チャットやMCPからは、<code>find_missing</code>で抜けだけを見られる。表記ゆれと二重登録は画面だけ。</li>
+</ul>
+</main></body></html>

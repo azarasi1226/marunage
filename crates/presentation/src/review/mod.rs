@@ -3,7 +3,7 @@ mod cards;
 mod editor;
 pub mod layout;
 
-use crate::ui::{AppWindow, JournalData, Need, Page, Request, ReviewData};
+use crate::ui::{AppWindow, Need, Page, Request, ReviewData};
 use crate::{App, day, list, split, year};
 use application::{Action, Draft, DraftSet, DraftView, Error, Ledger, Result};
 use cards::{group, groups, key, need};
@@ -81,16 +81,11 @@ fn turn(app: &App, set: i64) -> bool {
     }
     let sets = app.ledger.borrow().pending().unwrap_or_default();
     let Some(year) = sets.iter().find(|s| s.id == set).map(|s| s.drafts[0].year) else { return true };
-    let mut done = false;
-    app.with(|window| {
-        if !window.global::<JournalData>().invoke_can_leave() {
-            window.set_page(Page::Journal);
-        } else if app.keep_typed() {
-            year::turn(app, year);
-            done = true;
-        }
-    });
-    done
+    let free = app.can_leave();
+    if free {
+        year::turn(app, year);
+    }
+    free
 }
 
 fn render(app: &App, window: &AppWindow, desk: &Desk) {

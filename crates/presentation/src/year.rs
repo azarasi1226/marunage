@@ -25,13 +25,14 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
     let data = window.global::<YearData>();
     let a = app.clone();
     data.on_switch_year(move |year| {
-        if a.keep_typed() {
+        if a.can_leave() {
             turn(&a, year as u16);
         }
     });
     let a = app.clone();
     data.on_ask_close(move |year| {
-        if !a.keep_typed() {
+        // 締めると、開いている仕訳も閉じる
+        if !a.can_leave() {
             return;
         }
         a.with(|window| match remains(&a, window, year as u16) {

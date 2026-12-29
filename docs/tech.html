@@ -36,8 +36,8 @@
 <p>WindowsとMacの両方で使えるようにする。片方のOSにしかない機能には頼らず、違いが避けられないところだけ、下の場所で分ける。</p>
 <div class="scroll"><table><thead><tr><th>違うところ</th><th>Windows</th><th>Mac</th><th>分ける場所</th></tr></thead><tbody>
 <tr><td>画面の書体</td><td>Yu Gothic UI</td><td>ヒラギノ角ゴシック</td><td><code>app.slint</code></td></tr>
-<tr><td>PDFの書体</td><td>BIZ UDゴシック。なければ游ゴシックなど</td><td>ヒラギノ角ゴシック</td><td><code>print.rs</code></td></tr>
-<tr><td>Claude Codeを探す場所</td><td>PC、WSL</td><td>PC(Homebrewを含む)</td><td><code>claude.rs</code></td></tr>
+<tr><td>PDFの書体</td><td>BIZ UDゴシック。なければ游ゴシックなど</td><td>ヒラギノ角ゴシック</td><td><code>print/typeset.rs</code></td></tr>
+<tr><td>Claude Codeを探す場所</td><td>PC、WSL</td><td>PC(Homebrewを含む)</td><td><code>ai/place.rs</code></td></tr>
 <tr><td>帳簿の置き場所</td><td><code>%LOCALAPPDATA%\marunage</code></td><td><code>~/Library/Application Support/marunage</code></td><td><code>dirs</code>が決める</td></tr>
 </tbody></table></div>
 <p>元号はWindowsの設定から読まず、表をアプリの中に持つ。新しい元号が決まったら、表に1行足す。</p>

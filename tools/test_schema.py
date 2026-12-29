@@ -1,6 +1,6 @@
 """crates/infrastructure/migrations/ のSQLの決まりを確かめる。 実行: python3 tools/test_schema.py"""
 import pathlib, sqlite3, unittest
-SQL = "".join(p.read_text("utf-8") for p in sorted((pathlib.Path(__file__).parent.parent / "crates/infrastructure/migrations").glob("0*.sql")))
+SQL = "".join(p.read_text("utf-8") for p in sorted((pathlib.Path(__file__).parent.parent / "crates/infrastructure/migrations").glob("*.sql")))
 
 class Schema(unittest.TestCase):
     def setUp(self):

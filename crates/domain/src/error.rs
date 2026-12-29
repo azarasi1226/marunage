@@ -148,7 +148,7 @@ impl fmt::Display for Error {
             Self::Print(e) => write!(f, "PDFを作れませんでした: {e}"),
             Self::Stopped => write!(f, "途中でやめました"),
             Self::Ai(e) => write!(f, "{e}"),
-            Self::Storage(e) => write!(f, "保存でエラーが起きました: {e}"),
+            Self::Storage(e) => write!(f, "帳簿のファイルでエラーが起きました: {e}"),
         }
     }
 }

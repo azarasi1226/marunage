@@ -8,7 +8,7 @@ use std::{
     sync::Arc,
     time::Duration,
 };
-use ui::{AppWindow, Data, Page, ReviewData};
+use ui::{AppWindow, Data, JournalData, Page, ReviewData};
 
 mod accounts;
 mod ai;
@@ -56,6 +56,11 @@ struct App {
     ratio: RefCell<ratio::Desk>,
     review: RefCell<review::Desk>,
     source: RefCell<source::Desk>,
+}
+
+/// 始められなかった理由を、小さな窓で知らせる
+pub fn alert(why: &str) {
+    rfd::MessageDialog::new().set_level(rfd::MessageLevel::Error).set_title("まるなげ会計").set_description(why).show();
 }
 
 /// 画面を開き、閉じられるまで動かす
@@ -216,6 +221,38 @@ impl App {
     /// 打った内容が残っていれば保存する。保存できなければ `false`
     fn keep_typed(&self) -> bool {
         ratio::keep_typed(self) && books::keep_typed(self) && review::keep_typed(self)
+    }
+
+    /// 打ちかけのものを消さずに、ほかへ移れるか。書きかけの仕訳は、その画面を開いて知らせる
+    fn can_leave(&self) -> bool {
+        if !self.keep_typed() {
+            return false;
+        }
+        let Some(window) = self.window.upgrade() else { return true };
+        let free = window.global::<JournalData>().invoke_can_leave();
+        if !free {
+            window.set_page(Page::Journal);
+        }
+        free
+    }
+
+    /// 閉じてよいか。打ちかけのものがあれば1回だけ止め、もう一度閉じたら終わる
+    fn can_quit(&self) -> bool {
+        const AGAIN: &str = "もう一度閉じると、消して終わります";
+        let Some(window) = self.window.upgrade() else { return true };
+        let (journal, review) = (window.global::<JournalData>(), window.global::<ReviewData>());
+        let card = review.get_editing() >= 0 && review.get_form_error().ends_with(AGAIN);
+        let told = card || journal.get_error().ends_with(AGAIN);
+        if self.can_leave() || told {
+            return true;
+        }
+        if review.get_editing() >= 0 {
+            // カードの欄は狭いので、理由は出さない
+            review.set_form_error(AGAIN.into());
+        } else if !journal.invoke_can_leave() {
+            journal.set_error(format!("まだ保存していません。{AGAIN}").into());
+        }
+        false
     }
 
     fn refresh(&self) {

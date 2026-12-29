@@ -6,7 +6,7 @@ use rusqlite::{Connection, TransactionBehavior};
 /// 新しい帳簿の形と、その版
 const INIT: &str = include_str!("../../migrations/0024_init.sql");
 const INIT_VERSION: usize = 24;
-/// `INIT` のあとの変更。形を変えるときは、ここに足す
+/// `INIT` のあとの変更。形を変えるときは、ここに足し、前の版の帳簿を開くテストも足す
 const LATER: &[&str] = &[];
 
 const LATEST: usize = INIT_VERSION + LATER.len();

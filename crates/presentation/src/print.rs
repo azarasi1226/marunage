@@ -49,6 +49,8 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
         }
         a.with(|window| match window.global::<YearData>().get_behind() {
             0 => window.global::<PrintData>().invoke_print(),
+            // この窓から締められるので、書きかけの仕訳を先に片付けてもらう
+            _ if !a.can_leave() => {}
             behind => match year::remains(&a, window, behind as u16) {
                 Ok(()) => window.global::<PrintData>().set_printing(true),
                 Err(e) => a.fault(e),

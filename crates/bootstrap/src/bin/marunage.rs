@@ -5,7 +5,14 @@ use application::Ledger;
 use infrastructure::{ClaudeCode, LocalFiles, PdfPrinter};
 use std::{env::consts::EXE_SUFFIX, error::Error, sync::Arc};
 
-fn main() -> Result<(), Box<dyn Error>> {
+fn main() {
+    // 画面を出す前に止まると、ほかに知らせる所がない
+    if let Err(e) = start() {
+        presentation::alert(&e.to_string());
+    }
+}
+
+fn start() -> Result<(), Box<dyn Error>> {
     let book = bootstrap::book();
     // AIは、隣にあるMCPサーバーを通して同じ帳簿を読む
     let server = std::env::current_exe()?.with_file_name(format!("marunage-mcp{EXE_SUFFIX}"));

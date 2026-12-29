@@ -57,7 +57,6 @@ fn sides(d: &DraftView, on: Side) -> CardSide {
     side(&d.lines, old, on)
 }
 
-/// これが同じものを1つの束にする
 type Key = (i32, (Need, String), String, [(SharedString, SharedString); 2]);
 
 /// 並べる場所。確認が必要なものは、種類によらず先頭に出す

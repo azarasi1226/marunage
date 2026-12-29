@@ -66,6 +66,9 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
     let a = app.clone();
     let mut warned = false;
     window.window().on_close_requested(move || {
+        if !a.can_quit() {
+            return CloseRequestResponse::KeepWindowShown;
+        }
         match a.ledger.borrow().auto_backup() {
             // 保存できなくても、2回目には閉じられるようにする
             Err(e) if !warned => {

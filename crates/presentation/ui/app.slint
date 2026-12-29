@@ -162,11 +162,6 @@ export component AppWindow inherits Window {
     changed theme => { Theme.apply(); }
     changed page => { Data.keep-typed(); }
     changed tab => { Data.keep-typed(); }
-    function move-year(to: int) {
-        // 直しかけのカードは保存する。仕訳の入力の途中なら、切り替えずに知らせる
-        Data.keep-typed();
-        if JournalData.can-leave() { YearData.switch-year(to); } else { root.page = Page.journal; }
-    }
     // 作られて最初の1回だけ true。画面ファイルを直して作り直されたことを知るため
     private property <bool> known;
     public function is-new() -> bool {
@@ -185,7 +180,7 @@ export component AppWindow inherits Window {
             VerticalLayout {
                 padding: 12px;
                 spacing: 4px;
-                YearSwitch { move(to) => { root.move-year(to); } }
+                YearSwitch { move(to) => { YearData.switch-year(to); } }
                 for m in root.menu: item := NavItem {
                     item: m;
                     named: m.page == Page.source;

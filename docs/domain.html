@@ -64,7 +64,7 @@ td ul{margin:0;padding-left:1.2em}
 <h2>リポジトリ</h2>
 <div class="scroll"><table><thead><tr><th>リポジトリ</th><th>操作</th></tr></thead><tbody>
 <tr><td><code>EntryRepository</code></td><td><code>find_entry</code> 番号で取り出す、<code>append</code> 版を足す</td></tr>
-<tr><td><code>DraftRepository</code></td><td><code>add_drafts</code> 足す、<code>edit_drafts</code> 直す、<code>rename_drafts</code> 題名を変える、<code>approve</code> 承認して仕訳にする、<code>reject</code> 却下する、<code>settle</code> 二重ではないと決める</td></tr>
+<tr><td><code>DraftRepository</code></td><td><code>add_drafts</code> 足す、<code>edit_drafts</code> 直す、<code>rename_drafts</code> 題名を変える、<code>approve</code> 承認して仕訳にする、<code>reject</code> 却下する、<code>undo_reject</code> 却下を元に戻す、<code>settle</code> 二重ではないと決める</td></tr>
 <tr><td><code>AccountRepository</code></td><td><code>accounts</code> 全部取り出す、<code>places</code> 決算書の行を取り出す、<code>save_account</code> 足す・直す、<code>delete_account</code> 消す</td></tr>
 <tr><td><code>OpeningRepository</code></td><td><code>opening</code> 取り出す。保存は<code>EntryRepository</code>の<code>append</code></td></tr>
 <tr><td><code>RatioRepository</code></td><td><code>ratios</code> その年の割合を取り出す、<code>set_ratio</code> 決める</td></tr>

@@ -58,6 +58,9 @@ export global ReviewData {
     in-out property <int> picked;
     in-out property <bool> all-checked;
     in-out property <string> notice;
+    in-out property <bool> can-undo; // 却下した直後だけ、元に戻せる
+    callback reject-set(); // 開いている依頼を丸ごと却下する
+    callback undo();
     callback show(int);
     callback rename(int, string);
     callback toggle(int);
@@ -398,53 +401,88 @@ component BundleView inherits Rectangle {
     }
 }
 
-// 1回の依頼。エディタのタブのように、選ぶと下の中身とつながる
+// 1回の依頼。開いているタブは、上の線から下の中身までひとつながりに見せる
 component SessionTab inherits Rectangle {
     in property <Request> request;
     in property <bool> current;
+    in property <bool> divided; // 右隣も開いていないタブなので、間に線を引く
     callback clicked();
-    background: current ? Theme.page : area.has-hover ? Theme.line : transparent;
-    border-top-left-radius: 8px;
-    border-top-right-radius: 8px;
+    callback rename(string);
+    callback close();
+    property <bool> renaming;
+    clip: true;
     accessible-role: tab;
     accessible-label: request.title;
     accessible-item-selected: current;
-    property <bool> renaming;
-    callback rename(string);
+    // 選ぶ色の角丸に、3px下げた紙を重ねると、線が角に沿う
+    if current: Rectangle { height: parent.height + 12px; y: 0; border-radius: 10px; background: Theme.accent; }
+    if current: Rectangle {
+        y: 3px;
+        height: parent.height + 12px;
+        border-radius: 9px;
+        background: Theme.page;
+    }
+    if current: Rectangle { x: 0; y: 10px; width: 1px; height: parent.height - 10px; background: Theme.line; }
+    if current: Rectangle { x: parent.width - 1px; y: 10px; width: 1px; height: parent.height - 10px; background: Theme.line; }
+    if !current: Rectangle {
+        x: 3px;
+        y: 5px;
+        width: parent.width - 6px;
+        height: parent.height - 11px;
+        border-radius: 8px;
+        background: area.has-hover ? Theme.line.with-alpha(0.7) : transparent;
+        animate background { duration: 120ms; }
+    }
+    if divided && !area.has-hover: Rectangle { x: parent.width - 1px; y: 14px; width: 1px; height: parent.height - 28px; background: Theme.line; }
     // 開いているタブを押すと、名前を直せる
     area := TouchArea {
         mouse-cursor: root.current ? text : pointer;
         clicked => { if root.current { root.renaming = true; } else { root.clicked(); } }
     }
-    if current: Rectangle { x: 0; y: 6px; width: 1px; height: parent.height - 6px; background: Theme.line; }
-    if current: Rectangle { x: parent.width - 1px; y: 6px; width: 1px; height: parent.height - 6px; background: Theme.line; }
-    if current: Rectangle { x: 6px; y: 0; width: parent.width - 12px; height: 3px; border-radius: 1.5px; background: Theme.accent; }
     HorizontalLayout {
-        padding-left: 14px;
-        padding-right: 14px;
-        spacing: 9px;
+        padding-left: 16px;
+        padding-right: 10px;
+        padding-top: root.current ? 3px : 0px;
+        spacing: 10px;
         Center {
-            Label { text: root.request.title; min-width: 40px; font-size: 14px; font-weight: root.current ? 700 : 400; color: root.current ? Theme.ink : Theme.sub; }
+            spacing: 1px;
+            Label { text: root.request.title; min-width: 40px; font-size: 14px; font-weight: root.current ? 700 : 400; color: root.current || area.has-hover ? Theme.ink : Theme.sub; }
             Sub { text: root.request.count + "件  " + root.request.made; min-width: 40px; font-size: 12px; }
         }
-        // 確認が必要なカードが残っているときだけ出す
+        // 確認が必要なカードが残っているときだけ出す。開いていないタブでは控えめにする
         if root.request.asking > 0: Center {
             Rectangle {
-                height: 22px;
-                border-radius: 11px;
-                background: Theme.change;
+                height: 20px;
+                border-radius: 10px;
+                background: root.current ? Theme.change : Theme.change-bg;
                 HorizontalLayout {
                     padding-left: 8px;
                     padding-right: 8px;
-                    Text { text: "? " + root.request.asking; color: Theme.page; font-size: 13px; font-weight: 700; vertical-alignment: center; }
+                    Text { text: "? " + root.request.asking; color: root.current ? Theme.page : Theme.change; font-size: 12px; font-weight: 700; vertical-alignment: center; }
                 }
+            }
+        }
+        // 丸ごと却下する。開いているタブだけに出すが、選んでも幅が変わらないように場所は取っておく
+        Center {
+            Rectangle {
+                width: 24px;
+                height: 24px;
+                border-radius: 12px;
+                visible: root.current;
+                background: cross.has-hover ? Theme.remove-bg : transparent;
+                animate background { duration: 120ms; }
+                accessible-role: button;
+                accessible-label: "この依頼を丸ごと却下";
+                accessible-action-default => { root.close(); }
+                Path { width: 10px; height: 10px; viewbox-width: 10; viewbox-height: 10; commands: "M 1 1 L 9 9 M 9 1 L 1 9"; stroke: cross.has-hover ? Theme.remove : Theme.sub; stroke-width: 1.5px; }
+                cross := TouchArea { enabled: root.current; mouse-cursor: pointer; clicked => { root.close(); } }
             }
         }
     }
     if renaming: Rename {
         x: 7px;
-        y: 8px;
-        height: parent.height - 14px;
+        y: 10px;
+        height: parent.height - 16px;
         width: max(parent.width - 14px, 100px);
         name: root.request.title;
         done(t) => { root.rename(t); }
@@ -502,13 +540,14 @@ export component ReviewPage inherits Rectangle {
                 horizontal-stretch: 1;
                 alignment: start;
                 padding-top: 6px;
-                for r[i] in ReviewData.requests: SessionTab { request: r; current: i == ReviewData.request; clicked => { ReviewData.show(i); } rename(t) => { ReviewData.rename(i, t); } }
+                for r[i] in ReviewData.requests: SessionTab { request: r; current: i == ReviewData.request; clicked => { ReviewData.show(i); } rename(t) => { ReviewData.rename(i, t); } close => { ReviewData.reject-set(); } divided: i != ReviewData.request && i + 1 != ReviewData.request && i + 1 < ReviewData.requests.length; }
             }
         }
         if ReviewData.requests.length == 0: Center {
             vertical-stretch: 1;
             spacing: 8px;
             if ReviewData.notice != "": Label { text: ReviewData.notice; color: Theme.accent; horizontal-alignment: center; }
+            if ReviewData.can-undo: HorizontalLayout { alignment: center; Button { text: "元に戻す"; clicked => { ReviewData.undo(); } } }
             Label { text: "承認待ちはありません"; horizontal-alignment: center; }
         }
         if ReviewData.requests.length > 0: scroll := ScrollView {
@@ -565,7 +604,9 @@ export component ReviewPage inherits Rectangle {
                     checked: ReviewData.all-checked;
                     clicked => { ReviewData.check-all(!self.checked); }
                 }
-                Label { text: ReviewData.notice; color: Theme.accent; horizontal-stretch: 1; min-width: 0px; }
+                Label { text: ReviewData.notice; color: Theme.accent; min-width: 0px; }
+                if ReviewData.can-undo: Button { text: "元に戻す"; clicked => { ReviewData.undo(); } }
+                Rectangle { horizontal-stretch: 1; }
                 Button { text: ReviewData.picked + "件を承認"; primary: true; enabled: ReviewData.picked > 0; clicked => { ReviewData.approve(); } }
             }
         }

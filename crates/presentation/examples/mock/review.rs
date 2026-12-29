@@ -97,6 +97,7 @@ fn card_side(legs: &[(String, i64)], before: Option<&[(String, i64)]>) -> CardSi
     }
 }
 
+#[derive(Clone)]
 pub struct Order {
     pub id: i32,
     pub title: String,
@@ -104,7 +105,7 @@ pub struct Order {
     pub drafts: Vec<Draft>,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct State {
     pub orders: Vec<Order>,
     pub current: usize,
@@ -145,11 +146,13 @@ impl State {
 pub struct Review {
     window: Weak<AppWindow>,
     pub state: RefCell<State>,
+    /// 却下する前の中身。元に戻すときに使う
+    before: RefCell<Option<State>>,
 }
 
 impl Review {
     pub fn new(window: &AppWindow, state: State) -> Rc<Self> {
-        Rc::new(Self { window: window.as_weak(), state: RefCell::new(state) })
+        Rc::new(Self { window: window.as_weak(), state: RefCell::new(state), before: RefCell::default() })
     }
 
     /// 中身を変えて、描き直す。`change` は知らせる言葉を返す
@@ -158,6 +161,14 @@ impl Review {
         let notice = change(&mut state);
         state.tidy();
         render(&self.window.unwrap(), &state, &notice);
+    }
+
+    /// 却下して、元に戻せるようにする
+    fn reject(&self, change: &dyn Fn(&mut State) -> String) {
+        let before = self.state.borrow().clone();
+        self.act(change);
+        *self.before.borrow_mut() = Some(before);
+        self.window.unwrap().global::<ReviewData>().set_can_undo(true);
     }
 
     pub fn draw(&self) {
@@ -331,18 +342,32 @@ pub fn wire(window: &AppWindow, review: &Rc<Review>) {
     });
     let r = review.clone();
     data.on_reject(move |id| {
-        r.act(&|s| {
+        r.reject(&|s| {
             s.drafts().retain(|d| d.id != id);
             "1件を却下しました".into()
         });
     });
     let r = review.clone();
     data.on_reject_bundle(move |id| {
-        r.act(&|s| {
+        r.reject(&|s| {
             let row = s.row(id);
             s.drafts().retain(|d| !row.contains(&d.id));
             format!("{}件を却下しました", row.len())
         });
+    });
+    let r = review.clone();
+    data.on_reject_set(move || {
+        r.reject(&|s| {
+            let count = s.drafts().len();
+            s.drafts().clear();
+            format!("{count}件を却下しました")
+        });
+    });
+    let r = review.clone();
+    data.on_undo(move || {
+        let Some(before) = r.before.borrow_mut().take() else { return };
+        *r.state.borrow_mut() = before;
+        r.act(&|_| "元に戻しました".into());
     });
     let choose = |s: &mut State, ids: &[i32], name: &str| {
         match name {
@@ -506,6 +531,7 @@ fn render(window: &AppWindow, state: &State, notice: &str) {
     );
     data.set_picked(drafts.iter().filter(|d| d.need == Need::None && d.checked).count() as i32);
     data.set_notice(notice.into());
+    data.set_can_undo(false);
 
     // 見本のチャットと、締めるときに知らせる残りの件数は、2027年の分
     let last = window.global::<YearData>().get_year() == 2027;

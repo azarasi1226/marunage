@@ -1,6 +1,6 @@
 //! チャットの保存と、出した下書きとのつながり
 use application::{Assistant, Date, DraftInput, EntryInput, Error, Filter, Ledger, LineInput, Message, Proposal, Side};
-use common::Folder;
+use common::{Folder, rev};
 
 mod common;
 
@@ -52,7 +52,7 @@ fn a_chat_changes_only_its_own_year() {
     let mut l = dir.ledger();
     let mut ai = Assistant::new(open(), "Claude").only(Some(2027));
     let id = |name: &str| l.accounts().unwrap().iter().find(|a| a.name == name).unwrap().id;
-    let line = |side, account_id| LineInput { side, account_id, amount: "100".into() };
+    let line = |side, account_id| LineInput { side, account_id: Some(account_id), amount: "100".into() };
     let lines = vec![line(Side::Debit, id("消耗品費")), line(Side::Credit, id("現金"))];
     let entry =
         |date: &str| EntryInput { date: date.into(), summary: "本".into(), partner: "".into(), lines: lines.clone() };
@@ -63,9 +63,9 @@ fn a_chat_changes_only_its_own_year() {
     let no = Err(Error::OnlyYear(2027));
     assert_eq!(ai.propose(2027, "本", &input(Proposal::Create(entry("2026/6/1")))), no);
     assert_eq!(ai.propose(2026, "本", &input(Proposal::Create(entry("")))), no);
-    assert_eq!(ai.propose(2027, "本", &input(Proposal::Delete { no: old, rev: 1 })), no);
-    assert_eq!(ai.propose(2027, "本", &input(Proposal::Update { no: old, rev: 1, after: entry("6/1") })), no);
-    assert_eq!(ai.propose(2027, "本", &input(Proposal::Update { no: new, rev: 1, after: entry("2026/6/1") })), no);
+    assert_eq!(ai.propose(2027, "本", &input(Proposal::Delete { no: old, rev: rev(1) })), no);
+    assert_eq!(ai.propose(2027, "本", &input(Proposal::Update { no: old, rev: rev(1), after: entry("6/1") })), no);
+    assert_eq!(ai.propose(2027, "本", &input(Proposal::Update { no: new, rev: rev(1), after: entry("2026/6/1") })), no);
     assert!(l.pending().unwrap().is_empty());
     // 見るのは、どの年でもできる
     assert_eq!(ai.find_entries(2026, &Filter::default()).unwrap().entries.len(), 1);
@@ -76,7 +76,7 @@ fn a_chat_changes_only_its_own_year() {
     ai.edit_draft(&seen, 2027, &entry("6/2")).unwrap();
     // 年を決めなければ、どの年でも出せる
     let mut free = Assistant::new(open(), "Claude");
-    free.propose(2026, "本", &input(Proposal::Delete { no: old, rev: 1 })).unwrap();
+    free.propose(2026, "本", &input(Proposal::Delete { no: old, rev: rev(1) })).unwrap();
     let seen = ai.pending().unwrap().into_iter().flat_map(|s| s.drafts).find(|d| d.year == 2026).unwrap();
     assert_eq!(ai.edit_draft(&seen, 2027, &entry("6/2")), Err(Error::OnlyYear(2027)));
 }

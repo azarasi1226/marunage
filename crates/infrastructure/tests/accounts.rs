@@ -1,6 +1,8 @@
 //! 勘定科目を探す、足す、直す、消す
-use application::{Account, AccountInput, EntryInput, Error, Kind, Ledger, LineInput, Side, Statement};
-use common::new_ledger as new;
+use application::{
+    Account, AccountId, AccountInput, EntryInput, EntryNo, Error, Kind, Ledger, LineInput, Side, Statement,
+};
+use common::{new_ledger as new, rev};
 
 mod common;
 
@@ -19,13 +21,13 @@ fn input(name: &str, place: i64) -> AccountInput {
 }
 
 /// 見当の付いた場所に足す
-fn add(l: &mut Ledger, kind: Kind, name: &str) -> i64 {
+fn add(l: &mut Ledger, kind: Kind, name: &str) -> AccountId {
     let place = l.guess_place(kind, name).unwrap().id;
     l.add_account(kind, &input(name, place)).unwrap()
 }
 
-fn spend(l: &mut Ledger, debit: i64) -> i64 {
-    let line = |side, account_id| LineInput { side, account_id, amount: "100".into() };
+fn spend(l: &mut Ledger, debit: AccountId) -> EntryNo {
+    let line = |side, account_id| LineInput { side, account_id: Some(account_id), amount: "100".into() };
     let lines = vec![line(Side::Debit, debit), line(Side::Credit, get(l, "現金").id)];
     let input = EntryInput { date: "1/5".into(), summary: "x".into(), partner: "".into(), lines };
     l.register(2027, &input).unwrap()
@@ -136,7 +138,7 @@ fn deletes_only_unused_own_accounts() {
     assert!(l.ratios(2027).unwrap().is_empty());
     assert!(matches!(l.delete_account(used), Err(Error::AccountInUse)));
     // 仕訳を消しても履歴に残っているので、科目は消せない
-    l.remove(no, 1, "").unwrap();
+    l.remove(no, rev(1), "").unwrap();
     assert!(matches!(l.delete_account(used), Err(Error::AccountInUse)));
     let rent = get(&l, "地代家賃").id;
     assert!(matches!(l.delete_account(rent), Err(Error::FixedAccount)));

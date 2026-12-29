@@ -11,7 +11,7 @@ fn put(l: &mut Ledger, summary: &str) {
     let accounts = l.accounts().unwrap();
     let line = |side, name| {
         let account_id = accounts.iter().find(|a| a.name == name).unwrap().id;
-        LineInput { side, account_id, amount: "100".into() }
+        LineInput { side, account_id: Some(account_id), amount: "100".into() }
     };
     let lines = vec![line(Side::Debit, "消耗品費"), line(Side::Credit, "現金")];
     let input = EntryInput { date: "1/5".into(), summary: summary.into(), partner: "".into(), lines };

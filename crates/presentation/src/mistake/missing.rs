@@ -2,7 +2,7 @@
 use super::{App, Deed, day, list, tell, yen};
 use crate::ui::{AppWindow, Entry, JournalData, Leg, MistakeData, Rule, SplitData};
 use crate::{review, split};
-use application::{Ledger, Month, MonthState, Recurring, RecurringView, Recurrings, Result};
+use application::{AccountId, Ledger, Month, MonthState, Recurring, RecurringView, Recurrings, Result};
 use slint::{ComponentHandle, SharedString};
 use std::{cell::RefCell, cmp::Ordering, rc::Rc};
 
@@ -51,7 +51,7 @@ fn at(app: &App, row: i32, month: i32) -> Option<(Recurring, Month)> {
 /// 仕訳の画面の入力欄に、日付、摘要、科目を入れておく。金額は、いつも同じときだけ入れる
 fn prepare(app: &App, item: &Recurring, month: Month) -> Result<()> {
     let date = day(&item.date(month)?.to_string());
-    let side = |ids: &[i64]| {
+    let side = |ids: &[AccountId]| {
         // 科目が分かれていると、いくらずつかは分からない
         let amount = if item.steady && ids.len() == 1 { yen(item.last.amount) } else { SharedString::default() };
         list(ids.iter().map(|id| Leg { account: app.index(*id), amount: amount.clone() }).collect::<Vec<_>>())
@@ -97,7 +97,7 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
         let Some((name, month)) = going.borrow_mut().take() else { return };
         a.with(|window| window.global::<JournalData>().set_notice("".into()));
         let text = format!("「{name}」の{}月分を帳簿に入れました", month.number());
-        tell(&a, Ok((text, Some(Deed::Filled(a.journal.borrow().entered)))));
+        tell(&a, Ok((text, a.journal.borrow().entered.map(Deed::Filled))));
     });
     let skip = |skip: bool, words: &'static str| {
         let a = app.clone();

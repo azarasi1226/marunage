@@ -1,5 +1,5 @@
 //! 決まって来るもの。毎月の家賃や、2か月ごとの水道代。
-use crate::{Date, Month, Result, text};
+use crate::{AccountId, Date, Month, Result, text};
 use std::collections::BTreeSet;
 
 mod find;
@@ -24,8 +24,8 @@ pub struct Happened {
     pub date: Date,
     pub summary: String,
     pub partner: String,
-    pub debits: Vec<i64>,
-    pub credits: Vec<i64>,
+    pub debits: Vec<AccountId>,
+    pub credits: Vec<AccountId>,
     pub amount: i64,
 }
 

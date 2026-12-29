@@ -5,7 +5,7 @@ use crate::sqlite::{
     storage,
 };
 use application::{DraftSet, DraftView, EntryView, LineView, PendingQueryService};
-use domain::{Amount, Result};
+use domain::{Amount, EntryNo, Result, Rev};
 use rusqlite::Connection;
 
 impl PendingQueryService for SqliteLedger {
@@ -79,14 +79,14 @@ fn paper(db: &Connection, id: i64) -> rusqlite::Result<Option<String>> {
 }
 
 /// 二重かもしれない仕訳の、今の内容
-fn twin(db: &Connection, no: Option<i64>) -> rusqlite::Result<Option<EntryView>> {
+fn twin(db: &Connection, no: Option<EntryNo>) -> rusqlite::Result<Option<EntryView>> {
     let Some(no) = no else { return Ok(None) };
-    Ok(views(db, &format!("SELECT {COLUMNS} FROM current_entries WHERE entry_no=?"), [no])?.pop())
+    Ok(views(db, &format!("SELECT {COLUMNS} FROM current_entries WHERE entry_no=?"), [no.get()])?.pop())
 }
 
 /// 案を作るときに見ていた、変更前の版
-fn before(db: &Connection, target: Option<(i64, i64)>) -> rusqlite::Result<Option<EntryView>> {
+fn before(db: &Connection, target: Option<(EntryNo, Rev)>) -> rusqlite::Result<Option<EntryView>> {
     let Some((no, rev)) = target else { return Ok(None) };
     let sql = format!("SELECT {COLUMNS} FROM entry_revisions WHERE entry_no=? AND rev=?");
-    Ok(views(db, &sql, [no, rev])?.pop())
+    Ok(views(db, &sql, [no.get(), rev.get()])?.pop())
 }

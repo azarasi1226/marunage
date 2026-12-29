@@ -49,8 +49,8 @@ pub struct Entry {
 
 pub fn entry(e: &EntryView) -> Entry {
     Entry {
-        no: e.no,
-        rev: e.rev,
+        no: e.no.get(),
+        rev: e.rev.get(),
         date: e.date.clone(),
         summary: e.summary.clone(),
         partner: e.partner.clone(),

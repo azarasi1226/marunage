@@ -1,17 +1,17 @@
 use crate::sqlite::{SqliteLedger, broken, storage};
-use domain::{Error, Month, RecurringKey, Result, Watch, WatchRepository};
+use domain::{AccountId, Error, Month, RecurringKey, Result, Watch, WatchRepository};
 use rusqlite::{OptionalExtension, Row, TransactionBehavior, params};
 
 /// `3/12,15` の形
 fn accounts(key: &RecurringKey) -> String {
-    let join = |ids: &[i64]| ids.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
+    let join = |ids: &[AccountId]| ids.iter().map(AccountId::to_string).collect::<Vec<_>>().join(",");
     format!("{}/{}", join(&key.debits), join(&key.credits))
 }
 
 fn key(name: String, accounts: &str) -> rusqlite::Result<RecurringKey> {
     let ids = |s: &str| {
         s.split(',')
-            .map(|id| id.parse::<i64>().map_err(|_| broken(Error::NotFound)))
+            .map(|id| id.parse().ok().and_then(AccountId::new).ok_or_else(|| broken(Error::NotFound)))
             .collect::<rusqlite::Result<Vec<_>>>()
     };
     let (debits, credits) = accounts.split_once('/').ok_or_else(|| broken(Error::NotFound))?;

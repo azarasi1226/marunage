@@ -1,7 +1,7 @@
 //! 使い始めの残高。
 use crate::{
-    Account, Action, Amount, Date, Entry, EntryBody, Error, Kind, Line, Result, Revision, Role, Side, Summary,
-    find_account, role_id,
+    Account, AccountId, Action, Amount, Date, Entry, EntryBody, Error, Kind, Line, Result, Revision, Role, Side,
+    Summary, find_account, role_id,
 };
 
 mod repository;
@@ -12,11 +12,11 @@ pub struct OpeningBalance {
     year: u16,
     lines: Vec<Line>,
     capital: i64,
-    capital_id: i64,
+    capital_id: AccountId,
 }
 
 impl OpeningBalance {
-    pub fn new(year: u16, items: &[(i64, Amount)], accounts: &[Account]) -> Result<Self> {
+    pub fn new(year: u16, items: &[(AccountId, Amount)], accounts: &[Account]) -> Result<Self> {
         let mut lines: Vec<Line> = vec![];
         let mut capital = 0;
         for (id, amount) in items {
@@ -30,7 +30,7 @@ impl OpeningBalance {
             if lines.iter().any(|l| l.account_id() == *id) {
                 return Err(Error::SameAccount(account.name.to_string()));
             }
-            lines.push(Line::new(side, *id, *amount)?);
+            lines.push(Line::new(side, *id, *amount));
             capital += account.kind.sign() * amount.yen();
         }
         Ok(Self { year, lines, capital, capital_id: role_id(accounts, Role::Capital)? })
@@ -63,7 +63,7 @@ impl OpeningBalance {
         }
         if self.capital != 0 {
             let side = if self.capital > 0 { Side::Credit } else { Side::Debit };
-            lines.push(Line::new(side, self.capital_id, Amount::new(self.capital.abs())?)?);
+            lines.push(Line::new(side, self.capital_id, Amount::new(self.capital.abs())?));
         }
         EntryBody::new(Date::new(self.year, 1, 1)?, Summary::new("開始残高")?, None, lines).map(Some)
     }

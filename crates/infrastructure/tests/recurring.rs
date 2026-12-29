@@ -1,14 +1,14 @@
 //! 抜け漏れ。見つける決まりそのものはdomainで確かめ、ここでは帳簿とのつながりを確かめる
-use application::{Date, EntryInput, Ledger, LineInput, MonthState, RecurringView, Side};
-use common::new_ledger as new;
+use application::{Date, EntryInput, EntryNo, Ledger, LineInput, MonthState, RecurringView, Side};
+use common::{new_ledger as new, rev};
 
 mod common;
 
-fn put(l: &mut Ledger, year: u16, date: &str, summary: &str, legs: &[(Side, &str, &str)]) -> i64 {
+fn put(l: &mut Ledger, year: u16, date: &str, summary: &str, legs: &[(Side, &str, &str)]) -> EntryNo {
     let accounts = l.all_accounts().unwrap();
     let line = |(side, name, amount): &(Side, &str, &str)| LineInput {
         side: *side,
-        account_id: accounts.iter().find(|a| a.name == *name).unwrap().id,
+        account_id: Some(accounts.iter().find(|a| a.name == *name).unwrap().id),
         amount: (*amount).into(),
     };
     let lines = legs.iter().map(line).collect();
@@ -16,7 +16,7 @@ fn put(l: &mut Ledger, year: u16, date: &str, summary: &str, legs: &[(Side, &str
         .unwrap()
 }
 
-fn rent(l: &mut Ledger, year: u16, date: &str) -> i64 {
+fn rent(l: &mut Ledger, year: u16, date: &str) -> EntryNo {
     let legs = [(Side::Debit, "地代家賃", "80000"), (Side::Credit, "普通預金", "80000")];
     put(l, year, date, &format!("家賃 {}月分", date.split('/').next().unwrap()), &legs)
 }
@@ -60,7 +60,7 @@ fn fills_and_excuses_missing_months() {
     assert_eq!(look(&l, 2027).1, "ooooxo......");
 
     // 消した仕訳は、来ていない
-    l.remove(no, 1, "").unwrap();
+    l.remove(no, rev(1), "").unwrap();
     assert_eq!(look(&l, 2027).1, "oooxxo......");
 }
 

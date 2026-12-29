@@ -1,6 +1,6 @@
-use crate::sqlite::{SqliteLedger, storage};
+use crate::sqlite::{SqliteLedger, read_id, storage};
 use application::{PastItem, PastItemsQueryService};
-use domain::Result;
+use domain::{AccountId, Result};
 
 impl PastItemsQueryService for SqliteLedger {
     fn past_items(&self) -> Result<Vec<PastItem>> {
@@ -25,7 +25,7 @@ impl PastItemsQueryService for SqliteLedger {
                         out: r.get(1)?,
                         summary: r.get(2)?,
                         partner: r.get(3)?,
-                        account_id: r.get(4)?,
+                        account_id: read_id(r, 4, AccountId::new)?,
                     })
                 })?
                 .collect()

@@ -1,3 +1,4 @@
+use crate::EntryNo;
 use std::fmt;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -23,9 +24,9 @@ pub enum Error {
     /// 何も選ばれていない、または案が1件もない
     Empty,
     /// 同じ仕訳への案を2件以上選んだ
-    SameEntry(i64),
+    SameEntry(EntryNo),
     /// 同じお金の動きが、もう帳簿にあるかもしれない
-    Twin(i64),
+    Twin(EntryNo),
     Private,
     /// 費用でない科目を按分しようとした
     NotExpense,

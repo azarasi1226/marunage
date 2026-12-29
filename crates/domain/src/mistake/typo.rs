@@ -129,14 +129,15 @@ impl Typo {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ids::sample::{account, no};
     use crate::{Date, Happened};
 
     fn booked(all: &[(u16, &str, i64)]) -> Vec<Booked> {
         let make = |(i, (year, summary, debit)): (usize, &(u16, &str, i64))| {
             let date = Date::new(*year, 1 + (i % 12) as u8, 5).unwrap();
-            let (debits, credits, partner) = (vec![*debit], vec![9], String::new());
+            let (debits, credits, partner) = (vec![account(*debit)], vec![account(9)], String::new());
             let item = Happened { date, summary: (*summary).into(), partner, debits, credits, amount: 100 };
-            Booked { no: i as i64 + 1, rev: 1, item, set: None, settled: false }
+            Booked { no: no(i as i64 + 1), rev: crate::Rev::FIRST, item, set: None, settled: false }
         };
         all.iter().enumerate().map(make).collect()
     }

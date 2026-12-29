@@ -3,9 +3,12 @@ use crate::sqlite::{
     account::read_role,
     broken,
     entry::{read_action, read_side},
-    read_date, read_text, storage,
+    read_date, read_id, read_id_or_none, read_text, storage,
 };
-use domain::{Action, Amount, Draft, DraftBody, DraftLine, Error, Partner, Reason, Result, Role, Summary, TWIN_DAYS};
+use domain::{
+    AccountId, Action, Amount, Draft, DraftBody, DraftLine, EntryNo, Error, Partner, Reason, Result, Rev, Role,
+    Summary, TWIN_DAYS,
+};
 use rusqlite::{Connection, OptionalExtension};
 
 mod pending;
@@ -28,8 +31,8 @@ fn read(db: &Connection, id: i64) -> rusqlite::Result<Draft> {
                FROM drafts d WHERE id=? AND status='pending'",
         )?
         .query_row([id], |r| {
-            let target = r.get::<_, Option<i64>>(1)?.zip(r.get::<_, Option<i64>>(2)?);
-            let latest: Option<i64> = r.get(7)?;
+            let target = read_id_or_none(r, 1, EntryNo::new)?.zip(read_id_or_none(r, 2, Rev::new)?);
+            let latest = read_id_or_none(r, 7, Rev::new)?;
             let summary = Summary::cut(&read_text(r, 4)?);
             let partner = Partner::cut(&read_text(r, 5)?);
             let reason = Reason::cut(&read_text(r, 6)?).ok_or_else(|| broken(Error::EmptyReason))?;
@@ -42,7 +45,7 @@ fn read(db: &Connection, id: i64) -> rusqlite::Result<Draft> {
             .prepare_cached("SELECT side, account_id, amount FROM draft_lines WHERE draft_id=? ORDER BY line_no")?
             .query_map([id], |r| {
                 let amount = r.get::<_, Option<i64>>(2)?.map(Amount::new).transpose().map_err(broken)?;
-                Ok(DraftLine { side: read_side(r, 0)?, account_id: r.get::<_, Option<i64>>(1)?.unwrap_or(0), amount })
+                Ok(DraftLine { side: read_side(r, 0)?, account_id: read_id_or_none(r, 1, AccountId::new)?, amount })
             })?
             .collect::<rusqlite::Result<_>>()?;
         Some(DraftBody { date, summary, partner, lines })
@@ -73,7 +76,7 @@ fn private(db: &Connection, id: i64) -> rusqlite::Result<bool> {
 
 /// 同じ口座から同じ向きに同じ金額が動き、日付の近い仕訳。
 /// 1回の依頼に同じものが並ぶのは、わざとなので数えない
-fn twin(db: &Connection, id: i64) -> rusqlite::Result<Option<i64>> {
+fn twin(db: &Connection, id: i64) -> rusqlite::Result<Option<EntryNo>> {
     db.prepare_cached(
         "SELECT c.entry_no FROM drafts d
            JOIN draft_lines l ON l.draft_id = d.id
@@ -85,13 +88,13 @@ fn twin(db: &Connection, id: i64) -> rusqlite::Result<Option<i64>> {
                              WHERE r.entry_no = c.entry_no AND o.change_set_id = d.change_set_id)
           ORDER BY abs(julianday(c.date) - julianday(d.date)), c.entry_no LIMIT 1",
     )?
-    .query_row([id, TWIN_DAYS], |r| r.get(0))
+    .query_row([id, TWIN_DAYS], |r| read_id(r, 0, EntryNo::new))
     .optional()
 }
 
 /// 領収書と、同じ買い物の明細など。払ったところの科目が違っていても見つける。
 /// カードの引き落としのような、経費ではない仕訳は数えない
-fn receipt_twin(db: &Connection, id: i64) -> rusqlite::Result<Option<i64>> {
+fn receipt_twin(db: &Connection, id: i64) -> rusqlite::Result<Option<EntryNo>> {
     db.prepare_cached(
         "WITH receipts AS (SELECT o.id FROM drafts o JOIN source_items i ON i.id = o.source_item_id
                              JOIN sources s ON s.id = i.source_id AND s.kind = 'receipt')
@@ -108,6 +111,6 @@ fn receipt_twin(db: &Connection, id: i64) -> rusqlite::Result<Option<i64>> {
                                                WHERE r.entry_no = c.entry_no AND r.draft_id IN receipts)
           ORDER BY abs(julianday(c.date) - julianday(d.date)), c.entry_no LIMIT 1",
     )?
-    .query_row([id, TWIN_DAYS], |r| r.get(0))
+    .query_row([id, TWIN_DAYS], |r| read_id(r, 0, EntryNo::new))
     .optional()
 }

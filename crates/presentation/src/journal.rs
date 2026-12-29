@@ -2,7 +2,8 @@
 use super::{App, day, list, split, sync, yen};
 use crate::ui::{AppWindow, Auto, Entry, JournalData, Leg, SplitData, Version};
 use application::{
-    Action, AutoEntryView, AutoKind, EntryInput, EntryView, Filter, Found, LineView, Result, Side, month_of,
+    Action, AutoEntryView, AutoKind, EntryInput, EntryNo, EntryView, Filter, Found, LineView, Result, Rev, Side,
+    month_of,
 };
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::rc::Rc;
@@ -10,9 +11,9 @@ use std::rc::Rc;
 #[derive(Default)]
 pub struct Desk {
     /// 直前に消した仕訳
-    deleted: Option<i64>,
+    deleted: Option<EntryNo>,
     /// 最後に登録した仕訳の番号
-    pub entered: i64,
+    pub entered: Option<EntryNo>,
 }
 
 fn legs(app: &App, lines: &[LineView], side: Side) -> ModelRc<Leg> {
@@ -22,8 +23,8 @@ fn legs(app: &App, lines: &[LineView], side: Side) -> ModelRc<Leg> {
 
 fn row(app: &App, e: &EntryView) -> Entry {
     Entry {
-        no: e.no as i32,
-        rev: e.rev as i32,
+        no: entry_no(e.no),
+        rev: e.rev.get() as i32,
         date: day(&e.date),
         summary: (&e.summary).into(),
         partner: (&e.partner).into(),
@@ -33,6 +34,16 @@ fn row(app: &App, e: &EntryView) -> Entry {
         amount: yen(e.total()),
         ..Default::default()
     }
+}
+
+/// 画面での仕訳の番号
+pub fn entry_no(no: EntryNo) -> i32 {
+    no.get() as i32
+}
+
+/// 画面の仕訳の、帳簿での番号と版。まだ登録していないか、自動の仕訳なら `None`
+fn target(e: &Entry) -> Option<(EntryNo, Rev)> {
+    EntryNo::new(e.no.into()).zip(Rev::new(e.rev.into()))
 }
 
 /// 自動の仕訳の種類に付ける印
@@ -77,7 +88,7 @@ fn auto_head(date: &str, count: usize) -> Entry {
 pub fn show(app: &App, window: &AppWindow) -> Result<()> {
     let data = window.global::<JournalData>();
     let month = u8::try_from(data.get_month()).ok().filter(|m| *m > 0);
-    let account_id = Some(app.account_id(data.get_filter())).filter(|id| *id > 0);
+    let account_id = app.account_id(data.get_filter());
     data.set_blank(app.ledger.borrow().start_year()?.is_none());
     let filter = Filter { text: data.get_query().into(), month, account_id };
     let Found { entries, mut months } = app.ledger.borrow().find_entries(app.year.get(), &filter)?;
@@ -85,7 +96,7 @@ pub fn show(app: &App, window: &AppWindow) -> Result<()> {
     let hit = |e: &AutoEntryView| {
         filter.text.trim().is_empty()
             && month.is_none_or(|m| month_of(&e.date) == Some(m))
-            && account_id.is_none_or(|id| e.lines.iter().any(|l| l.account_id == id))
+            && account_id.is_none_or(|id| e.lines.iter().any(|l| l.account_id == Some(id)))
     };
     let shown = auto.iter().enumerate().filter(|(_, e)| hit(e));
     // 選んでいる月は、仕訳がなくなっても選べるままにする
@@ -114,7 +125,7 @@ pub fn show(app: &App, window: &AppWindow) -> Result<()> {
     Ok(())
 }
 
-fn history(app: &App, no: i64) -> Result<Vec<Version>> {
+fn history(app: &App, no: EntryNo) -> Result<Vec<Version>> {
     let version = |e: EntryView| Version {
         title: format!("{}版 {}", e.rev, e.action.label()).into(),
         made: (&e.recorded_at).into(),
@@ -170,8 +181,8 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
                 split::put(window, copy(&e.debits), copy(&e.credits));
             }
             let mut error = String::new();
-            if e.no > 0 {
-                match history(&a, e.no.into()) {
+            if let Some((no, _)) = target(&e) {
+                match history(&a, no) {
                     Ok(versions) => e.history = list(versions),
                     Err(problem) => error = problem.to_string(),
                 }
@@ -215,14 +226,15 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
         a.with(|window| {
             let data = window.global::<JournalData>();
             let Some(e) = data.get_entries().row_data(i as usize) else { return };
-            let removed = a.ledger.borrow_mut().remove(e.no.into(), e.rev.into(), "");
+            let Some((no, rev)) = target(&e) else { return };
+            let removed = a.ledger.borrow_mut().remove(no, rev, "");
             window.global::<SplitData>().set_dirty(false);
             data.set_can_undo(removed.is_ok());
             data.set_notice(match removed {
                 Ok(()) => format!("「{}」を削除しました", e.summary).into(),
                 Err(e) => e.to_string().into(),
             });
-            a.journal.borrow_mut().deleted = Some(e.no.into());
+            a.journal.borrow_mut().deleted = Some(no);
             a.refresh();
         });
     });
@@ -258,11 +270,11 @@ fn save(app: &App, window: &AppWindow, e: &Entry) -> Result<&'static str> {
         lines: split::lines(app, window),
     };
     let (mut ledger, year) = (app.ledger.borrow_mut(), app.year.get());
-    if e.no == 0 {
-        app.journal.borrow_mut().entered = ledger.register(year, &input)?;
-        Ok("登録")
-    } else {
-        ledger.revise(e.no.into(), e.rev.into(), year, &input, "")?;
+    if let Some((no, rev)) = target(e) {
+        ledger.revise(no, rev, year, &input, "")?;
         Ok("変更")
+    } else {
+        app.journal.borrow_mut().entered = Some(ledger.register(year, &input)?);
+        Ok("登録")
     }
 }

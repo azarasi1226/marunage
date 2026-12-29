@@ -1,4 +1,4 @@
-use crate::{EntriesQueryService, EntryView, Result};
+use crate::{AccountId, EntriesQueryService, EntryView, Result};
 use domain::text::half_width;
 use std::collections::BTreeSet;
 
@@ -8,7 +8,7 @@ pub struct Filter {
     pub text: String,
     /// 1から12
     pub month: Option<u8>,
-    pub account_id: Option<i64>,
+    pub account_id: Option<AccountId>,
 }
 
 /// 探した結果
@@ -27,7 +27,7 @@ pub fn month_of(date: &str) -> Option<u8> {
 
 impl Filter {
     fn hits(&self, e: &EntryView) -> bool {
-        let account = self.account_id.is_none_or(|id| e.lines.iter().any(|l| l.account_id == id));
+        let account = self.account_id.is_none_or(|id| e.lines.iter().any(|l| l.account_id == Some(id)));
         account && {
             let text = plain(&self.text);
             text.split_whitespace().all(|word| match word.strip_prefix('-').filter(|w| !w.is_empty()) {
@@ -54,7 +54,7 @@ fn has(e: &EntryView, word: &str) -> bool {
     // 数字だけなら、金額か番号がちょうど同じもの。摘要の中の数字も見る
     let digits = word.trim_end_matches('円').replace(',', "");
     if let Ok(n) = digits.parse::<i64>()
-        && (e.no == n || e.total() == n || e.lines.iter().any(|l| l.amount == n))
+        && (e.no.get() == n || e.total() == n || e.lines.iter().any(|l| l.amount == n))
     {
         return true;
     }

@@ -1,5 +1,5 @@
-use super::{Account, AccountName, Kind, Place, find_account};
-use crate::{Error, Result};
+use super::{Account, AccountName, Kind, NewAccount, Place, find_account};
+use crate::{AccountId, Error, Result};
 
 /// 科目の一覧と、決算書の行。1つの科目だけでは決められない決まりを守る
 pub struct Chart {
@@ -42,19 +42,19 @@ impl Chart {
     }
 
     /// 足す科目を作る
-    pub fn add(&self, kind: Kind, name: &str, place: i64, shown: bool) -> Result<Account> {
+    pub fn add(&self, kind: Kind, name: &str, place: i64, shown: bool) -> Result<NewAccount> {
         if kind == Kind::Equity {
             return Err(Error::FixedAccount);
         }
-        let name = self.unused_name(0, name)?;
+        let name = self.unused_name(None, name)?;
         self.check_place(kind, place)?;
-        Ok(Account { id: 0, name, reading: String::new(), kind, place, own: true, role: None, shown })
+        Ok(NewAccount { name, kind, place, shown })
     }
 
     /// 直した科目を作る。載る場所を変えられるのは、自分で足した科目だけ
-    pub fn change(&self, id: i64, name: &str, place: i64, shown: bool) -> Result<Account> {
+    pub fn change(&self, id: AccountId, name: &str, place: i64, shown: bool) -> Result<Account> {
         let old = self.changeable(id)?;
-        let name = self.unused_name(id, name)?;
+        let name = self.unused_name(Some(id), name)?;
         if place != old.place {
             if !old.own {
                 return Err(Error::BadPlace);
@@ -67,18 +67,18 @@ impl Chart {
     }
 
     /// 消せるのは、自分で足した科目だけ
-    pub fn check_delete(&self, id: i64) -> Result<()> {
+    pub fn check_delete(&self, id: AccountId) -> Result<()> {
         if self.changeable(id)?.own { Ok(()) } else { Err(Error::FixedAccount) }
     }
 
-    fn changeable(&self, id: i64) -> Result<&Account> {
+    fn changeable(&self, id: AccountId) -> Result<&Account> {
         let account = find_account(&self.accounts, id)?;
         if account.is_fixed() { Err(Error::FixedAccount) } else { Ok(account) }
     }
 
-    fn unused_name(&self, id: i64, name: &str) -> Result<AccountName> {
+    fn unused_name(&self, id: Option<AccountId>, name: &str) -> Result<AccountName> {
         let name = AccountName::new(name)?;
-        if self.accounts.iter().any(|a| a.id != id && a.name == name) { Err(Error::TakenName) } else { Ok(name) }
+        if self.accounts.iter().any(|a| Some(a.id) != id && a.name == name) { Err(Error::TakenName) } else { Ok(name) }
     }
 
     fn check_place(&self, kind: Kind, place: i64) -> Result<()> {

@@ -1,13 +1,13 @@
 use super::read_draft;
-use crate::{DraftRepository, EntryInput, EntryRepository, Result};
+use crate::{DraftRepository, EntryInput, EntryNo, EntryRepository, Result, Rev};
 use domain::{NewDraft, NewDraftSet, Reason, Title, check_year};
 
 /// 帳簿への提案。`rev` は案を作るときに見ていた版
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Proposal {
     Create(EntryInput),
-    Update { no: i64, rev: i64, after: EntryInput },
-    Delete { no: i64, rev: i64 },
+    Update { no: EntryNo, rev: Rev, after: EntryInput },
+    Delete { no: EntryNo, rev: Rev },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -1,6 +1,8 @@
 //! 画面(Slint)。入力を渡して機能を呼び、返ってきたものを表示するだけ。
 //! 決まりや計算をここに書かない。
-use application::{Account, Ai, Date, Ledger, Place, Printer, Result, SourceFiles, format_yen, is_closed};
+use application::{
+    Account, AccountId, Ai, Date, Error, Ledger, Place, Printer, Result, SourceFiles, format_yen, is_closed,
+};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel, Weak};
 use std::{
     cell::{Cell, RefCell},
@@ -263,13 +265,20 @@ impl App {
         self.fault(self.load(settings).err().map(|e| e.to_string()).unwrap_or_default());
     }
 
-    /// 画面での科目の番号から、帳簿での番号を出す。選んでいなければ0
-    fn account_id(&self, index: i32) -> i64 {
-        usize::try_from(index).ok().and_then(|i| self.accounts.borrow().get(i).map(|a| a.id)).unwrap_or(0)
+    /// 画面での科目の番号から、帳簿での番号を出す。選んでいなければ `None`
+    fn account_id(&self, index: i32) -> Option<AccountId> {
+        usize::try_from(index).ok().and_then(|i| self.accounts.borrow().get(i).map(|a| a.id))
     }
 
-    fn index(&self, id: i64) -> i32 {
-        self.accounts.borrow().iter().position(|a| a.id == id).map_or(-1, |i| i as i32)
+    /// 科目を選んでいないとできないことに使う
+    fn chosen(&self, index: i32) -> Result<AccountId> {
+        self.account_id(index).ok_or(Error::NoAccount)
+    }
+
+    /// 画面での科目の番号。決まっていなければ -1
+    fn index(&self, id: impl Into<Option<AccountId>>) -> i32 {
+        let id = id.into();
+        self.accounts.borrow().iter().position(|a| Some(a.id) == id).map_or(-1, |i| i as i32)
     }
 
     fn index_of(&self, name: &str) -> i32 {

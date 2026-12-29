@@ -1,11 +1,11 @@
 use super::{DONE, kind_text, read_kind};
-use crate::sqlite::{NOW, SqliteLedger, broken, read_date, read_text, storage};
-use domain::{Amount, Error, Result, Source, SourceItem, SourceRepository};
+use crate::sqlite::{NOW, SqliteLedger, broken, read_date, read_id_or_none, read_text, storage};
+use domain::{AccountId, Amount, Error, Result, Source, SourceItem, SourceRepository};
 use rusqlite::{Connection, OptionalExtension, params};
 
 fn read(db: &Connection, column: &str, key: impl rusqlite::ToSql) -> Result<Option<Source>> {
     let sql = format!(
-        "SELECT id, kind, file_name, path, sha256, year, ifnull(account_id, 0), unread, old, doubt, sorted_at IS NULL
+        "SELECT id, kind, file_name, path, sha256, year, account_id, unread, old, doubt, sorted_at IS NULL
            FROM sources WHERE {column}=?"
     );
     let read = || {
@@ -18,7 +18,7 @@ fn read(db: &Connection, column: &str, key: impl rusqlite::ToSql) -> Result<Opti
                     path: read_text(r, 3)?,
                     digest: r.get(4)?,
                     year: r.get(5)?,
-                    account_id: r.get(6)?,
+                    account_id: read_id_or_none(r, 6, AccountId::new)?,
                     items: vec![],
                     unread: r.get::<_, i64>(7)? as usize,
                     old: r.get::<_, i64>(8)? as usize,
@@ -61,7 +61,7 @@ impl SourceRepository for SqliteLedger {
 
     /// 明細の行は、最初に保存したあとは変わらない
     fn save_source(&mut self, s: &Source) -> Result<i64> {
-        let account = Some(s.account_id).filter(|id| *id != 0);
+        let account = s.account_id.map(AccountId::get);
         let tx = self.begin()?;
         if s.id != 0 {
             let sql = "UPDATE sources SET account_id=?, year=?, sorted_at=CASE WHEN ? THEN NULL ELSE sorted_at END WHERE id=?";

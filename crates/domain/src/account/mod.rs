@@ -1,5 +1,5 @@
 //! 勘定科目。
-use crate::{Balances, Error, Result};
+use crate::{AccountId, Balances, Error, Result};
 
 mod chart;
 mod kind;
@@ -14,8 +14,7 @@ pub use repository::AccountRepository;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Account {
-    /// まだ保存していなければ0
-    pub id: i64,
+    pub id: AccountId,
     pub name: AccountName,
     /// 読みがな。自分で足した科目では空のことがある
     pub reading: String,
@@ -27,6 +26,15 @@ pub struct Account {
     /// 計算で使う特別な科目の印
     pub role: Option<Role>,
     /// 選ぶときに出すか
+    pub shown: bool,
+}
+
+/// これから足す科目
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewAccount {
+    pub name: AccountName,
+    pub kind: Kind,
+    pub place: i64,
     pub shown: bool,
 }
 
@@ -68,11 +76,11 @@ impl Account {
     }
 }
 
-pub fn find_account(accounts: &[Account], id: i64) -> Result<&Account> {
+pub fn find_account(accounts: &[Account], id: AccountId) -> Result<&Account> {
     accounts.iter().find(|a| a.id == id).ok_or(Error::UnknownAccount)
 }
 
 /// 計算で使う特別な科目の番号
-pub fn role_id(accounts: &[Account], role: Role) -> Result<i64> {
+pub fn role_id(accounts: &[Account], role: Role) -> Result<AccountId> {
     accounts.iter().find(|a| a.role == Some(role)).map(|a| a.id).ok_or(Error::UnknownAccount)
 }

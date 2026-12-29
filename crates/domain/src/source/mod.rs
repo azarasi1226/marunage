@@ -1,7 +1,7 @@
 //! 取り込んだ明細と領収書。明細の1行や領収書の1枚が、下書き1件のもとになる。
 use crate::{
-    Account, Amount, Date, DraftBody, DraftLine, Error, Kind, NewDraft, Partner, Reason, Result, Role, Side, Summary,
-    check_open, role_id,
+    Account, AccountId, Amount, Date, DraftBody, DraftLine, Error, Kind, NewDraft, Partner, Reason, Result, Role, Side,
+    Summary, check_open, role_id,
     text::{cut, plain},
 };
 
@@ -67,8 +67,8 @@ pub struct Source {
     pub digest: String,
     /// どの年に取り込むか。決まっていなければ0
     pub year: u16,
-    /// どの口座やカードの明細か。領収書なら、払ったところ。決まっていなければ0
-    pub account_id: i64,
+    /// どの口座やカードの明細か。領収書なら、払ったところ
+    pub account_id: Option<AccountId>,
     pub items: Vec<SourceItem>,
     /// 日付か金額の、片方しか読めなかった行の数
     pub unread: usize,
@@ -90,8 +90,8 @@ pub struct SourceGroup<'a> {
 /// まとまりに付ける科目と摘要と取引先
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Sorting {
-    /// 分からなければ0
-    pub account_id: i64,
+    /// 分からなければ `None`
+    pub account_id: Option<AccountId>,
     pub summary: Option<Summary>,
     pub partner: Option<Partner>,
     pub reason: Reason,
@@ -175,7 +175,7 @@ impl Source {
             path: String::new(),
             digest: digest.into(),
             year: 0,
-            account_id: 0,
+            account_id: None,
             items,
             unread: 0,
             old: 0,
@@ -192,13 +192,13 @@ impl Source {
         if account.role != Some(Role::OwnerLoan) && !matches!(account.kind, Kind::Asset | Kind::Liability) {
             return Err(Error::NotWallet);
         }
-        self.account_id = account.id;
+        self.account_id = Some(account.id);
         Ok(())
     }
 
-    /// 何で払ったかを、決めてあるか
-    pub fn check_wallet(&self) -> Result<()> {
-        if self.account_id == 0 { Err(Error::NoWallet) } else { Ok(()) }
+    /// 何で払ったか。決めていなければ断る
+    pub fn wallet(&self) -> Result<AccountId> {
+        self.account_id.ok_or(Error::NoWallet)
     }
 
     /// 取り込む年を決める。その年の行が1つもなければ、どの年の分かを知らせて断る
@@ -256,10 +256,10 @@ impl Source {
         if !self.waiting {
             return Err(Error::SameFile);
         }
-        self.check_wallet()?;
+        let wallet = self.wallet()?;
         // 個人の口座に入ったお金は、事業主貸にする
-        let own = accounts.iter().any(|a| a.id == self.account_id && a.role == Some(Role::OwnerLoan));
-        let into = if own { role_id(accounts, Role::OwnerDraw)? } else { self.account_id };
+        let own = accounts.iter().any(|a| a.id == wallet && a.role == Some(Role::OwnerLoan));
+        let into = if own { role_id(accounts, Role::OwnerDraw)? } else { wallet };
         let groups = self.groups();
         if groups.len() != sortings.len() {
             return Err(Error::Conflict);
@@ -267,30 +267,30 @@ impl Source {
         let mut drafts = vec![];
         for (group, sorting) in groups.iter().zip(sortings) {
             for item in &group.items {
-                drafts.push((item.row, self.draft(item, sorting, into)));
+                drafts.push((item.row, item.draft(sorting, if item.out { wallet } else { into })));
             }
         }
         drafts.sort_by_key(|(row, _)| *row);
         Ok(drafts.into_iter().map(|(_, d)| d).collect())
     }
+}
 
-    fn draft(&self, item: &SourceItem, sorting: &Sorting, into: i64) -> NewDraft {
-        let wallet = if item.out { self.account_id } else { into };
+impl SourceItem {
+    /// 追加の下書きにする。`wallet` は、お金の出入りした科目
+    fn draft(&self, sorting: &Sorting, wallet: AccountId) -> NewDraft {
         // 口座と同じ科目では仕訳にならないので、本人に選んでもらう
-        let other = if sorting.account_id == wallet { 0 } else { sorting.account_id };
-        let (debit, credit) = if item.out { (other, wallet) } else { (wallet, other) };
-        let line = |side, account_id| DraftLine { side, account_id, amount: item.amount };
+        let (wallet, other) = (Some(wallet), sorting.account_id.filter(|id| *id != wallet));
+        let (debit, credit) = if self.out { (other, wallet) } else { (wallet, other) };
+        let line = |side, account_id| DraftLine { side, account_id, amount: self.amount };
         let body = DraftBody {
-            date: item.date,
+            date: self.date,
             summary: sorting.summary.clone(),
             partner: sorting.partner.clone(),
             lines: vec![line(Side::Debit, debit), line(Side::Credit, credit)],
         };
-        NewDraft::create(body, sorting.reason.clone()).of_item(item.id)
+        NewDraft::create(body, sorting.reason.clone()).of_item(self.id)
     }
-}
 
-impl SourceItem {
     /// 同じ相手かを見分ける。店の番号や日付が変わっても同じにする
     pub fn key(&self) -> String {
         source_key(&self.text)
@@ -311,6 +311,7 @@ pub fn source_key(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ids::sample::account;
 
     fn source() -> Source {
         let rows = [
@@ -334,26 +335,26 @@ mod tests {
         let mut s = source();
         let groups: Vec<_> = s.groups().iter().map(|g| g.items.len()).collect();
         assert_eq!(groups, [2, 1]);
-        let sorting = |account_id| Sorting {
-            account_id,
+        let sorting = |id| Sorting {
+            account_id: AccountId::new(id),
             summary: Summary::cut("a"),
             partner: Partner::cut(" 店 "),
             reason: Reason::new("r").unwrap(),
         };
         let all = [sorting(7), sorting(9)];
         assert_eq!(s.drafts(&all, &[]).err(), Some(Error::NoWallet));
-        s.account_id = 9;
+        s.account_id = Some(account(9));
         let set = s.drafts(&all, &[]).unwrap();
         let sides: Vec<_> = set
             .iter()
             .map(|d| {
                 let l = &d.body().unwrap().lines;
-                (l[0].account_id, l[1].account_id, l[0].amount.unwrap().yen())
+                (l[0].account_id.map(AccountId::get), l[1].account_id.map(AccountId::get), l[0].amount.unwrap().yen())
             })
             .collect();
         assert!(set.iter().all(|d| d.body().unwrap().partner() == "店"));
         // 入金の相手が口座と同じ科目になっているので、空ける
-        assert_eq!(sides, [(7, 9, 500), (9, 0, 30000), (7, 9, 300)]);
+        assert_eq!(sides, [(Some(7), Some(9), 500), (Some(9), None, 30000), (Some(7), Some(9), 300)]);
     }
 
     #[test]

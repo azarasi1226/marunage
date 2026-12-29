@@ -97,10 +97,13 @@ pub fn show(app: &App, window: &AppWindow) -> Result<()> {
     Ok(())
 }
 
+fn rows(app: &App, account: i32) -> Result<Vec<application::Posting>> {
+    app.ledger.borrow().postings(app.year.get(), app.chosen(account)?)
+}
+
 /// 総勘定元帳。月を選んだら、その前までの残高を最初に出す
 fn postings(app: &App, account: i32, month: i32) -> Vec<Posting> {
-    let id = app.account_id(account);
-    let Ok(rows) = app.ledger.borrow().postings(app.year.get(), id) else { return vec![] };
+    let Ok(rows) = rows(app, account) else { return vec![] };
     let in_month = |p: &application::Posting| month_of(&p.date).map_or(0, i32::from);
     let mut list = vec![];
     if month > 1
@@ -115,7 +118,7 @@ fn postings(app: &App, account: i32, month: i32) -> Vec<Posting> {
     list.extend(rows.into_iter().filter(|p| month == 0 || in_month(p) == month).map(|p| {
         let more = if p.others.len() > 1 { "ほか" } else { "" };
         Posting {
-            no: p.no.map_or_else(|| journal::auto_no(p.auto.unwrap_or(0)), |no| no as i32),
+            no: p.no.map_or_else(|| journal::auto_no(p.auto.unwrap_or(0)), journal::entry_no),
             date: day(&p.date),
             summary: p.summary.into(),
             other: format!("{}{more}", p.others.first().map_or("", |s| s)).into(),
@@ -129,7 +132,7 @@ fn postings(app: &App, account: i32, month: i32) -> Vec<Posting> {
 
 /// その科目の動きがある月
 fn posting_months(app: &App, account: i32) -> BTreeSet<u8> {
-    let rows = app.ledger.borrow().postings(app.year.get(), app.account_id(account)).unwrap_or_default();
+    let rows = rows(app, account).unwrap_or_default();
     rows.iter().filter_map(|p| month_of(&p.date)).collect()
 }
 

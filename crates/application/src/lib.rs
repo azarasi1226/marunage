@@ -36,10 +36,10 @@ pub use chat::{
 };
 pub use closing::Change;
 pub use domain::{
-    Account, AccountRepository, Action, AutoKind, Booked, Chat, ChatRepository, ClosingRepository, Date,
-    DistinctRepository, Double, Draft, DraftBody, DraftLine, DraftRepository, EntryRepository, Error, Kind, Message,
-    Month, MonthState, OpeningRepository, Place, Ratio, RatioRepository, Recurring, RecurringKey, Result, Role, Side,
-    Source, SourceKind, SourceRepository, Statement, StockRepository, Typo, WatchRepository, is_closed,
+    Account, AccountId, AccountRepository, Action, AutoKind, Booked, Chat, ChatRepository, ClosingRepository, Date,
+    DistinctRepository, Double, Draft, DraftBody, DraftLine, DraftRepository, EntryNo, EntryRepository, Error, Kind,
+    Message, Month, MonthState, OpeningRepository, Place, Ratio, RatioRepository, Recurring, RecurringKey, Result, Rev,
+    Role, Side, Source, SourceKind, SourceRepository, Statement, StockRepository, Typo, WatchRepository, is_closed,
 };
 pub use draft::{DraftInput, DraftSet, DraftView, PendingQueryService, Proposal};
 pub use entry::{

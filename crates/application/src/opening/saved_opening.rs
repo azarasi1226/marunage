@@ -5,10 +5,10 @@ use domain::role_id;
 pub fn saved_opening(store: &(impl OpeningRepository + AccountRepository + ?Sized)) -> Result<Opening> {
     let Some(e) = store.opening()? else { return Ok(Opening::default()) };
     if e.deleted {
-        return Ok(Opening { rev: e.rev, ..Default::default() });
+        return Ok(Opening { rev: Some(e.rev), ..Default::default() });
     }
     let capital = role_id(&store.accounts()?, Role::Capital)?;
     let items = e.body.lines().iter().filter(|l| l.account_id() != capital);
-    let items = items.map(|l| (l.account_id(), l.amount().yen().to_string()));
-    Ok(Opening { rev: e.rev, year: e.body.date().year(), items: items.collect() })
+    let items = items.map(|l| (Some(l.account_id()), l.amount().yen().to_string()));
+    Ok(Opening { rev: Some(e.rev), year: e.body.date().year(), items: items.collect() })
 }

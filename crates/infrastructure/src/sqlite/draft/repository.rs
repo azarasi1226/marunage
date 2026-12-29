@@ -3,10 +3,11 @@ use crate::sqlite::{
     NOW, SqliteLedger,
     closing::check_open,
     entry::{action_text, side_text, write_revision},
-    storage,
+    read_id, storage,
 };
 use domain::{
-    Amount, Draft, DraftBody, DraftRepository, Error, NewDraftSet, Partner, Result, Revision, Summary, Title,
+    AccountId, Amount, Draft, DraftBody, DraftRepository, EntryNo, Error, NewDraftSet, Partner, Result, Rev, Revision,
+    Summary, Title,
 };
 use rusqlite::{Connection, OptionalExtension, params};
 
@@ -20,12 +21,13 @@ impl DraftRepository for SqliteLedger {
         .map_err(storage)?;
         let set = tx.last_insert_rowid();
         for d in new.drafts() {
-            if let Some((no, rev)) = d.target() {
+            let target = d.target();
+            if let Some((no, rev)) = target {
                 check_target(&tx, no, rev)?;
             }
             tx.execute(
                 "INSERT INTO drafts (change_set_id, action, entry_no, base_rev, reason, source_item_id) VALUES (?,?,?,?,?,?)",
-                params![set, action_text(d.action()), d.target().map(|t| t.0), d.target().map(|t| t.1), d.reason(), d.item()],
+                params![set, action_text(d.action()), target.map(|t| t.0.get()), target.map(|t| t.1.get()), d.reason(), d.item()],
             )
             .map_err(storage)?;
             if let Some(body) = d.body() {
@@ -78,7 +80,7 @@ impl DraftRepository for SqliteLedger {
         tx.commit().map_err(storage)
     }
 
-    fn approve(&mut self, items: &[(&Draft, Revision)]) -> Result<Vec<i64>> {
+    fn approve(&mut self, items: &[(&Draft, Revision)]) -> Result<Vec<EntryNo>> {
         let tx = self.begin()?;
         let mut numbers = vec![];
         for (seen, revision) in items {
@@ -100,9 +102,11 @@ impl DraftRepository for SqliteLedger {
 }
 
 /// 案の元になる仕訳が今もあり、見ていた版が最新か
-fn check_target(db: &Connection, no: i64, rev: i64) -> Result<()> {
-    let latest: Option<i64> = db
-        .query_row("SELECT rev FROM current_entries WHERE entry_no=? AND kind='normal'", [no], |r| r.get(0))
+fn check_target(db: &Connection, no: EntryNo, rev: Rev) -> Result<()> {
+    let latest: Option<Rev> = db
+        .query_row("SELECT rev FROM current_entries WHERE entry_no=? AND kind='normal'", [no.get()], |r| {
+            read_id(r, 0, Rev::new)
+        })
         .optional()
         .map_err(storage)?;
     match latest {
@@ -135,13 +139,12 @@ fn write_body(db: &Connection, id: i64, body: &DraftBody) -> Result<()> {
     )
     .map_err(storage)?;
     for (i, l) in body.lines.iter().enumerate() {
-        let account = Some(l.account_id).filter(|id| *id != 0);
-        let known = db
-            .query_row("SELECT 1 FROM accounts WHERE id=? AND is_active=1", [l.account_id], |_| Ok(()))
-            .optional()
-            .map_err(storage)?;
-        if account.is_some() && known.is_none() {
-            return Err(Error::UnknownAccount);
+        let account = l.account_id.map(AccountId::get);
+        if let Some(id) = account {
+            db.query_row("SELECT 1 FROM accounts WHERE id=? AND is_active=1", [id], |_| Ok(()))
+                .optional()
+                .map_err(storage)?
+                .ok_or(Error::UnknownAccount)?;
         }
         db.execute(
             "INSERT INTO draft_lines (draft_id, line_no, side, account_id, amount) VALUES (?,?,?,?,?)",

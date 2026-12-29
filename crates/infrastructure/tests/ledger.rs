@@ -1,6 +1,6 @@
 //! 画面と同じ入り口だけを使って、帳簿の動きを確かめる
-use application::{Action, EntryInput, Error, Filter, Ledger, LineInput, Side};
-use common::{Folder, new_ledger};
+use application::{AccountId, Action, EntryInput, Error, Filter, Ledger, LineInput, Side};
+use common::{Folder, new_ledger, nth, rev};
 
 mod common;
 
@@ -11,8 +11,8 @@ fn input(l: &Ledger, date: &str, debit: &str, credit: &str) -> EntryInput {
         summary: "電気代 6月分".into(),
         partner: "".into(),
         lines: vec![
-            LineInput { side: Side::Debit, account_id: id("水道光熱費"), amount: debit.into() },
-            LineInput { side: Side::Credit, account_id: id("普通預金"), amount: credit.into() },
+            LineInput { side: Side::Debit, account_id: Some(id("水道光熱費")), amount: debit.into() },
+            LineInput { side: Side::Credit, account_id: Some(id("普通預金")), amount: credit.into() },
         ],
     }
 }
@@ -22,15 +22,15 @@ fn register_revise_remove() {
     let mut l = new_ledger();
     let no = l.register(2027, &input(&l, "6/13", "5,000", "5000")).unwrap();
     let e = &l.entries(2027).unwrap()[0];
-    assert_eq!((e.accounts_label().as_str(), e.total(), e.rev), ("水道光熱費 / 普通預金", 5000, 1));
+    assert_eq!((e.accounts_label().as_str(), e.total(), e.rev), ("水道光熱費 / 普通預金", 5000, rev(1)));
     assert!(l.entries(2026).unwrap().is_empty());
 
-    l.revise(no, 1, 2027, &input(&l, "6/13", "5200", "5200"), "金額の間違い").unwrap();
+    l.revise(no, rev(1), 2027, &input(&l, "6/13", "5200", "5200"), "金額の間違い").unwrap();
     assert_eq!(l.entries(2027).unwrap()[0].total(), 5200);
     // 1版を見ていた人の変更は止める
-    assert!(matches!(l.remove(no, 1, ""), Err(Error::Conflict)));
+    assert!(matches!(l.remove(no, rev(1), ""), Err(Error::Conflict)));
 
-    l.remove(no, 2, "二重だった").unwrap();
+    l.remove(no, rev(2), "二重だった").unwrap();
     assert!(l.entries(2027).unwrap().is_empty());
     let h = l.history(no).unwrap();
     assert_eq!(h.iter().map(|v| v.action).collect::<Vec<_>>(), [Action::Create, Action::Update, Action::Delete]);
@@ -42,10 +42,10 @@ fn failed_input_leaves_nothing() {
     let mut l = new_ledger();
     assert!(matches!(l.register(2027, &input(&l, "6/13", "5000", "4000")), Err(Error::Unbalanced { .. })));
     let mut bad = input(&l, "6/13", "5000", "5000");
-    bad.lines[1].account_id = 9999;
+    bad.lines[1].account_id = AccountId::new(9999);
     assert!(l.register(2027, &bad).is_err());
-    assert!(matches!(l.remove(1, 1, ""), Err(Error::NotFound)));
-    assert_eq!(l.register(2027, &input(&l, "6/13", "1", "1")).unwrap(), 1);
+    assert!(matches!(l.remove(nth(1), rev(1), ""), Err(Error::NotFound)));
+    assert_eq!(l.register(2027, &input(&l, "6/13", "1", "1")).unwrap(), nth(1));
 }
 
 #[test]
@@ -54,8 +54,8 @@ fn reopens_saved_file_and_two_windows_conflict() {
     let (mut a, mut b) = (dir.ledger(), dir.ledger());
     let no = a.register(2027, &input(&a, "0613", "5000", "5000")).unwrap();
     assert_eq!(b.entries(2027).unwrap().len(), 1);
-    b.revise(no, 1, 2027, &input(&b, "6/14", "5100", "5100"), "").unwrap();
-    assert!(matches!(a.revise(no, 1, 2027, &input(&a, "6/15", "1", "1"), ""), Err(Error::Conflict)));
+    b.revise(no, rev(1), 2027, &input(&b, "6/14", "5100", "5100"), "").unwrap();
+    assert!(matches!(a.revise(no, rev(1), 2027, &input(&a, "6/15", "1", "1"), ""), Err(Error::Conflict)));
     drop((a, b));
     assert_eq!(dir.ledger().entries(2027).unwrap()[0].date, "2027-06-14");
 }
@@ -65,12 +65,12 @@ fn deleted_entry_can_be_restored() {
     let mut l = new_ledger();
     let no = l.register(2027, &input(&l, "6/13", "5000", "5000")).unwrap();
     assert!(l.restore(no).is_err());
-    l.remove(no, 1, "").unwrap();
+    l.remove(no, rev(1), "").unwrap();
     l.restore(no).unwrap();
     let e = l.entries(2027).unwrap().remove(0);
-    assert_eq!((e.no, e.rev, e.action, e.total()), (no, 3, Action::Restore, 5000));
+    assert_eq!((e.no, e.rev, e.action, e.total()), (no, rev(3), Action::Restore, 5000));
     assert!(matches!(l.restore(no), Err(Error::Conflict)));
-    assert!(matches!(l.restore(99), Err(Error::NotFound)));
+    assert!(matches!(l.restore(nth(99)), Err(Error::NotFound)));
 }
 
 #[test]
@@ -86,7 +86,7 @@ fn searches_entries() {
     }
     let find = |text: &str, month, account_id| -> Vec<i64> {
         let filter = Filter { text: text.into(), month, account_id };
-        l.find_entries(2027, &filter).unwrap().entries.iter().map(|e| e.no).collect()
+        l.find_entries(2027, &filter).unwrap().entries.iter().map(|e| e.no.get()).collect()
     };
     for (text, hits) in [
         ("", &[1, 2, 3][..]),
@@ -113,14 +113,14 @@ fn searches_entries() {
     assert_eq!((months("ガス"), months("ない")), (vec![7], vec![]));
     let bank = l.accounts().unwrap().into_iter().find(|a| a.name == "普通預金").unwrap().id;
     assert_eq!(find("ガス", None, Some(bank)), [2]);
-    assert_eq!(find("", None, Some(bank + 1000)), [0; 0]);
+    assert_eq!(find("", None, AccountId::new(9999)), [0; 0]);
 }
 
 #[test]
 fn refuses_missing_or_same_accounts() {
     let mut l = new_ledger();
     let mut i = input(&l, "6/13", "1", "1");
-    i.lines[0].account_id = 0;
+    i.lines[0].account_id = None;
     assert!(matches!(l.register(2027, &i), Err(Error::NoAccount)));
     i.lines[0].account_id = i.lines[1].account_id;
     assert!(l.register(2027, &i).unwrap_err().to_string().contains("同じ科目"));

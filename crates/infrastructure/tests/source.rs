@@ -3,7 +3,7 @@ use application::{
     Ai, Date, EntryInput, Error, Heard, Ledger, LineInput, Message, Opening, Prompt, Result, Side, SourceContent,
     SourceFiles, SourceKind, SourceView,
 };
-use common::Folder;
+use common::{Folder, nth};
 use infrastructure::LocalFiles;
 use std::sync::{Mutex, atomic::AtomicBool};
 
@@ -102,7 +102,7 @@ fn a_statement_becomes_drafts() {
     let id = d.read("bank.csv", BANK, &ai(LAYOUT)).unwrap().unwrap();
     let s = d.first();
     assert_eq!((s.count, s.from.as_str(), s.to.as_str(), s.unread), (4, "2027-01-05", "2027-02-05", 1));
-    assert_ne!(s.account_id, 0);
+    assert_ne!(s.account_id, None);
     assert_eq!(d.read("copy.csv", BANK, &ai(LAYOUT)), Err(Error::SameFile));
 
     let script = ai(SORTED);
@@ -205,7 +205,7 @@ fn a_file_across_years_is_taken_year_by_year() {
     let mut d = Desk::new("years");
     let accounts = d.ledger.accounts().unwrap();
     let id = |name: &str| accounts.iter().find(|a| a.name == name).unwrap().id;
-    let line = |side, account_id| LineInput { side, account_id, amount: "100".into() };
+    let line = |side, account_id| LineInput { side, account_id: Some(account_id), amount: "100".into() };
     let lines = vec![line(Side::Debit, id("消耗品費")), line(Side::Credit, id("普通預金"))];
     let old = EntryInput { date: "5/1".into(), summary: "見本".into(), partner: String::new(), lines };
     d.ledger.register(2026, &old).unwrap();
@@ -258,7 +258,7 @@ fn a_file_across_years_is_taken_year_by_year() {
 fn regular_payments_are_shown_to_the_ai() {
     let mut d = Desk::new("regular");
     let id = |d: &Desk, name: &str| d.ledger.accounts().unwrap().into_iter().find(|a| a.name == name).unwrap().id;
-    let line = |side, account_id| LineInput { side, account_id, amount: "80000".into() };
+    let line = |side, account_id| LineInput { side, account_id: Some(account_id), amount: "80000".into() };
     let lines = vec![line(Side::Debit, id(&d, "地代家賃")), line(Side::Credit, id(&d, "普通預金"))];
     for month in 10..=12 {
         let summary = format!("事務所家賃 {month}月分");
@@ -278,7 +278,7 @@ fn the_same_payment_is_not_added_twice() {
     let mut d = Desk::new("twin");
     let id = |d: &Desk, name: &str| d.ledger.accounts().unwrap().into_iter().find(|a| a.name == name).unwrap().id;
     // 手で入れた電気代。日付は2日違い、相手の科目も違う
-    let line = |side, account_id| LineInput { side, account_id, amount: "5000".into() };
+    let line = |side, account_id| LineInput { side, account_id: Some(account_id), amount: "5000".into() };
     let lines = vec![line(Side::Debit, id(&d, "消耗品費")), line(Side::Credit, id(&d, "普通預金"))];
     let entry = EntryInput { date: "1/3".into(), summary: "電気代".into(), partner: "".into(), lines };
     d.ledger.register(2027, &entry).unwrap();
@@ -290,9 +290,9 @@ fn the_same_payment_is_not_added_twice() {
     let seen = all(&d);
     assert_eq!(
         (seen[0].draft.problem(), &seen[0].twin.as_ref().unwrap().date[..]),
-        (Some(Error::Twin(1)), "2027-01-03")
+        (Some(Error::Twin(nth(1))), "2027-01-03")
     );
-    assert_eq!(d.ledger.approve(&[&seen[0].draft]), Err(Error::Twin(1)));
+    assert_eq!(d.ledger.approve(&[&seen[0].draft]), Err(Error::Twin(nth(1))));
     d.ledger.settle(&[&seen[0].draft]).unwrap();
     assert_eq!(d.ledger.settle(&[&seen[0].draft]), Err(Error::Conflict));
     let seen = all(&d);
@@ -421,7 +421,7 @@ fn a_photo_of_a_statement_is_read_line_by_line() {
         {"date": "2027-02-05", "out": 5000, "in": null, "balance": 95000, "text": "デンキ"},
         {"date": "2027-02-20", "out": 700, "in": null, "balance": 94000, "text": "ヤマダ"}]}}"#);
     d.read("b.png", png(2), &wrong).unwrap();
-    assert!(d.first().doubt && d.first().account_id == 0);
+    assert!(d.first().doubt && d.first().account_id.is_none());
     assert_eq!(d.read("c.png", png(3), &ai(r#"{"statement": {"rows": []}}"#)), Err(Error::NotStatement));
 }
 
@@ -436,7 +436,7 @@ fn an_unknown_way_to_pay_is_left_to_the_user() {
         image::RgbImage::from_pixel(9, 9, image::Rgb([shade; 3])).write_to(&mut out, image::ImageFormat::Png).unwrap();
         d.read(&format!("{shade}.png"), out.into_inner(), &ai(answer)).unwrap();
         let id = d.first().account_id;
-        d.ledger.accounts().unwrap().into_iter().find(|a| a.id == id).map(|a| a.name)
+        d.ledger.accounts().unwrap().into_iter().find(|a| Some(a.id) == id).map(|a| a.name)
     };
     let debit =
         r#"{"receipts": [{"date": "2027-06-01", "total": 1850, "shop": "店", "items": null, "paid": "debit"}]}"#;
@@ -506,7 +506,7 @@ fn bills_with_many_tables_are_read() {
         {"from": 2, "to": 15, "label": "ガス代", "date": [1], "text": [2], "money": {"kind": "spent", "column": 3}},
         {"from": 17, "to": 18, "label": "電気代", "date": [2], "text": [3], "money": {"kind": "spent", "column": 4}}]}"#);
     let bank = d.ledger.accounts().unwrap().into_iter().find(|a| a.name == "普通預金").unwrap().id;
-    d.ledger.set_opening(&Opening { rev: 0, year: 2027, items: vec![(bank, "1000".into())] }).unwrap();
+    d.ledger.set_opening(&Opening { rev: None, year: 2027, items: vec![(Some(bank), "1000".into())] }).unwrap();
     let id = d.read("bill.csv", &text, &tables).unwrap().unwrap();
     let asked = &tables.asked.lock().unwrap()[0].text;
     assert!(asked.contains("17行目: [0]番号 [1]契約") && asked.contains("20行目: [0]番号 [1]日"), "{asked}");

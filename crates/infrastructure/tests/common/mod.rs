@@ -1,6 +1,6 @@
 //! テストで使う帳簿の置き場所
 #![allow(dead_code)]
-use application::Ledger;
+use application::{EntryNo, Ledger, Rev};
 use infrastructure::SqliteLedger;
 use std::{
     fs,
@@ -41,4 +41,13 @@ impl Drop for Folder {
 /// 保存しない、新しい帳簿
 pub fn new_ledger() -> Ledger {
     Ledger::new(Box::new(SqliteLedger::in_memory().unwrap()))
+}
+
+/// 仕訳の番号
+pub fn nth(n: i64) -> EntryNo {
+    EntryNo::new(n).unwrap()
+}
+
+pub fn rev(n: i64) -> Rev {
+    Rev::new(n).unwrap()
 }

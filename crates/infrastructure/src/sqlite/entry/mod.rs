@@ -1,7 +1,7 @@
 //! 仕訳。
-use crate::sqlite::{SqliteLedger, read_text};
+use crate::sqlite::{SqliteLedger, read_id, read_id_or_none, read_text};
 use application::{EntryView, LineView};
-use domain::{AccountRepository, Action, Result, Side};
+use domain::{AccountId, AccountRepository, Action, EntryNo, Result, Rev, Side};
 use rusqlite::{Connection, Row};
 use std::collections::HashMap;
 
@@ -40,12 +40,17 @@ pub(super) fn read_action(r: &Row, i: usize) -> rusqlite::Result<Action> {
     })
 }
 
-fn lines(db: &Connection, no: i64, rev: i64) -> rusqlite::Result<Vec<LineView>> {
+fn lines(db: &Connection, no: EntryNo, rev: Rev) -> rusqlite::Result<Vec<LineView>> {
     let mut st = db.prepare_cached(
         "SELECT side, account_id, account_name, amount FROM entry_lines WHERE entry_no=? AND rev=? ORDER BY line_no",
     )?;
-    st.query_map([no, rev], |r| {
-        Ok(LineView { side: read_side(r, 0)?, account_id: r.get(1)?, account_name: r.get(2)?, amount: r.get(3)? })
+    st.query_map([no.get(), rev.get()], |r| {
+        Ok(LineView {
+            side: read_side(r, 0)?,
+            account_id: read_id_or_none(r, 1, AccountId::new)?,
+            account_name: r.get(2)?,
+            amount: r.get(3)?,
+        })
     })?
     .collect()
 }
@@ -60,7 +65,7 @@ pub(super) fn views(db: &Connection, sql: &str, args: impl rusqlite::Params) -> 
 }
 
 /// 科目の番号と、今の名前
-pub(super) struct Names(HashMap<i64, String>);
+pub(super) struct Names(HashMap<AccountId, String>);
 
 impl Names {
     pub fn read(ledger: &SqliteLedger) -> Result<Self> {
@@ -68,14 +73,14 @@ impl Names {
     }
 
     /// 選んでいなければ空
-    pub fn of(&self, id: i64) -> String {
-        self.0.get(&id).cloned().unwrap_or_default()
+    pub fn of(&self, id: Option<AccountId>) -> String {
+        id.and_then(|id| self.0.get(&id)).cloned().unwrap_or_default()
     }
 
     /// 版には登録したときの名前が残っているので、今の名前にそろえる
     pub fn renew(&self, view: &mut EntryView) {
         for l in &mut view.lines {
-            if let Some(name) = self.0.get(&l.account_id) {
+            if let Some(name) = l.account_id.and_then(|id| self.0.get(&id)) {
                 l.account_name.clone_from(name);
             }
         }
@@ -84,8 +89,8 @@ impl Names {
 
 fn view(r: &Row) -> rusqlite::Result<EntryView> {
     Ok(EntryView {
-        no: r.get(0)?,
-        rev: r.get(1)?,
+        no: read_id(r, 0, EntryNo::new)?,
+        rev: read_id(r, 1, Rev::new)?,
         action: read_action(r, 2)?,
         date: read_text(r, 3)?,
         summary: read_text(r, 4)?,

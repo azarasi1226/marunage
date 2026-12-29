@@ -59,10 +59,11 @@ impl EntryBody {
 mod tests {
     use super::*;
     use crate::Amount;
+    use crate::ids::sample::account;
 
     #[test]
     fn entry_must_balance() {
-        let line = |side, id, yen| Line::new(side, id, Amount::new(yen).unwrap()).unwrap();
+        let line = |side, id, yen| Line::new(side, account(id), Amount::new(yen).unwrap());
         let (debit, credit) = (|yen| line(Side::Debit, 1, yen), |yen| line(Side::Credit, 2, yen));
         let make =
             |lines| EntryBody::new(Date::new(2027, 6, 13).unwrap(), Summary::new("電気代").unwrap(), None, lines);
@@ -70,6 +71,5 @@ mod tests {
         assert_eq!(make(vec![debit(5), credit(4)]), Err(Error::Unbalanced { debit: 5, credit: 4 }));
         assert_eq!(make(vec![debit(5), line(Side::Credit, 1, 5)]), Err(Error::SameSides));
         assert!(make(vec![debit(5), credit(3), credit(2)]).is_ok());
-        assert_eq!(Line::new(Side::Debit, 0, Amount::new(5).unwrap()), Err(Error::NoAccount));
     }
 }

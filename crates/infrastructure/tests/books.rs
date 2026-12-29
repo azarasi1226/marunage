@@ -1,25 +1,28 @@
 //! 開始残高から決算書まで。金額は画面のモックの見本と同じ考え方で、手で計算した
-use application::{AutoKind, Date, EntryInput, Error, Ledger, LedgerAccount, LineInput, Opening, Printer, Sheet, Side};
-use common::{Folder, new_ledger as new};
+use application::{
+    AccountId, AutoKind, Date, EntryInput, EntryNo, Error, Ledger, LedgerAccount, LineInput, Opening, Printer, Rev,
+    Sheet, Side,
+};
+use common::{Folder, new_ledger as new, nth, rev};
 use infrastructure::PdfPrinter;
 
 mod common;
 
-fn id(l: &Ledger, name: &str) -> i64 {
+fn id(l: &Ledger, name: &str) -> AccountId {
     l.all_accounts().unwrap().into_iter().find(|a| a.name == name).unwrap().id
 }
 
 /// `借方 / 貸方` の仕訳を1つ入れる
-fn put(l: &mut Ledger, year: u16, date: &str, accounts: &str, amount: i64) -> i64 {
+fn put(l: &mut Ledger, year: u16, date: &str, accounts: &str, amount: i64) -> EntryNo {
     let (debit, credit) = accounts.split_once(" / ").unwrap();
-    let line = |side, name| LineInput { side, account_id: id(l, name), amount: amount.to_string() };
+    let line = |side, name| LineInput { side, account_id: Some(id(l, name)), amount: amount.to_string() };
     let lines = vec![line(Side::Debit, debit), line(Side::Credit, credit)];
     l.register(year, &EntryInput { date: date.into(), summary: accounts.into(), partner: "".into(), lines }).unwrap()
 }
 
 fn open(l: &mut Ledger, rev: i64, year: u16, items: &[(&str, &str)]) -> Result<(), Error> {
-    let items = items.iter().map(|(name, amount)| (id(l, name), amount.to_string())).collect();
-    l.set_opening(&Opening { rev, year, items })
+    let items = items.iter().map(|(name, amount)| (Some(id(l, name)), amount.to_string())).collect();
+    l.set_opening(&Opening { rev: Rev::new(rev), year, items })
 }
 
 /// 科目の (年初, いま)
@@ -60,7 +63,7 @@ fn a_year_on_paper() {
     let mut l = sample();
     // 命令に見える摘要も、そのままの文字で載せる
     let odd = "#panic() $x$ *a* [b] \\ \"c\" ".repeat(3);
-    let line = |side, name| LineInput { side, account_id: id(&l, name), amount: "700".into() };
+    let line = |side, name| LineInput { side, account_id: Some(id(&l, name)), amount: "700".into() };
     let lines = vec![line(Side::Debit, "消耗品費"), line(Side::Credit, "現金")];
     l.register(2027, &EntryInput { date: "8/1".into(), summary: odd, partner: "#店".into(), lines }).unwrap();
     put(&mut l, 2027, "8/2", "現金 / 雑収入", 2000);
@@ -215,12 +218,12 @@ fn opening_can_be_fixed_cleared_and_set_again() {
     assert_eq!(of(&l, 2027, "元入金"), (-200, -200));
     balanced(&l, 2027);
     let saved = l.saved_opening().unwrap();
-    assert_eq!((saved.rev, saved.year, saved.items.len()), (2, 2027, 2));
+    assert_eq!((saved.rev, saved.year, saved.items.len()), (Rev::new(2), 2027, 2));
 
     open(&mut l, 2, 2027, &[("普通預金", "0")]).unwrap();
     assert!(l.books(2027).unwrap().balances.is_empty());
     let empty = l.saved_opening().unwrap();
-    assert_eq!((empty.rev, empty.items.len()), (3, 0));
+    assert_eq!((empty.rev, empty.items.len()), (Rev::new(3), 0));
     open(&mut l, 3, 2028, &[("普通預金", "700")]).unwrap();
     assert_eq!((of(&l, 2027, "普通預金").0, of(&l, 2028, "普通預金").0), (0, 700));
 
@@ -235,8 +238,8 @@ fn opening_can_be_fixed_cleared_and_set_again() {
 fn opening_is_not_an_ordinary_entry() {
     let mut l = new();
     open(&mut l, 0, 2027, &[("普通預金", "100")]).unwrap();
-    assert!(matches!(l.remove(1, 1, ""), Err(Error::NotFound)));
-    assert_eq!(l.saved_opening().unwrap().rev, 1);
+    assert!(matches!(l.remove(nth(1), rev(1), ""), Err(Error::NotFound)));
+    assert_eq!(l.saved_opening().unwrap().rev, Rev::new(1));
 }
 
 #[test]
@@ -258,7 +261,7 @@ fn closed_year_is_locked_and_keeps_its_balance() {
     // 足す、直す、消す、割合を変える、開始残高を変える、がどれもできない
     let rent = id(&l, "地代家賃");
     let e = l.entries(2027).unwrap().remove(0);
-    let line = |side, name| LineInput { side, account_id: id(&l, name), amount: "1".into() };
+    let line = |side, name| LineInput { side, account_id: Some(id(&l, name)), amount: "1".into() };
     let lines = vec![line(Side::Debit, "現金"), line(Side::Credit, "売上")];
     let input =
         |date: &str| EntryInput { date: date.into(), summary: "x".into(), partner: "".into(), lines: lines.clone() };
@@ -274,7 +277,7 @@ fn closed_year_is_locked_and_keeps_its_balance() {
     assert!(matches!(open(&mut l, 1, 2028, &[]), Err(Error::Closed(2027))));
     // 次の年は直せる。締めた年へは動かせない
     let no = l.register(2028, &next).unwrap();
-    assert!(matches!(l.revise(no, 1, 2027, &this, ""), Err(Error::Closed(2027))));
+    assert!(matches!(l.revise(no, rev(1), 2027, &this, ""), Err(Error::Closed(2027))));
     assert_eq!(l.books(2027).unwrap(), {
         l.reopen(2027).unwrap();
         l.books(2027).unwrap()

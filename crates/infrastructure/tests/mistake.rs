@@ -1,14 +1,14 @@
 //! 表記ゆれと二重登録。見つける決まりそのものはdomainで確かめ、ここでは帳簿とのつながりを確かめる
-use application::{EntryInput, Error, Ledger, LineInput, Side};
-use common::new_ledger as new;
+use application::{EntryInput, EntryNo, Error, Ledger, LineInput, Side};
+use common::{new_ledger as new, rev};
 
 mod common;
 
-fn put(l: &mut Ledger, year: u16, date: &str, summary: &str, amount: &str) -> i64 {
+fn put(l: &mut Ledger, year: u16, date: &str, summary: &str, amount: &str) -> EntryNo {
     let accounts = l.all_accounts().unwrap();
     let line = |(side, name)| LineInput {
         side,
-        account_id: accounts.iter().find(|a| a.name == name).unwrap().id,
+        account_id: Some(accounts.iter().find(|a| a.name == name).unwrap().id),
         amount: amount.into(),
     };
     let lines = [(Side::Debit, "通信費"), (Side::Credit, "未払金")].map(line).into();
@@ -16,7 +16,7 @@ fn put(l: &mut Ledger, year: u16, date: &str, summary: &str, amount: &str) -> i6
         .unwrap()
 }
 
-fn summary(l: &Ledger, no: i64) -> (String, String) {
+fn summary(l: &Ledger, no: EntryNo) -> (String, String) {
     let e = l.entries(2027).unwrap().into_iter().find(|e| e.no == no).unwrap();
     (e.summary, e.partner)
 }
@@ -62,9 +62,9 @@ fn doubles_are_removed_or_kept() {
     put(&mut l, 2027, "5/15", "ガス代", "4902");
     let found = l.mistakes(2027).unwrap().doubles.remove(0);
     let entries: Vec<_> = found.double.entries.iter().map(|b| (b.no, b.rev)).collect();
-    assert_eq!((found.accounts.as_str(), entries), ("通信費 / 未払金", vec![(first, 1), (second, 1)]));
+    assert_eq!((found.accounts.as_str(), entries), ("通信費 / 未払金", vec![(first, rev(1)), (second, rev(1))]));
 
-    l.remove(second, 1, "").unwrap();
+    l.remove(second, rev(1), "").unwrap();
     assert!(l.mistakes(2027).unwrap().doubles.is_empty());
     l.restore(second).unwrap();
     assert_eq!(l.mistakes(2027).unwrap().doubles.len(), 1);

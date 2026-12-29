@@ -203,7 +203,7 @@ fn days(app: &App, s: &SourceView) -> String {
 
 /// 口座が決まっている
 fn ready(s: &SourceView) -> bool {
-    s.account_id != 0
+    s.account_id.is_some()
 }
 
 /// 次の1つを始める。始められないものは理由を残して、その次へ進む
@@ -412,7 +412,7 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
     });
     let a = app.clone();
     data.on_choose_wallet(move |id, account| {
-        let chosen = a.ledger.borrow_mut().choose_wallet(id.into(), a.account_id(account));
+        let chosen = a.chosen(account).and_then(|to| a.ledger.borrow_mut().choose_wallet(id.into(), to));
         a.source.borrow_mut().error = chosen.err().map(|e| e.to_string()).unwrap_or_default();
         a.redraw(show);
     });

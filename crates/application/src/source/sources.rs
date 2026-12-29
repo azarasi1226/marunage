@@ -1,4 +1,4 @@
-use crate::{Result, SourceKind};
+use crate::{AccountId, Result, SourceKind};
 
 /// これから仕分けるファイル
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -6,8 +6,8 @@ pub struct SourceView {
     pub id: i64,
     pub kind: SourceKind,
     pub name: String,
-    /// どの口座の明細か。決まっていなければ0
-    pub account_id: i64,
+    /// どの口座の明細か。決まっていなければ `None`
+    pub account_id: Option<AccountId>,
     pub count: usize,
     /// 金額の合計
     pub total: i64,

@@ -1,7 +1,8 @@
 use super::{auto_entries, load_year};
 use crate::{
-    Account, AccountRepository, ClosingRepository, EntriesQueryService, EntryView, FirstYearQueryService, LineView,
-    OpeningRepository, RatioRepository, Result, Side, StockRepository, TotalsQueryService,
+    Account, AccountId, AccountRepository, ClosingRepository, EntriesQueryService, EntryNo, EntryView,
+    FirstYearQueryService, LineView, OpeningRepository, RatioRepository, Result, Side, StockRepository,
+    TotalsQueryService,
 };
 use domain::{Year, find_account};
 
@@ -9,7 +10,7 @@ use domain::{Year, find_account};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Posting {
     /// 仕訳の番号。自動の仕訳なら `None`
-    pub no: Option<i64>,
+    pub no: Option<EntryNo>,
     /// 自動の仕訳なら、[`crate::Books::auto`] の中の番号
     pub auto: Option<usize>,
     pub date: String,
@@ -25,7 +26,7 @@ pub struct Posting {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct JournalRow {
     /// 自動の仕訳なら `None`
-    pub no: Option<i64>,
+    pub no: Option<EntryNo>,
     /// 自動の仕訳なら、[`crate::Books::auto`] の中の番号
     pub auto: Option<usize>,
     pub date: String,
@@ -35,7 +36,7 @@ pub struct JournalRow {
 }
 
 /// 総勘定元帳。自動の仕訳も含めて、日付の古い順に返す
-pub fn postings<S>(store: &S, year: u16, account_id: i64) -> Result<Vec<Posting>>
+pub fn postings<S>(store: &S, year: u16, account_id: AccountId) -> Result<Vec<Posting>>
 where
     S: AccountRepository
         + OpeningRepository
@@ -81,7 +82,7 @@ pub(super) fn post(rows: &[JournalRow], account: &Account) -> Vec<Posting> {
     let mut postings = vec![];
     for r in rows {
         let sum = |side| -> i64 {
-            r.lines.iter().filter(|l| l.account_id == account.id && l.side == side).map(|l| l.amount).sum()
+            r.lines.iter().filter(|l| l.account_id == Some(account.id) && l.side == side).map(|l| l.amount).sum()
         };
         let (debit, credit) = (sum(Side::Debit), sum(Side::Credit));
         if debit == 0 && credit == 0 {

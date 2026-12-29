@@ -1,5 +1,5 @@
 //! 仕訳。
-use crate::{Result, Side};
+use crate::{AccountId, Error, Result, Side};
 use domain::{Amount, Date, EntryBody, Line, Partner, Summary};
 
 mod entries;
@@ -27,8 +27,8 @@ pub use view::{EntryView, LineView};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LineInput {
     pub side: Side,
-    /// まだ選んでいなければ0
-    pub account_id: i64,
+    /// まだ選んでいなければ `None`
+    pub account_id: Option<AccountId>,
     pub amount: String,
 }
 
@@ -44,9 +44,9 @@ pub struct EntryInput {
 impl EntryInput {
     fn read(&self, year: u16) -> Result<EntryBody> {
         // 金額より先に、科目を選んでいないことを知らせる
-        let line = |l: &LineInput| match Amount::read(&l.amount) {
-            Err(_) if l.account_id == 0 => Err(crate::Error::NoAccount),
-            amount => Line::new(l.side, l.account_id, amount?),
+        let line = |l: &LineInput| {
+            let account_id = l.account_id.ok_or(Error::NoAccount)?;
+            Ok(Line::new(l.side, account_id, Amount::read(&l.amount)?))
         };
         let lines = self.lines.iter().map(line).collect::<Result<_>>()?;
         let date = Date::read(&self.date, year)?;

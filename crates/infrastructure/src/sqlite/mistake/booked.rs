@@ -1,6 +1,6 @@
-use crate::sqlite::{SqliteLedger, broken, days, entry::read_side, read_text, storage};
+use crate::sqlite::{SqliteLedger, broken, days, entry::read_side, read_id, read_text, storage};
 use application::BookedQueryService;
-use domain::{Booked, Happened, Result, Side};
+use domain::{AccountId, Booked, EntryNo, Happened, Result, Rev, Side};
 
 impl BookedQueryService for SqliteLedger {
     fn booked(&self, from: u16, to: u16) -> Result<Vec<Booked>> {
@@ -16,7 +16,7 @@ impl BookedQueryService for SqliteLedger {
             let mut rows = st.query(days(from, to))?;
             let mut all: Vec<Booked> = vec![];
             while let Some(r) = rows.next()? {
-                let no: i64 = r.get(0)?;
+                let no = read_id(r, 0, EntryNo::new)?;
                 if all.last().is_none_or(|b| b.no != no) {
                     let item = Happened {
                         date: r.get::<_, String>(4)?.parse().map_err(broken)?,
@@ -26,14 +26,14 @@ impl BookedQueryService for SqliteLedger {
                         credits: vec![],
                         amount: 0,
                     };
-                    all.push(Booked { no, rev: r.get(1)?, item, set: r.get(2)?, settled: r.get(3)? });
+                    all.push(Booked { no, rev: read_id(r, 1, Rev::new)?, item, set: r.get(2)?, settled: r.get(3)? });
                 }
                 let Some(Booked { item, .. }) = all.last_mut() else { continue };
                 if read_side(r, 7)? == Side::Debit {
-                    item.debits.push(r.get(8)?);
+                    item.debits.push(read_id(r, 8, AccountId::new)?);
                     item.amount += r.get::<_, i64>(9)?;
                 } else {
-                    item.credits.push(r.get(8)?);
+                    item.credits.push(read_id(r, 8, AccountId::new)?);
                 }
             }
             Ok(all)

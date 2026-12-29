@@ -7,7 +7,7 @@ pub fn undo_align(entries: &mut dyn EntryRepository, typo: &Typo) -> Result<()> 
         let entry = entries.find_entry(b.no)?.ok_or(Error::NotFound)?;
         // そろえた次の版が最新でなければ、ほかで直しているので戻さない
         let body = entry.body.with_summary(Summary::new(&b.item.summary)?);
-        entries.append(Revision::update(b.no, b.rev + 1, body, Reason::read("表記を戻す")?))?;
+        entries.append(Revision::update(b.no, b.rev.next(), body, Reason::read("表記を戻す")?))?;
     }
     Ok(())
 }

@@ -1,12 +1,12 @@
 //! 家事按分の割合。
-use crate::{Error, Result, text::half_width};
+use crate::{AccountId, Error, Result, text::half_width};
 use std::fmt;
 
 mod repository;
 pub use repository::RatioRepository;
 
 /// 科目の番号と、仕事で使う割合
-pub type Ratio = (i64, BusinessRatio);
+pub type Ratio = (AccountId, BusinessRatio);
 
 /// 仕事で使う割合。0%から100%まで、0.01%きざみ
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

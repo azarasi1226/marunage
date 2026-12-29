@@ -1,5 +1,5 @@
 use super::{Booked, Distinct};
-use crate::{Date, RecurringKey};
+use crate::{AccountId, Date, RecurringKey};
 use std::collections::BTreeMap;
 
 /// 同じものを2回以上入れたかもしれない仕訳。必ず2件以上
@@ -19,7 +19,7 @@ pub fn find_doubles(booked: &[Booked], distinct: &Distinct) -> Vec<Double> {
 
 /// 日付、金額、科目が同じ仕訳のうち、`same` に合う相手がいるものをまとめる
 pub(super) fn alike(booked: &[Booked], same: impl Fn(&Booked, &Booked) -> bool) -> Vec<Double> {
-    let mut groups = BTreeMap::<(Date, i64, Vec<i64>, Vec<i64>), Vec<&Booked>>::new();
+    let mut groups = BTreeMap::<(Date, i64, Vec<AccountId>, Vec<AccountId>), Vec<&Booked>>::new();
     for b in booked {
         if let Some(RecurringKey { debits, credits, .. }) = RecurringKey::of(&b.item) {
             groups.entry((b.item.date, b.item.amount, debits, credits)).or_default().push(b);
@@ -37,15 +37,16 @@ pub(super) fn alike(booked: &[Booked], same: impl Fn(&Booked, &Booked) -> bool) 
 mod tests {
     use super::*;
     use crate::Happened;
+    use crate::ids::sample::{account, no};
 
-    fn booked(no: i64, day: u8, summary: &str, amount: i64) -> Booked {
+    fn booked(n: i64, day: u8, summary: &str, amount: i64) -> Booked {
         let date = Date::new(2027, 5, day).unwrap();
-        let (debits, credits, partner) = (vec![1], vec![2], String::new());
+        let (debits, credits, partner) = (vec![account(1)], vec![account(2)], String::new());
         let item = Happened { date, summary: summary.into(), partner, debits, credits, amount };
-        Booked { no, rev: 1, item, set: None, settled: false }
+        Booked { no: no(n), rev: crate::Rev::FIRST, item, set: None, settled: false }
     }
     fn find(all: &[Booked], distinct: &Distinct) -> Vec<Vec<i64>> {
-        find_doubles(all, distinct).iter().map(|d| d.entries.iter().map(|b| b.no).collect()).collect()
+        find_doubles(all, distinct).iter().map(|d| d.entries.iter().map(|b| b.no.get()).collect()).collect()
     }
 
     #[test]

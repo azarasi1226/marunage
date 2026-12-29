@@ -100,6 +100,7 @@ fn rhythm(slots: &[Month], every: i32) -> Option<BTreeSet<Month>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ids::sample::account;
     use crate::{MonthState, Watch};
 
     /// `年/月/日` を並べて1つの支払いを作り、2027年の12か月を記号で見る。`o`=来た `x`=抜け `.`=来ない
@@ -109,8 +110,8 @@ mod tests {
             date: date(*d),
             summary: format!("水道代 {}月分", d.1),
             partner: String::new(),
-            debits: vec![1],
-            credits: vec![2],
+            debits: vec![account(1)],
+            credits: vec![account(2)],
             amount: i64::from(d.0) + i64::from(d.1),
         };
         let found = find_recurring(dates.iter().map(item).collect(), 2027);

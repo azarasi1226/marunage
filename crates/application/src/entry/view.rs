@@ -1,10 +1,11 @@
-use crate::{Action, Side};
+use crate::{AccountId, Action, EntryNo, Rev, Side};
 
 /// 画面に出す仕訳の1行。科目の名前は、登録したときか今のもの
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LineView {
     pub side: Side,
-    pub account_id: i64,
+    /// まだ決まっていない下書きなら `None`
+    pub account_id: Option<AccountId>,
     pub account_name: String,
     pub amount: i64,
 }
@@ -17,8 +18,8 @@ pub(crate) fn debit_total(lines: &[LineView]) -> i64 {
 /// 画面に出す、仕訳の1つの版
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EntryView {
-    pub no: i64,
-    pub rev: i64,
+    pub no: EntryNo,
+    pub rev: Rev,
     pub action: Action,
     pub date: String,
     pub summary: String,

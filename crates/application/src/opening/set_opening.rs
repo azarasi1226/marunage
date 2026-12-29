@@ -9,7 +9,7 @@ pub fn set_opening(
 ) -> Result<()> {
     let balance = OpeningBalance::new(input.year, &input.read()?, &store.accounts()?)?;
     let old = store.opening()?;
-    if old.as_ref().map_or(0, |e| e.rev) != input.rev {
+    if old.as_ref().map(|e| e.rev) != input.rev {
         return Err(Error::Conflict);
     }
     match balance.revision(old.as_ref())? {

@@ -1,6 +1,6 @@
 //! 帳簿の決まり。画面もデータベースも知らない。
 //!
-//! 値(日付、金額、科目の名前、摘要、割合)は、正しいものしか作れない。
+//! 値(番号、日付、金額、科目の名前、摘要、割合)は、正しいものしか作れない。
 //! まとまりごとに、決まりと、保存先への約束(`〜Repository`)を置く。
 
 mod account;
@@ -11,6 +11,7 @@ mod date;
 mod draft;
 mod entry;
 mod error;
+mod ids;
 mod mistake;
 mod month;
 mod opening;
@@ -23,7 +24,7 @@ mod words;
 mod year;
 
 pub use account::{
-    Account, AccountName, AccountRepository, Chart, Kind, Place, Role, Statement, find_account, role_id,
+    Account, AccountName, AccountRepository, Chart, Kind, NewAccount, Place, Role, Statement, find_account, role_id,
 };
 pub use amount::Amount;
 pub use chat::{Chat, ChatRepository, Message};
@@ -34,6 +35,7 @@ pub use draft::{
 };
 pub use entry::{Action, Entry, EntryBody, EntryRepository, Line, Revision, Side};
 pub use error::{Error, Result};
+pub use ids::{AccountId, EntryNo, Rev};
 pub use mistake::{Booked, Distinct, DistinctRepository, Double, Typo, find_doubles, find_typos};
 pub use month::Month;
 pub use opening::{OpeningBalance, OpeningRepository};

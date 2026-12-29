@@ -63,6 +63,21 @@ fn read_date(r: &Row, i: usize) -> rusqlite::Result<Option<Date>> {
     r.get::<_, Option<String>>(i)?.map(|s| s.parse().map_err(broken)).transpose()
 }
 
+/// 番号を読む。`new` には、番号の型の `new` を渡す
+fn read_id<T>(r: &Row, i: usize, new: fn(i64) -> Option<T>) -> rusqlite::Result<T> {
+    new(r.get(i)?).ok_or_else(|| broken(Error::NotFound))
+}
+
+/// 空欄かもしれない番号を読む
+fn read_id_or_none<T>(r: &Row, i: usize, new: fn(i64) -> Option<T>) -> rusqlite::Result<Option<T>> {
+    r.get::<_, Option<i64>>(i)?.map(|_| read_id(r, i, new)).transpose()
+}
+
+/// いま足した行の番号
+fn added_id<T>(db: &Connection, new: fn(i64) -> Option<T>) -> Result<T> {
+    new(db.last_insert_rowid()).ok_or(Error::NotFound)
+}
+
 impl SqliteLedger {
     pub fn open(path: &Path) -> Result<Self> {
         if let Some(dir) = path.parent() {

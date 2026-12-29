@@ -1,11 +1,11 @@
 //! 画面から呼ぶ窓口。保存先をユースケースに渡すだけで、処理は書かない。
 //! 機能の説明は、同じ名前のファイルにある。
 use crate::{
-    Accent, Account, AccountInput, Backup, Books, Change, ChatSummary, ChatView, Date, Double, Draft, DraftSet,
-    EntryInput, EntryView, Filter, Found, Kind, Message, Mistakes, Month, Opening, Place, Posting, Printout, Prompt,
-    Ratio, ReadJob, Recurring, RecurringKey, Recurrings, Result, SortJob, Sorted, Source, SourceFile, SourceView,
-    Store, Theme, Typo, account, backup, chat, closing, draft, entry, mistake, opening, ratio, recurring, report,
-    source, stock, sync, theme,
+    Accent, Account, AccountId, AccountInput, Backup, Books, Change, ChatSummary, ChatView, Date, Double, Draft,
+    DraftSet, EntryInput, EntryNo, EntryView, Filter, Found, Kind, Message, Mistakes, Month, Opening, Place, Posting,
+    Printout, Prompt, Ratio, ReadJob, Recurring, RecurringKey, Recurrings, Result, Rev, SortJob, Sorted, Source,
+    SourceFile, SourceView, Store, Theme, Typo, account, backup, chat, closing, draft, entry, mistake, opening, ratio,
+    recurring, report, source, stock, sync, theme,
 };
 use std::path::{Path, PathBuf};
 
@@ -25,7 +25,7 @@ impl Ledger {
         account::accounts(&*self.store)
     }
 
-    pub fn add_account(&mut self, kind: Kind, input: &AccountInput) -> Result<i64> {
+    pub fn add_account(&mut self, kind: Kind, input: &AccountInput) -> Result<AccountId> {
         account::add_account(&mut *self.store, kind, input)
     }
 
@@ -33,11 +33,11 @@ impl Ledger {
         account::all_accounts(&*self.store)
     }
 
-    pub fn change_account(&mut self, id: i64, input: &AccountInput) -> Result<()> {
+    pub fn change_account(&mut self, id: AccountId, input: &AccountInput) -> Result<()> {
         account::change_account(&mut *self.store, id, input)
     }
 
-    pub fn delete_account(&mut self, id: i64) -> Result<()> {
+    pub fn delete_account(&mut self, id: AccountId) -> Result<()> {
         account::delete_account(&mut *self.store, id)
     }
 
@@ -57,7 +57,7 @@ impl Ledger {
         account::places_for(&*self.store, kind)
     }
 
-    pub fn show_account(&mut self, id: i64) -> Result<()> {
+    pub fn show_account(&mut self, id: AccountId) -> Result<()> {
         account::show_account(&mut *self.store, id)
     }
 
@@ -133,11 +133,11 @@ impl Ledger {
 
     // 下書き
 
-    pub fn approve(&mut self, seen: &[&Draft]) -> Result<Vec<i64>> {
+    pub fn approve(&mut self, seen: &[&Draft]) -> Result<Vec<EntryNo>> {
         draft::approve(&mut *self.store, seen)
     }
 
-    pub fn choose_account(&mut self, seen: &[&Draft], account_id: Option<i64>) -> Result<()> {
+    pub fn choose_account(&mut self, seen: &[&Draft], account_id: Option<AccountId>) -> Result<()> {
         draft::choose_account(&mut *self.store, seen, account_id)
     }
 
@@ -183,7 +183,7 @@ impl Ledger {
         source::save_read(&mut *self.store, read)
     }
 
-    pub fn choose_wallet(&mut self, id: i64, account_id: i64) -> Result<()> {
+    pub fn choose_wallet(&mut self, id: i64, account_id: AccountId) -> Result<()> {
         source::choose_wallet(&mut *self.store, id, account_id)
     }
 
@@ -209,23 +209,23 @@ impl Ledger {
         entry::find_entries(&*self.store, year, filter)
     }
 
-    pub fn history(&self, no: i64) -> Result<Vec<EntryView>> {
+    pub fn history(&self, no: EntryNo) -> Result<Vec<EntryView>> {
         entry::history(&*self.store, no)
     }
 
-    pub fn register(&mut self, year: u16, input: &EntryInput) -> Result<i64> {
+    pub fn register(&mut self, year: u16, input: &EntryInput) -> Result<EntryNo> {
         entry::register(&mut *self.store, year, input)
     }
 
-    pub fn remove(&mut self, no: i64, base_rev: i64, reason: &str) -> Result<()> {
+    pub fn remove(&mut self, no: EntryNo, base_rev: Rev, reason: &str) -> Result<()> {
         entry::remove(&mut *self.store, no, base_rev, reason)
     }
 
-    pub fn restore(&mut self, no: i64) -> Result<()> {
+    pub fn restore(&mut self, no: EntryNo) -> Result<()> {
         entry::restore(&mut *self.store, no)
     }
 
-    pub fn revise(&mut self, no: i64, base_rev: i64, year: u16, input: &EntryInput, reason: &str) -> Result<()> {
+    pub fn revise(&mut self, no: EntryNo, base_rev: Rev, year: u16, input: &EntryInput, reason: &str) -> Result<()> {
         entry::revise(&mut *self.store, no, base_rev, year, input, reason)
     }
 
@@ -253,7 +253,7 @@ impl Ledger {
         ratio::ratios(&*self.store, year)
     }
 
-    pub fn set_ratio(&mut self, year: u16, account_id: i64, percent: &str) -> Result<()> {
+    pub fn set_ratio(&mut self, year: u16, account_id: AccountId, percent: &str) -> Result<()> {
         ratio::set_ratio(&mut *self.store, year, account_id, percent)
     }
 
@@ -299,7 +299,7 @@ impl Ledger {
         report::books(&*self.store, year)
     }
 
-    pub fn postings(&self, year: u16, account_id: i64) -> Result<Vec<Posting>> {
+    pub fn postings(&self, year: u16, account_id: AccountId) -> Result<Vec<Posting>> {
         report::postings(&*self.store, year, account_id)
     }
 

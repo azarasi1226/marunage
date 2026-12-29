@@ -1,7 +1,7 @@
 //! AIから呼ぶ窓口。保存先をユースケースに渡すだけで、処理は書かない。
 use crate::{
-    Account, Books, Date, DraftInput, DraftSet, DraftView, EntryInput, EntryView, Filter, Found, Recurrings, Result,
-    Store, account, draft, entry, recurring, report,
+    Account, Books, Date, DraftInput, DraftSet, DraftView, EntryInput, EntryNo, EntryView, Filter, Found, Recurrings,
+    Result, Store, account, draft, entry, recurring, report,
 };
 
 /// AIに守ってもらうこと
@@ -68,7 +68,7 @@ impl Assistant {
         entry::find_entries(&*self.store, year, filter)
     }
 
-    pub fn history(&self, no: i64) -> Result<Vec<EntryView>> {
+    pub fn history(&self, no: EntryNo) -> Result<Vec<EntryView>> {
         entry::history(&*self.store, no)
     }
 }

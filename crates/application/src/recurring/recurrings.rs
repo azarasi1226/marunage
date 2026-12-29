@@ -93,8 +93,10 @@ pub fn recurrings(
 fn waiting(query: &(impl PendingQueryService + ?Sized)) -> Result<Vec<(i64, Happened)>> {
     let read = |d: crate::Draft| {
         let body = d.body.filter(|_| d.action == Action::Create)?;
-        let on = |side| body.lines.iter().filter(move |l| l.side == side).map(|l| l.account_id).collect();
-        let (debits, credits) = (on(Side::Debit), on(Side::Credit));
+        let on = |side| -> Option<Vec<_>> {
+            body.lines.iter().filter(move |l| l.side == side).map(|l| l.account_id).collect()
+        };
+        let (debits, credits) = (on(Side::Debit)?, on(Side::Credit)?);
         Some((
             d.id,
             Happened {

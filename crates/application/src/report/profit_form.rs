@@ -37,7 +37,7 @@ impl ProfitForm {
         for r in journal {
             let Some(month) = month_of(&r.date).map(usize::from) else { continue };
             for l in &r.lines {
-                let Some((account, line)) = line(l.account_id) else { continue };
+                let Some((account, line)) = l.account_id.and_then(line) else { continue };
                 let amount = account.kind.sign() * l.side.sign() * l.amount;
                 match (line, account.name.as_str()) {
                     ("売上(収入)金額", "家事消費等") => home += amount,

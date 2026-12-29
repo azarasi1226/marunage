@@ -1,6 +1,6 @@
 //! AIからの入り口。帳簿を読むことと、案を出すことだけができる。承認はここにはない。
 //! 受け取ったものを機能に渡し、返ってきたものをAIが読める形にするだけ。
-use application::{AI_GUIDE, Assistant, Date, DraftInput, EntryView, Error, Filter, MonthState};
+use application::{AI_GUIDE, Assistant, Date, DraftInput, EntryNo, Error, Filter, MonthState};
 use rmcp::{
     RoleServer, ServerHandler, ServiceExt,
     handler::server::wrapper::Parameters,
@@ -85,7 +85,10 @@ impl Server {
 
     #[tool(description = "1つの仕訳の、作成から今までのすべての版", annotations(read_only_hint = true))]
     fn entry_history(&self, Parameters(q): Parameters<Of>) -> Reply {
-        let versions: Vec<EntryView> = self.open().history(q.no).map_err(text)?;
+        let versions = match EntryNo::new(q.no) {
+            Some(no) => self.open().history(no).map_err(text)?,
+            None => vec![],
+        };
         json(&versions.iter().map(output::version).collect::<Vec<_>>())
     }
 

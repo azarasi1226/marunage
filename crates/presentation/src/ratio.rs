@@ -55,7 +55,7 @@ fn set(app: &App, account: i32, text: &str) -> bool {
     let saved = if text.trim().is_empty() {
         Ok(())
     } else {
-        app.ledger.borrow_mut().set_ratio(app.year.get(), app.account_id(account), text)
+        app.chosen(account).and_then(|id| app.ledger.borrow_mut().set_ratio(app.year.get(), id, text))
     };
     let done = saved.is_ok();
     match saved {

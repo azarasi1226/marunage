@@ -1,5 +1,5 @@
 //! AIから受け取る形。
-use application::{Account, DraftInput, EntryInput, LineInput, Proposal, Side};
+use application::{Account, AccountId, DraftInput, EntryInput, EntryNo, LineInput, Proposal, Rev, Side};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -89,7 +89,7 @@ pub struct DraftFix {
     pub body: Body,
 }
 
-pub fn account_id(accounts: &[Account], name: &str) -> Result<i64, String> {
+pub fn account_id(accounts: &[Account], name: &str) -> Result<AccountId, String> {
     let found = accounts.iter().find(|a| a.name == name.trim()).map(|a| a.id);
     found.ok_or_else(|| format!("「{name}」という科目はありません。list_accounts の名前を使ってください"))
 }
@@ -98,7 +98,7 @@ impl Body {
     pub fn read(&self, accounts: &[Account]) -> Result<EntryInput, String> {
         let line = |side| {
             move |l: &Leg| {
-                let account_id = l.account.as_ref().map_or(Ok(0), |name| account_id(accounts, name))?;
+                let account_id = l.account.as_ref().map(|name| account_id(accounts, name)).transpose()?;
                 Ok(LineInput { side, account_id, amount: l.amount.map(|n| n.to_string()).unwrap_or_default() })
             }
         };
@@ -119,7 +119,10 @@ impl Body {
 
 impl Change {
     pub fn read(&self, accounts: &[Account]) -> Result<DraftInput, String> {
-        let target = || self.no.zip(self.rev).ok_or("no と rev が要ります");
+        let target = || {
+            let no = self.no.and_then(EntryNo::new);
+            no.zip(self.rev.and_then(Rev::new)).ok_or("no と rev が要ります")
+        };
         let entry = || self.entry.as_ref().ok_or("entry が要ります")?.read(accounts);
         let proposal = match self.kind {
             Kind::Create => Proposal::Create(entry()?),

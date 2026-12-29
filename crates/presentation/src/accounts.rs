@@ -110,7 +110,7 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
             return;
         }
         // 入力の途中で呼ばれるので、読み直さずに科目だけを直す
-        let shown = a.ledger.borrow_mut().show_account(a.account_id(i));
+        let shown = a.chosen(i).and_then(|id| a.ledger.borrow_mut().show_account(id));
         a.with(|window| match shown {
             Ok(()) => {
                 let data = window.global::<AccountData>();
@@ -155,7 +155,7 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
     data.on_delete_account(move || {
         a.with(|window| {
             let data = window.global::<AccountData>();
-            let deleted = a.ledger.borrow_mut().delete_account(a.account_id(data.get_account_open()));
+            let deleted = a.chosen(data.get_account_open()).and_then(|id| a.ledger.borrow_mut().delete_account(id));
             finish(&a, window, deleted);
         });
     });
@@ -223,8 +223,8 @@ fn save(app: &App, window: &AppWindow) -> Result<()> {
     let input = AccountInput { name: data.get_account_name().into(), place, shown: data.get_account_shown() };
     let mut ledger = app.ledger.borrow_mut();
     match app.account_id(data.get_account_open()) {
-        0 => ledger.add_account(KINDS[data.get_account_kind() as usize], &input).map(|_| ()),
-        id => ledger.change_account(id, &input),
+        None => ledger.add_account(KINDS[data.get_account_kind() as usize], &input).map(|_| ()),
+        Some(id) => ledger.change_account(id, &input),
     }
 }
 

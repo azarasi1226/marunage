@@ -1,11 +1,11 @@
-use crate::{AccountRepository, Draft, DraftRepository, Result, Role, Side};
+use crate::{AccountId, AccountRepository, Draft, DraftRepository, Result, Role, Side};
 use domain::role_id;
 
 /// 決まっていない科目を選ぶ。`None` なら、事業と関係ないお金として事業主貸か事業主借にする
 pub fn choose_account(
     store: &mut (impl DraftRepository + AccountRepository + ?Sized),
     seen: &[&Draft],
-    account_id: Option<i64>,
+    account_id: Option<AccountId>,
 ) -> Result<()> {
     let accounts = store.accounts()?;
     let role = |role| role_id(&accounts, role);

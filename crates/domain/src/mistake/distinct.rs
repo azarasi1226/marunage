@@ -1,5 +1,5 @@
 use super::{Booked, Double, Typo, double::alike};
-use crate::{RecurringKey, text::without_dates};
+use crate::{EntryNo, RecurringKey, text::without_dates};
 use std::collections::BTreeSet;
 
 /// 似ているが別のものだと、人が決めた組。どちらの組も、小さいほうを先に置く
@@ -8,7 +8,7 @@ pub struct Distinct {
     /// 数字や記号を除いた摘要
     pub names: BTreeSet<(String, String)>,
     /// 仕訳の番号
-    pub entries: BTreeSet<(i64, i64)>,
+    pub entries: BTreeSet<(EntryNo, EntryNo)>,
 }
 
 fn pair<T: Ord>(a: T, b: T) -> (T, T) {
@@ -20,7 +20,7 @@ impl Distinct {
         self.names.contains(&pair(a.to_owned(), b.to_owned()))
     }
 
-    pub(super) fn has_entries(&self, a: i64, b: i64) -> bool {
+    pub(super) fn has_entries(&self, a: EntryNo, b: EntryNo) -> bool {
         self.entries.contains(&pair(a, b))
     }
 

@@ -1,6 +1,8 @@
 //! 勘定科目と、決算書の行。
-use super::{SqliteLedger, broken, setting_log::log, storage};
-use domain::{Account, AccountName, AccountRepository, Error, Kind, Place, Result, Role, Statement};
+use super::{SqliteLedger, added_id, broken, read_id, setting_log::log, storage};
+use domain::{
+    Account, AccountId, AccountName, AccountRepository, Error, Kind, NewAccount, Place, Result, Role, Statement,
+};
 use rusqlite::{Connection, ErrorCode, OptionalExtension, Row, params};
 
 fn read_kind(r: &Row, i: usize) -> rusqlite::Result<Kind> {
@@ -36,12 +38,12 @@ fn kind_text(kind: Kind) -> &'static str {
 }
 
 /// 設定の履歴に残す形
-fn snapshot(db: &Connection, id: i64) -> Result<Option<String>> {
+fn snapshot(db: &Connection, id: AccountId) -> Result<Option<String>> {
     db.query_row(
         "SELECT json_object('name', name, 'reading', reading, 'kind', kind,
                             'statement_line_id', statement_line_id, 'is_active', is_active)
            FROM accounts WHERE id=?",
-        [id],
+        [id.get()],
         |r| r.get(0),
     )
     .optional()
@@ -58,7 +60,7 @@ impl AccountRepository for SqliteLedger {
                 )?
                 .query_map([], |r| {
                     Ok(Account {
-                        id: r.get(0)?,
+                        id: read_id(r, 0, AccountId::new)?,
                         name: AccountName::new(&r.get::<_, String>(1)?).map_err(broken)?,
                         reading: r.get(2)?,
                         kind: read_kind(r, 3)?,
@@ -94,40 +96,39 @@ impl AccountRepository for SqliteLedger {
         read().map_err(storage)
     }
 
-    fn save_account(&mut self, a: &Account) -> Result<i64> {
+    fn add_account(&mut self, a: &NewAccount) -> Result<AccountId> {
         let tx = self.begin()?;
-        let (id, before) = match a.id {
-            0 => {
-                // 同じ分類の最後に足す。事業主貸などは、その後ろのまま
-                tx.execute(
-                    "INSERT INTO accounts (name, reading, kind, statement_line_id, is_active, is_own, sort_order)
-                     SELECT ?1, ?2, ?3, ?4, ?5, 1, MAX(sort_order) + 1 FROM accounts WHERE kind=?3 AND (system_code IS NULL OR system_code <> 'owner_draw')",
-                    params![a.name.as_str(), a.reading, kind_text(a.kind), a.place, a.shown],
-                )
-                .map_err(storage)?;
-                (tx.last_insert_rowid(), None)
-            }
-            id => {
-                let before = snapshot(&tx, id)?.ok_or(Error::UnknownAccount)?;
-                tx.execute(
-                    "UPDATE accounts SET name=?, reading=?, statement_line_id=?, is_active=? WHERE id=?",
-                    params![a.name.as_str(), a.reading, a.place, a.shown, id],
-                )
-                .map_err(storage)?;
-                (id, Some(before))
-            }
-        };
-        log(&tx, "accounts", &id.to_string(), before, snapshot(&tx, id)?)?;
+        // 同じ分類の最後に足す。事業主貸などは、その後ろのまま
+        tx.execute(
+            "INSERT INTO accounts (name, reading, kind, statement_line_id, is_active, is_own, sort_order)
+             SELECT ?1, '', ?2, ?3, ?4, 1, MAX(sort_order) + 1 FROM accounts WHERE kind=?2 AND (system_code IS NULL OR system_code <> 'owner_draw')",
+            params![a.name.as_str(), kind_text(a.kind), a.place, a.shown],
+        )
+        .map_err(storage)?;
+        let id = added_id(&tx, AccountId::new)?;
+        log(&tx, "accounts", &id.to_string(), None, snapshot(&tx, id)?)?;
         tx.commit().map_err(storage)?;
         Ok(id)
     }
 
-    fn delete_account(&mut self, id: i64) -> Result<()> {
+    fn save_account(&mut self, a: &Account) -> Result<()> {
+        let tx = self.begin()?;
+        let before = snapshot(&tx, a.id)?.ok_or(Error::UnknownAccount)?;
+        tx.execute(
+            "UPDATE accounts SET name=?, reading=?, statement_line_id=?, is_active=? WHERE id=?",
+            params![a.name.as_str(), a.reading, a.place, a.shown, a.id.get()],
+        )
+        .map_err(storage)?;
+        log(&tx, "accounts", &a.id.to_string(), Some(before), snapshot(&tx, a.id)?)?;
+        tx.commit().map_err(storage)
+    }
+
+    fn delete_account(&mut self, id: AccountId) -> Result<()> {
         let tx = self.begin()?;
         let before = snapshot(&tx, id)?.ok_or(Error::UnknownAccount)?;
-        tx.execute("DELETE FROM business_ratios WHERE account_id=?", [id]).map_err(storage)?;
+        tx.execute("DELETE FROM business_ratios WHERE account_id=?", [id.get()]).map_err(storage)?;
         // 仕訳や下書きが指していれば、データベースが止める
-        tx.execute("DELETE FROM accounts WHERE id=?", [id]).map_err(|e| match e.sqlite_error_code() {
+        tx.execute("DELETE FROM accounts WHERE id=?", [id.get()]).map_err(|e| match e.sqlite_error_code() {
             Some(ErrorCode::ConstraintViolation) => Error::AccountInUse,
             _ => storage(e),
         })?;

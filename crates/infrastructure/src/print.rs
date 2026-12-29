@@ -1,7 +1,7 @@
 //! 帳簿と決算書のPDF。紙面は `print/` のTypstのファイルに書き、ここでは文字にした中身を渡す。
 use application::{
-    BalanceForm, Error, FormPart, FormRow, LedgerAccount, LineView, Pages, Picture, Posting, Printer, Printout,
-    ProfitForm, Result, Sheet, Side, format_yen,
+    BalanceForm, EntryNo, Error, FormPart, FormRow, LedgerAccount, LineView, Pages, Picture, Posting, Printer,
+    Printout, ProfitForm, Result, Sheet, Side, format_yen,
 };
 use serde_json::{Value, json};
 use std::path::Path;
@@ -135,7 +135,7 @@ fn balance(b: &BalanceForm) -> Value {
     })
 }
 
-fn number(no: Option<i64>) -> String {
+fn number(no: Option<EntryNo>) -> String {
     no.map(|n| n.to_string()).unwrap_or_default()
 }
 

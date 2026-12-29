@@ -1,5 +1,5 @@
 use super::{DATA, ask};
-use crate::{Account, Ai, Error, Kind, Result, Role, SourceKind};
+use crate::{Account, AccountId, Ai, Error, Kind, Result, Role, SourceKind};
 use domain::{
     Happened, NewDraft, NewDraftSet, Partner, Reason, Sorting, Source, SourceGroup, Summary, Title, find_account,
     find_recurring, source_key, text::name_of,
@@ -19,7 +19,7 @@ pub struct PastItem {
     pub summary: String,
     pub partner: String,
     /// 口座の相手の科目
-    pub account_id: i64,
+    pub account_id: AccountId,
 }
 
 const GUIDE: &str = r#"個人事業主の青色申告の帳簿です。{what}。それぞれの科目と摘要と取引先を、JSONだけで答えてください。
@@ -100,7 +100,7 @@ impl SortJob {
         }
         let sortings = groups.iter().enumerate().map(|(i, g)| match known[i] {
             Some(past) => Ok(Sorting {
-                account_id: past.account_id,
+                account_id: Some(past.account_id),
                 summary: Summary::cut(&name_of(&past.summary)),
                 partner: Partner::cut(&past.partner),
                 reason: self.reason(g, "前と同じ科目")?,
@@ -133,7 +133,7 @@ impl SortJob {
 
     fn read(&self, group: &SourceGroup, line: Option<&Line>) -> Result<Sorting> {
         let account = line.and_then(|l| l.account.as_deref());
-        let account_id = self.accounts.iter().find(|a| account == Some(a.name.as_str())).map_or(0, |a| a.id);
+        let account_id = self.accounts.iter().find(|a| account == Some(a.name.as_str())).map(|a| a.id);
         let said = |f: fn(&Line) -> Option<&String>| line.and_then(f).map_or("", |s| s.as_str());
         let summary = Summary::cut(said(|l| l.summary.as_ref()));
         Ok(Sorting {
@@ -175,7 +175,7 @@ impl SortJob {
         }
         text.push_str("\n過去の仕訳(摘要: 借方 / 貸方、取引先)\n");
         let mut seen = HashSet::new();
-        let names = |ids: &[i64]| ids.iter().map(|id| self.account_name(*id)).collect::<Vec<_>>().join("、");
+        let names = |ids: &[AccountId]| ids.iter().map(|id| self.account_name(*id)).collect::<Vec<_>>().join("、");
         for h in &self.past {
             let partner = if h.partner.is_empty() { String::new() } else { format!("、{}", h.partner) };
             let line = format!("{}: {} / {}{partner}", name_of(&h.summary), names(&h.debits), names(&h.credits));
@@ -195,15 +195,15 @@ impl SortJob {
 
     /// 個人の口座やカードの明細か
     fn is_own(&self) -> bool {
-        let own = |a: &Account| a.role == Some(Role::OwnerLoan);
-        self.sources.iter().any(|s| find_account(&self.accounts, s.account_id).is_ok_and(own))
+        let own = |id| find_account(&self.accounts, id).is_ok_and(|a| a.role == Some(Role::OwnerLoan));
+        self.sources.iter().any(|s| s.account_id.is_some_and(own))
     }
 
     fn wallet_name(&self, source: &Source) -> &str {
-        if self.is_own() { "個人の口座" } else { self.account_name(source.account_id) }
+        if self.is_own() { "個人の口座" } else { source.account_id.map_or("", |id| self.account_name(id)) }
     }
 
-    fn account_name(&self, id: i64) -> &str {
+    fn account_name(&self, id: AccountId) -> &str {
         find_account(&self.accounts, id).map_or("(使っていない科目)", |a| a.name.as_str())
     }
 

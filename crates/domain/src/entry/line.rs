@@ -1,4 +1,4 @@
-use crate::{Amount, Error, Result};
+use crate::{AccountId, Amount};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Side {
@@ -17,19 +17,18 @@ impl Side {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Line {
     side: Side,
-    account_id: i64,
+    account_id: AccountId,
     amount: Amount,
 }
 
 impl Line {
-    /// 科目を選んでいなければ `account_id` は0
-    pub fn new(side: Side, account_id: i64, amount: Amount) -> Result<Self> {
-        if account_id == 0 { Err(Error::NoAccount) } else { Ok(Self { side, account_id, amount }) }
+    pub fn new(side: Side, account_id: AccountId, amount: Amount) -> Self {
+        Self { side, account_id, amount }
     }
     pub fn side(&self) -> Side {
         self.side
     }
-    pub fn account_id(&self) -> i64 {
+    pub fn account_id(&self) -> AccountId {
         self.account_id
     }
     pub fn amount(&self) -> Amount {

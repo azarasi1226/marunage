@@ -1,11 +1,11 @@
 use super::EntryInput;
-use crate::{EntryRepository, Result};
+use crate::{EntryNo, EntryRepository, Result, Rev};
 use domain::{Reason, Revision};
 
 pub fn revise(
     entries: &mut dyn EntryRepository,
-    no: i64,
-    base_rev: i64,
+    no: EntryNo,
+    base_rev: Rev,
     year: u16,
     input: &EntryInput,
     reason: &str,

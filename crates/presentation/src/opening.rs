@@ -1,14 +1,14 @@
 //! 設定の、開始残高。
 use super::{App, list, yen};
 use crate::ui::{AppWindow, Leg, OpeningData};
-use application::{Opening, Result, format_yen, read_yen};
+use application::{AccountId, Opening, Result, Rev, format_yen, read_yen};
 use slint::{ComponentHandle, Model};
 use std::rc::Rc;
 
 #[derive(Default)]
 pub struct Desk {
     /// 見ている版
-    rev: i64,
+    rev: Option<Rev>,
 }
 
 pub fn show(app: &App, window: &AppWindow) -> Result<()> {
@@ -16,7 +16,7 @@ pub fn show(app: &App, window: &AppWindow) -> Result<()> {
     let ledger = app.ledger.borrow();
     let saved = ledger.saved_opening()?;
     app.opening.borrow_mut().rev = saved.rev;
-    let leg = |(id, amount): &(i64, String)| Leg {
+    let leg = |(id, amount): &(Option<AccountId>, String)| Leg {
         account: app.index(*id),
         amount: read_yen(amount).map(yen).unwrap_or_default(),
     };

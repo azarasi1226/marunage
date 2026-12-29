@@ -1,8 +1,9 @@
 //! AIが案を出し、人が承認するまでを確かめる
 use application::{
-    Action, Assistant, DraftInput, DraftView, EntryInput, Error, Ledger, LineInput, MonthState, Proposal, Side,
+    AccountId, Action, Assistant, DraftInput, DraftView, EntryInput, Error, Ledger, LineInput, MonthState, Proposal,
+    Side,
 };
-use common::Folder;
+use common::{Folder, nth, rev};
 
 mod common;
 
@@ -25,8 +26,8 @@ impl Desk {
             summary: summary.into(),
             partner: "".into(),
             lines: vec![
-                LineInput { side: Side::Debit, account_id: id("水道光熱費"), amount: debit.into() },
-                LineInput { side: Side::Credit, account_id: id("普通預金"), amount: credit.into() },
+                LineInput { side: Side::Debit, account_id: Some(id("水道光熱費")), amount: debit.into() },
+                LineInput { side: Side::Credit, account_id: Some(id("普通預金")), amount: credit.into() },
             ],
         }
     }
@@ -51,8 +52,8 @@ fn approve_create_update_delete() {
     let (create, after) = (d.entry("ガス代", "3000", "3000"), d.entry("電気代 6月分", "5200", "5200"));
     d.propose(vec![
         Proposal::Create(create),
-        Proposal::Update { no: a, rev: 1, after },
-        Proposal::Delete { no: b, rev: 1 },
+        Proposal::Update { no: a, rev: rev(1), after },
+        Proposal::Delete { no: b, rev: rev(1) },
     ])
     .unwrap();
 
@@ -69,7 +70,7 @@ fn approve_create_update_delete() {
     assert!(drafts.iter().all(|x| x.draft.problem().is_none()));
 
     let numbers = d.ledger.approve(&drafts.iter().map(|x| &x.draft).collect::<Vec<_>>()).unwrap();
-    assert_eq!(numbers, [3, a, b]);
+    assert_eq!(numbers, [nth(3), a, b]);
     assert_eq!(d.summaries(), ["電気代 6月分", "ガス代"]);
     assert_eq!(d.ledger.history(b).unwrap().len(), 2);
     assert!(d.ledger.pending().unwrap().is_empty());
@@ -120,9 +121,9 @@ fn stops_when_entry_changed_after_proposal() {
     let mut d = Desk::new("stale");
     let no = d.ledger.register(2027, &d.entry("電気代", "5000", "5000")).unwrap();
     let extra = d.entry("ガス代", "1", "1");
-    d.propose(vec![Proposal::Create(extra), Proposal::Delete { no, rev: 1 }]).unwrap();
+    d.propose(vec![Proposal::Create(extra), Proposal::Delete { no, rev: rev(1) }]).unwrap();
     let seen = d.drafts();
-    d.ledger.revise(no, 1, 2027, &d.entry("電気代", "5100", "5100"), "").unwrap();
+    d.ledger.revise(no, rev(1), 2027, &d.entry("電気代", "5100", "5100"), "").unwrap();
 
     assert!(d.drafts()[1].draft.outdated);
     // 古い画面のまま承認しても止まり、いっしょに選んだ追加も入らない
@@ -137,7 +138,7 @@ fn refuses_bad_proposals() {
     let no = d.ledger.register(2027, &d.entry("電気代", "5000", "5000")).unwrap();
     let good = d.entry("ガス代", "1", "1");
     let mut unknown = good.clone();
-    unknown.lines[0].account_id = 9999;
+    unknown.lines[0].account_id = AccountId::new(9999);
 
     assert!(matches!(d.propose(vec![]), Err(Error::Empty)));
     assert!(matches!(d.ai.propose(2027, " ", &[]), Err(Error::EmptyTitle)));
@@ -149,14 +150,14 @@ fn refuses_bad_proposals() {
     // 良い案といっしょでも、全部を断る
     let with = |p| vec![Proposal::Create(good.clone()), p];
     assert!(matches!(d.propose(with(Proposal::Create(unknown))), Err(Error::UnknownAccount)));
-    assert!(matches!(d.propose(with(Proposal::Delete { no: 99, rev: 1 })), Err(Error::NotFound)));
-    assert!(matches!(d.propose(with(Proposal::Delete { no, rev: 2 })), Err(Error::Conflict)));
+    assert!(matches!(d.propose(with(Proposal::Delete { no: nth(99), rev: rev(1) })), Err(Error::NotFound)));
+    assert!(matches!(d.propose(with(Proposal::Delete { no, rev: rev(2) })), Err(Error::Conflict)));
     let bad_amount = d.entry("ガス代", "abc", "1");
     assert!(matches!(d.propose(with(Proposal::Create(bad_amount))), Err(Error::BadAmount)));
     assert!(d.ledger.pending().unwrap().is_empty());
 
     // 同じ仕訳への案は、片方だけ選べる
-    d.propose(vec![Proposal::Delete { no, rev: 1 }, Proposal::Update { no, rev: 1, after: good }]).unwrap();
+    d.propose(vec![Proposal::Delete { no, rev: rev(1) }, Proposal::Update { no, rev: rev(1), after: good }]).unwrap();
     let both = d.drafts();
     assert!(matches!(d.ledger.approve(&[&both[0].draft, &both[1].draft]), Err(Error::SameEntry(n)) if n == no));
     d.ledger.approve(&[&both[1].draft]).unwrap();
@@ -167,7 +168,7 @@ fn refuses_bad_proposals() {
 fn unknown_accounts_are_chosen_together() {
     let mut d = Desk::new("choose");
     let mut unknown = d.entry("オンラインストア", "1850", "1850");
-    unknown.lines[0].account_id = 0;
+    unknown.lines[0].account_id = None;
     let list = ["6/1", "6/2", "6/3"].map(|date| Proposal::Create(EntryInput { date: date.into(), ..unknown.clone() }));
     let set = d.propose(list.to_vec()).unwrap();
     let before = d.ledger.outside_changes().unwrap();

@@ -1,7 +1,7 @@
 //! ミスチェック。確かめることごとに1つのファイルにし、除外済みと、元に戻すのはここに置く。
 use super::{App, day, list, yen};
 use crate::ui::{AppWindow, Kept, MistakeData};
-use application::{Double, Ledger, Mistakes, Month, Recurring, RecurringKey, Recurrings, Result, Typo};
+use application::{Double, EntryNo, Ledger, Mistakes, Month, Recurring, RecurringKey, Recurrings, Result, Rev, Typo};
 use slint::{ComponentHandle, SharedString};
 use std::{
     rc::Rc,
@@ -28,10 +28,10 @@ enum Deed {
     /// 「このままでいい」。`false` なら、除外済みから戻した
     KeptTypo(Typo, bool),
     /// 消した仕訳の番号
-    Removed(i64),
+    Removed(EntryNo),
     KeptDouble(Double, bool),
     /// 抜けていた月に入れた仕訳の番号
-    Filled(i64),
+    Filled(EntryNo),
     /// 「この月はなし」。`false` なら、抜けに戻した
     Skipped(Recurring, Month, bool),
     /// 「この行を出さない」。`false` なら、除外済みから戻した
@@ -55,7 +55,7 @@ impl Deed {
             Self::KeptTypo(typo, keep) => ledger.keep_typo(typo, !keep),
             Self::Removed(no) => ledger.restore(*no),
             Self::KeptDouble(double, keep) => ledger.keep_double(double, !keep),
-            Self::Filled(no) => ledger.remove(*no, 1, ""),
+            Self::Filled(no) => ledger.remove(*no, Rev::FIRST, ""),
             Self::Skipped(item, month, skip) => ledger.skip_month(item, *month, !skip),
             Self::Hidden(key, hide) => ledger.hide_item(key, !hide),
         }

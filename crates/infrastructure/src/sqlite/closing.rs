@@ -1,6 +1,6 @@
 //! 年の締め。
-use super::{SqliteLedger, storage};
-use domain::{Balances, ClosingRepository, Result};
+use super::{SqliteLedger, read_id, storage};
+use domain::{AccountId, Balances, ClosingRepository, Result};
 use rusqlite::{Connection, OptionalExtension, params};
 
 pub(super) fn closed_through(db: &Connection) -> Result<Option<u16>> {
@@ -23,7 +23,7 @@ impl ClosingRepository for SqliteLedger {
             let Some(id) = self.db.query_row(sql, [year], |r| r.get::<_, i64>(0)).optional()? else { return Ok(None) };
             self.db
                 .prepare_cached("SELECT account_id, amount FROM closing_balances WHERE closing_id=?")?
-                .query_map([id], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .query_map([id], |r| Ok((read_id(r, 0, AccountId::new)?, r.get(1)?)))?
                 .collect::<rusqlite::Result<_>>()
                 .map(Some)
         };
@@ -36,7 +36,8 @@ impl ClosingRepository for SqliteLedger {
         tx.execute("INSERT INTO closings (year, action) VALUES (?,'close')", [year]).map_err(storage)?;
         let id = tx.last_insert_rowid();
         for (account, amount) in next {
-            tx.execute("INSERT INTO closing_balances VALUES (?,?,?)", params![id, account, amount]).map_err(storage)?;
+            tx.execute("INSERT INTO closing_balances VALUES (?,?,?)", params![id, account.get(), amount])
+                .map_err(storage)?;
         }
         tx.commit().map_err(storage)
     }

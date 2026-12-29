@@ -1,11 +1,11 @@
 //! 1年分の計算。年初の残高と、その年の仕訳の合計から、年末の残高と自動の仕訳を作る。
 //!
 //! 残高は「借方の合計 − 貸方の合計」で持つ。資産と費用はプラス、負債・資本・収益はマイナスになる。
-use crate::{Account, BusinessRatio, Ratio, Result, Role, Side, Stock, carry_over, role_id};
+use crate::{Account, AccountId, BusinessRatio, Ratio, Result, Role, Side, Stock, carry_over, role_id};
 use std::collections::BTreeMap;
 
 /// 科目の番号ごとの残高
-pub type Balances = BTreeMap<i64, i64>;
+pub type Balances = BTreeMap<AccountId, i64>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AutoKind {
@@ -31,7 +31,7 @@ impl AutoKind {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AutoLine {
     pub side: Side,
-    pub account_id: i64,
+    pub account_id: AccountId,
     pub amount: i64,
 }
 
@@ -46,7 +46,7 @@ pub struct AutoEntry {
 }
 
 struct Share {
-    account_id: i64,
+    account_id: AccountId,
     total: i64,
     ratio: BusinessRatio,
     private: i64,
@@ -64,7 +64,7 @@ pub struct Year {
     pub stock: Option<Stock>,
 }
 
-fn line(account_id: i64, net: i64) -> AutoLine {
+fn line(account_id: AccountId, net: i64) -> AutoLine {
     AutoLine { side: if net > 0 { Side::Debit } else { Side::Credit }, account_id, amount: net.abs() }
 }
 
@@ -86,7 +86,7 @@ impl Year {
         Self { year, accounts, opening, first, totals, shares, stock }
     }
 
-    fn role(&self, role: Role) -> Result<i64> {
+    fn role(&self, role: Role) -> Result<AccountId> {
         role_id(&self.accounts, role)
     }
 

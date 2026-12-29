@@ -1,5 +1,5 @@
-use crate::sqlite::{SqliteLedger, storage};
-use domain::{Distinct, DistinctRepository, Result};
+use crate::sqlite::{SqliteLedger, read_id, storage};
+use domain::{Distinct, DistinctRepository, EntryNo, Result};
 use rusqlite::TransactionBehavior;
 
 impl DistinctRepository for SqliteLedger {
@@ -9,7 +9,9 @@ impl DistinctRepository for SqliteLedger {
             let mut entries = self.db.prepare_cached("SELECT entry_no, other_no FROM distinct_entries")?;
             Ok(Distinct {
                 names: names.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?,
-                entries: entries.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?,
+                entries: entries
+                    .query_map([], |r| Ok((read_id(r, 0, EntryNo::new)?, read_id(r, 1, EntryNo::new)?)))?
+                    .collect::<rusqlite::Result<_>>()?,
             })
         };
         read().map_err(storage)
@@ -23,7 +25,7 @@ impl DistinctRepository for SqliteLedger {
                 tx.execute("INSERT INTO distinct_names VALUES (?,?)", [a, b])?;
             }
             for (a, b) in &distinct.entries {
-                tx.execute("INSERT INTO distinct_entries VALUES (?,?)", [a, b])?;
+                tx.execute("INSERT INTO distinct_entries VALUES (?,?)", [a.get(), b.get()])?;
             }
             tx.commit()
         };

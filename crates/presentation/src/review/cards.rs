@@ -8,7 +8,7 @@ use slint::SharedString;
 
 /// 確認が必要な理由と、カードに出す言葉
 pub fn need(d: &DraftView) -> (Need, String) {
-    let blank = d.lines.iter().filter(|l| l.account_id == 0).count();
+    let blank = d.lines.iter().filter(|l| l.account_id.is_none()).count();
     match d.draft.problem() {
         None => (Need::None, String::new()),
         Some(Error::Conflict) => (Need::Stale, "仕訳が変わっている".into()),
@@ -29,7 +29,7 @@ pub fn need(d: &DraftView) -> (Need, String) {
 /// 束の名前。領収書は1枚ずつ店が違うので、科目でまとめる
 fn heading(d: &DraftView) -> String {
     match d.lines.iter().find(|l| l.side == Side::Debit).filter(|_| d.paper.is_some()) {
-        Some(l) if l.account_id == 0 => "領収書".into(),
+        Some(l) if l.account_id.is_none() => "領収書".into(),
         Some(l) => l.account_name.clone(),
         None => d.name().to_string(),
     }
@@ -39,7 +39,8 @@ fn side(new: &[LineView], old: Option<&[LineView]>, side: Side) -> CardSide {
     fn on(lines: &[LineView], side: Side) -> Vec<&LineView> {
         lines.iter().filter(|l| l.side == side).collect()
     }
-    let name = |l: &&LineView| if l.account_id == 0 { "科目が不明".to_owned() } else { l.account_name.clone() };
+    let name =
+        |l: &&LineView| if l.account_id.is_none() { "科目が不明".to_owned() } else { l.account_name.clone() };
     let names = |lines: &[&LineView]| lines.iter().map(name).collect::<Vec<_>>().join("\n");
     let lines = on(new, side);
     let amounts = lines.iter().map(|l| yen(l.amount).to_string()).collect::<Vec<_>>().join("\n");
@@ -47,7 +48,7 @@ fn side(new: &[LineView], old: Option<&[LineView]>, side: Side) -> CardSide {
         names: names(&lines).into(),
         amounts: if lines.len() > 1 { amounts.into() } else { "".into() },
         before: old.map(|old| names(&on(old, side))).filter(|b| *b != names(&lines)).unwrap_or_default().into(),
-        unknown: lines.len() == 1 && lines[0].account_id == 0,
+        unknown: lines.len() == 1 && lines[0].account_id.is_none(),
     }
 }
 

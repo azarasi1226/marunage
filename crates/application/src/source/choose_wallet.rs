@@ -1,11 +1,11 @@
-use crate::{AccountRepository, Result, SourceRepository};
+use crate::{AccountId, AccountRepository, Result, SourceRepository};
 use domain::find_account;
 
 /// 何で払ったかを決める
 pub fn choose_wallet(
     store: &mut (impl SourceRepository + AccountRepository + ?Sized),
     id: i64,
-    account_id: i64,
+    account_id: AccountId,
 ) -> Result<()> {
     let mut source = store.find_source(id)?;
     let accounts = store.accounts()?;

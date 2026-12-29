@@ -12,13 +12,12 @@ component Accounts inherits VerticalLayout {
     in property <bool> auto;
     alignment: center;
     spacing: 2px;
-    width: 134px;
     for leg in root.legs: HorizontalLayout {
         height: 20px;
         spacing: 6px;
         Label { text: Data.accounts[leg.account].name; horizontal-stretch: 1; min-width: 0px; }
-        // 家事按分で仕事に使う割合
-        if !root.auto && Data.accounts[leg.account].share != "": Sub { text: Data.accounts[leg.account].share + "%"; }
+        // 家事按分で仕事に使う割合。金額と並べて名前が切れるほど狭ければ、割合を省く
+        if !root.auto && (root.legs.length == 1 || root.width >= 172px) && Data.accounts[leg.account].share != "": Sub { text: Data.accounts[leg.account].share + "%"; }
         if root.legs.length > 1: Sub { text: leg.amount; }
     }
 }
@@ -147,6 +146,9 @@ export component JournalPage inherits VerticalLayout {
     in-out property <bool> returning; // ミスチェックから来た。終わったら戻る
     callback finished();
     in-out property <int> selected: -1;
+    in property <length> room; // この画面に使える幅。自分の幅から決めると、計算が一周してしまう
+    // 借方と貸方の幅。摘要の分を残して、画面の広さに合わせる
+    property <length> side: clamp(floor((root.room - 518px) / 2px) * 1px, 134px, 180px);
     // 入力の途中なら、閉じずに知らせる
     function can-leave() -> bool {
         if (root.adding || root.selected >= 0) && Data.dirty {
@@ -240,8 +242,8 @@ export component JournalPage inherits VerticalLayout {
                 gap: 16px;
                 Sub { text: "日付"; width: 44px; }
                 Sub { text: "摘要"; horizontal-stretch: 1; min-width: 0px; }
-                Sub { text: "借方"; width: 134px; }
-                Sub { text: "貸方"; width: 134px; }
+                Sub { text: "借方"; width: root.side; }
+                Sub { text: "貸方"; width: root.side; }
                 Sub { text: "金額"; width: 98px; horizontal-alignment: right; }
             }
             // 元帳から来たときは、開いた行の近くまで送る。見えない行はまだ作られていない
@@ -280,8 +282,8 @@ export component JournalPage inherits VerticalLayout {
                                 Sub { text: e.partner; horizontal-stretch: 1; min-width: 0px; }
                             }
                         }
-                        Accounts { legs: e.debits; auto: e.auto > 0; }
-                        Accounts { legs: e.credits; auto: e.auto > 0; }
+                        Accounts { width: root.side; legs: e.debits; auto: e.auto > 0; }
+                        Accounts { width: root.side; legs: e.credits; auto: e.auto > 0; }
                         Yen { text: e.amount; width: 98px; }
                     }
                     if i == root.selected && e.auto > 0: AutoForm { kind: e.auto; open-shares => { root.open-shares(); } open-stock => { root.open-stock(); } open-start => { root.open-start(); } }

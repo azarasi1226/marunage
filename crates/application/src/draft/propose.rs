@@ -1,6 +1,6 @@
 use super::read_draft;
-use crate::{DraftRepository, EntryInput, Result};
-use domain::{NewDraft, NewDraftSet};
+use crate::{DraftRepository, EntryInput, EntryRepository, Result};
+use domain::{NewDraft, NewDraftSet, check_year};
 
 /// 帳簿への提案。`rev` は案を作るときに見ていた版
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -17,10 +17,12 @@ pub struct DraftInput {
 }
 
 /// 分からない日付や金額は空欄のまま出せる。1件でも読めないものがあれば、全部を断る。
-/// 日付のない案は `year` の分とする。締めた年の案は出せない
+/// 日付のない案は `year` の分とする。締めた年の案は出せない。
+/// `only` があれば、その年の案だけを出せる
 pub fn propose(
-    drafts: &mut dyn DraftRepository,
+    store: &mut (impl DraftRepository + EntryRepository + ?Sized),
     created_by: &str,
+    only: Option<u16>,
     year: u16,
     title: &str,
     inputs: &[DraftInput],
@@ -30,6 +32,14 @@ pub fn propose(
         Proposal::Update { no, rev, after } => NewDraft::update(*no, *rev, read_draft(year, after)?, &i.reason),
         Proposal::Delete { no, rev } => NewDraft::delete(*no, *rev, &i.reason),
     };
-    let list = inputs.iter().map(draft).collect::<Result<_>>()?;
-    drafts.add_drafts(created_by, &NewDraftSet::new(year, title, list)?)
+    let list = inputs.iter().map(draft).collect::<Result<Vec<_>>>()?;
+    if only.is_some() {
+        check_year(only, year)?;
+        for draft in &list {
+            let old = draft.target().map(|(no, _)| store.find_entry(no)).transpose()?.flatten();
+            let dates = [draft.body().and_then(|b| b.date), old.map(|e| e.body.date())];
+            dates.into_iter().flatten().try_for_each(|date| check_year(only, date.year()))?;
+        }
+    }
+    store.add_drafts(created_by, &NewDraftSet::new(year, title, list)?)
 }

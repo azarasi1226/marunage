@@ -141,7 +141,7 @@ impl Server {
         let seen = sets.iter().flat_map(|s| &s.drafts).find(|d| d.draft.id == fix.id);
         let seen = seen.ok_or("承認待ちの中に、その案がありません")?;
         let accounts = assistant.accounts().map_err(text)?;
-        assistant.edit_draft(&seen.draft, fix.year, &fix.body.read(&accounts)?).map_err(text)?;
+        assistant.edit_draft(seen, fix.year, &fix.body.read(&accounts)?).map_err(text)?;
         Ok("直しました".into())
     }
 }

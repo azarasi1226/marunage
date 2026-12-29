@@ -1,6 +1,6 @@
 //! 年の切り替えと締めの見本。締められるのは2027年だけ
 use super::{
-    mistake,
+    chat, mistake,
     review::{Review, State},
 };
 use presentation::ui::*;
@@ -37,6 +37,7 @@ struct Other {
     rules: ModelRc<Rule>,
     typos: ModelRc<Typo>,
     doubles: ModelRc<Double>,
+    talks: chat::Talks,
 }
 
 /// `turn` は、仕訳と決算書をその年のものにする
@@ -66,6 +67,7 @@ pub fn wire(window: &AppWindow, review: &Rc<Review>, turn: impl Fn(i32) + 'stati
         rules: mistake::next_year(),
         typos: ModelRc::default(),
         doubles: ModelRc::default(),
+        talks: chat::Talks::default(),
     });
     let (weak, r) = (window.as_weak(), review.clone());
     data.on_switch_year(move |year| {
@@ -77,6 +79,7 @@ pub fn wire(window: &AppWindow, review: &Rc<Review>, turn: impl Fn(i32) + 'stati
         window.set_adding(false);
         let (source, mistakes) = (window.global::<SourceData>(), window.global::<MistakeData>());
         let mut other = other.borrow_mut();
+        chat::turn(&window, &mut other.talks);
         let now = Other {
             state: std::mem::take(&mut other.state),
             files: source.get_files(),
@@ -84,6 +87,7 @@ pub fn wire(window: &AppWindow, review: &Rc<Review>, turn: impl Fn(i32) + 'stati
             rules: mistakes.get_rules(),
             typos: mistakes.get_typos(),
             doubles: mistakes.get_doubles(),
+            talks: std::mem::take(&mut other.talks),
         };
         let next = std::mem::replace(&mut *other, now);
         swap(&mut *r.state.borrow_mut(), &mut other.state);

@@ -9,6 +9,34 @@ thread_local! {
     static CHATS: Rc<RefCell<Vec<Rc<VecModel<Message>>>>> = Rc::default();
 }
 
+/// 開いていないほうの年のチャット
+#[derive(Default)]
+pub struct Talks {
+    chats: Rc<VecModel<Chat>>,
+    logs: Vec<Rc<VecModel<Message>>>,
+    open: Option<i32>,
+    asking: slint::SharedString,
+}
+
+/// 年を切り替える。`other` と入れ替える
+pub fn turn(window: &AppWindow, other: &mut Talks) {
+    let data = window.global::<ChatData>();
+    data.invoke_stop();
+    let open = Some(data.get_chat()).filter(|i| *i >= 0);
+    let next = std::mem::take(other);
+    let chats = data.get_chats();
+    let chats = chats.as_any().downcast_ref::<VecModel<Chat>>().expect("チャットの一覧");
+    other.chats = Rc::new(VecModel::from_iter(chats.iter()));
+    other.logs = CHATS.with(|c| c.replace(next.logs));
+    (other.open, other.asking) = (open, data.get_asking());
+    chats.set_vec(next.chats.iter().collect::<Vec<_>>());
+    data.set_asking(next.asking);
+    match next.open {
+        Some(i) => data.invoke_open(i),
+        None => data.invoke_start_new(),
+    }
+}
+
 /// 決まった返事を、少しずつ出す
 pub fn wire(window: &AppWindow, gas: i32, card: i32) {
     let data = window.global::<ChatData>();

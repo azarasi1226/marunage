@@ -18,9 +18,10 @@ export struct Message {
 export global ChatData {
     in-out property <[Message]> messages;
     in-out property <string> title;
-    in-out property <[Chat]> chats; // 新しい順
+    in-out property <[Chat]> chats; // 選んでいる年のもの。新しい順
     in-out property <int> chat: -1; // 開いているチャット。まだ送っていない新しいチャットは -1
     in-out property <bool> listing; // 履歴を出しているか
+    in-out property <string> asking; // 頼みたいことの、書きかけ
     callback rename(string);
     callback open(int);
     in-out property <bool> working;
@@ -131,6 +132,7 @@ component Composer inherits Rectangle {
                 color: Theme.ink;
                 wrap: word-wrap;
                 single-line: false;
+                text <=> ChatData.asking;
                 accessible-label: "AIに頼むこと";
                 cursor-position-changed(p) => {
                     if p.y + view.content-y < 0px { view.content-y = -p.y; }

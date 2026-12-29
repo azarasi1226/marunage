@@ -8,9 +8,9 @@ mod open_chat;
 mod repository;
 
 fn read(db: &Connection, id: i64) -> Result<Chat> {
-    let title: Option<String> =
-        db.query_row("SELECT title FROM chats WHERE id=?", [id], |r| r.get(0)).optional().map_err(storage)?;
-    let title = title.ok_or(Error::Conflict)?;
+    let sql = "SELECT year, title FROM chats WHERE id=?";
+    let found = db.query_row(sql, [id], |r| Ok((r.get(0)?, r.get(1)?))).optional().map_err(storage)?;
+    let (year, title) = found.ok_or(Error::Conflict)?;
     let messages = db
         .prepare_cached("SELECT kind, text, detail, change_set_id FROM chat_messages WHERE chat_id=? ORDER BY no")
         .and_then(|mut st| {
@@ -25,5 +25,5 @@ fn read(db: &Connection, id: i64) -> Result<Chat> {
             .collect()
         })
         .map_err(storage)?;
-    Ok(Chat { id, title, messages })
+    Ok(Chat { id, year, title, messages })
 }

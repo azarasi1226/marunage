@@ -19,19 +19,20 @@ pub enum Message {
     Drafted(i64),
 }
 
-/// 1つのチャット。言葉は足すだけで、直したり消したりしない
+/// 1つのチャット。1つの年のもので、作ったり直したりできるのはその年だけ。言葉は足すだけで、直したり消したりしない
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Chat {
     /// まだ保存していなければ0
     pub id: i64,
+    pub year: u16,
     pub title: String,
     pub messages: Vec<Message>,
 }
 
 impl Chat {
     /// 最初の頼みごとを、題名にする
-    pub fn start(text: &str) -> Result<Self> {
-        let mut chat = Self { id: 0, title: String::new(), messages: vec![] };
+    pub fn start(year: u16, text: &str) -> Result<Self> {
+        let mut chat = Self { id: 0, year, title: String::new(), messages: vec![] };
         chat.ask(text)?;
         let line = text.trim().lines().next().unwrap_or_default().trim_end();
         chat.title = line.chars().take(TITLE).collect();
@@ -70,14 +71,14 @@ mod tests {
 
     #[test]
     fn first_request_becomes_the_title() {
-        assert_eq!(Chat::start(" \n"), Err(Error::NothingAsked));
-        assert_eq!(Chat::start(" ガス代を入れて\n12月分").unwrap().title, "ガス代を入れて");
-        assert_eq!(Chat::start(&"あ".repeat(25)).unwrap().title, format!("{}…", "あ".repeat(24)));
+        assert_eq!(Chat::start(2027, " \n"), Err(Error::NothingAsked));
+        assert_eq!(Chat::start(2027, " ガス代を入れて\n12月分").unwrap().title, "ガス代を入れて");
+        assert_eq!(Chat::start(2027, &"あ".repeat(25)).unwrap().title, format!("{}…", "あ".repeat(24)));
     }
 
     #[test]
     fn blank_answers_and_repeated_work_are_not_kept() {
-        let mut chat = Chat::start("a").unwrap();
+        let mut chat = Chat::start(2027, "a").unwrap();
         let did = Message::Did { what: "仕訳を検索".into(), detail: "ガス".into() };
         for m in [did.clone(), did.clone(), Message::Answered(" ".into()), Message::Drafted(3), did.clone()] {
             chat.hear(m);

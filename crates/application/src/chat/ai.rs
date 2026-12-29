@@ -7,8 +7,8 @@ pub struct Prompt {
     /// 守ってもらうこと
     pub guide: String,
     pub text: String,
-    /// 帳簿を読み、案を出す道具を使わせるか
-    pub books: bool,
+    /// 帳簿を読み、案を出す道具を使わせるなら、案を出してよい年
+    pub books: Option<u16>,
     /// 一緒に見せる画像
     pub paper: Option<Paper>,
 }

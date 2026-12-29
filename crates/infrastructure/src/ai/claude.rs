@@ -104,8 +104,10 @@ impl ClaudeCode {
         std::fs::create_dir_all(folder)?;
         let wsl = matches!(place, Place::Wsl);
         let server = if wsl { in_wsl(&self.server.to_string_lossy()) } else { self.server.to_string_lossy().into() };
-        let books = json!({"marunage": {"command": server, "args": [self.book]}});
-        let mcp = json!({"mcpServers": if prompt.books { books } else { json!({}) }});
+        // 年を渡すと、案を出せるのはその年だけになる
+        let books =
+            prompt.books.map(|year| json!({"marunage": {"command": server, "args": [self.book, year.to_string()]}}));
+        let mcp = json!({"mcpServers": books.unwrap_or_else(|| json!({}))});
         std::fs::write(folder.join("mcp.json"), mcp.to_string())?;
         std::fs::write(folder.join("guide.txt"), &prompt.guide)?;
         let args = ARGS.iter().chain(WITH_PAPER.iter().filter(|_| prompt.paper.is_some())).chain(&GUIDE);

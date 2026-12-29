@@ -1,7 +1,7 @@
 //! AIから呼ぶ窓口。保存先をユースケースに渡すだけで、処理は書かない。
 use crate::{
-    Account, Books, Date, Draft, DraftInput, DraftSet, EntryInput, EntryView, Filter, Found, Recurrings, Result, Store,
-    account, draft, entry, recurring, report,
+    Account, Books, Date, DraftInput, DraftSet, DraftView, EntryInput, EntryView, Filter, Found, Recurrings, Result,
+    Store, account, draft, entry, recurring, report,
 };
 
 /// AIに守ってもらうこと
@@ -19,12 +19,20 @@ pub const AI_GUIDE: &str = "\
 pub struct Assistant {
     store: Box<dyn Store + Send>,
     name: String,
+    /// 案を出したり直したりできる年。なければ、どの年でもよい
+    only: Option<u16>,
 }
 
 impl Assistant {
     /// `name` は、案を作ったAIの名前として残る
     pub fn new(store: Box<dyn Store + Send>, name: &str) -> Self {
-        Self { store, name: name.to_owned() }
+        Self { store, name: name.to_owned(), only: None }
+    }
+
+    /// 作ったり直したりできるのを、その年だけにする。読むのは、どの年でもできる
+    pub fn only(mut self, year: Option<u16>) -> Self {
+        self.only = year;
+        self
     }
 
     pub fn accounts(&self) -> Result<Vec<Account>> {
@@ -37,15 +45,15 @@ impl Assistant {
     }
 
     pub fn propose(&mut self, year: u16, title: &str, inputs: &[DraftInput]) -> Result<i64> {
-        draft::propose(&mut *self.store, &self.name, year, title, inputs)
+        draft::propose(&mut *self.store, &self.name, self.only, year, title, inputs)
     }
 
     pub fn pending(&self) -> Result<Vec<DraftSet>> {
         draft::pending(&*self.store)
     }
 
-    pub fn edit_draft(&mut self, seen: &Draft, year: u16, input: &EntryInput) -> Result<()> {
-        draft::edit_draft(&mut *self.store, seen, year, input, &[])
+    pub fn edit_draft(&mut self, seen: &DraftView, year: u16, input: &EntryInput) -> Result<()> {
+        draft::fix_draft(&mut *self.store, self.only, seen, year, input)
     }
 
     pub fn recurrings(&self, year: u16, today: Date) -> Result<Recurrings> {

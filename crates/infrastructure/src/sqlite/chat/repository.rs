@@ -12,7 +12,8 @@ impl ChatRepository for SqliteLedger {
         let tx = self.db.transaction_with_behavior(TransactionBehavior::Immediate).map_err(storage)?;
         let mut kept = 0;
         let id = if chat.id == 0 {
-            tx.execute("INSERT INTO chats (title) VALUES (?)", [&chat.title]).map_err(storage)?;
+            tx.execute("INSERT INTO chats (year, title) VALUES (?,?)", params![chat.year, chat.title])
+                .map_err(storage)?;
             tx.last_insert_rowid()
         } else {
             let old = read(&tx, chat.id)?;

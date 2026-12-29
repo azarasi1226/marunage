@@ -211,7 +211,7 @@ pub(crate) fn show(app: &App, window: &AppWindow) -> Result<()> {
     Ok(())
 }
 
-/// その依頼の下書きがある年に切り替える。書きかけの仕訳があれば、消さずに知らせて `false`
+/// その依頼の下書きがある年に切り替える。日付を直して、ほかの年に移していることがある。書きかけの仕訳があれば、消さずに知らせて `false`
 fn turn(app: &App, set: i64) -> bool {
     if has(app, set) {
         return true;

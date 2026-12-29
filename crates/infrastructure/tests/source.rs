@@ -115,7 +115,7 @@ fn a_statement_becomes_drafts() {
     let script = ai(SORTED);
     d.sort(id, &script).unwrap();
     let asked = script.asked.lock().unwrap().remove(0);
-    assert!(!asked.books && asked.text.contains("1 | 出金 | 2件 | 5 | 5000〜5200円"), "{}", asked.text);
+    assert!(asked.books.is_none() && asked.text.contains("1 | 出金 | 2件 | 5 | 5000〜5200円"), "{}", asked.text);
     let set = d.ledger.pending().unwrap().remove(0);
     assert_eq!((set.title.as_str(), set.created_by.as_str()), ("普通預金の明細 1/5〜2/5", "Claude"));
     let shown: Vec<_> = set

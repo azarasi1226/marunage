@@ -1,9 +1,10 @@
-//! チャット。AIは別のスレッドで動かし、届いたものを少しずつ画面に出す。
+//! チャット。年ごとに分かれる。AIは別のスレッドで動かし、届いたものを少しずつ画面に出す。
 use super::{App, day, list, sync};
 use crate::ui::{AppWindow, Chat, ChatData, Message as Row};
 use application::{Ai, ChatView, Date, Error, Heard, Message, Prompt, Result};
 use slint::{ComponentHandle, Timer, TimerMode, VecModel};
 use std::{
+    collections::BTreeMap,
     rc::Rc,
     sync::{
         Arc,
@@ -18,19 +19,29 @@ use std::{
 pub struct Desk {
     /// 履歴に出している番号
     ids: Vec<i64>,
-    /// 開いているチャット。まだ送っていなければ `None`
-    open: Option<i64>,
     view: Option<ChatView>,
     rows: Rc<VecModel<Row>>,
-    /// 書いている途中の返事
-    typing: String,
-    failed: Option<Error>,
-    run: Option<Run>,
+    /// 画面に出している年
+    year: u16,
+    talks: BTreeMap<u16, Talk>,
     /// AIからの知らせを見る間だけ動かす
     pulse: Rc<Timer>,
 }
 
-/// 動いているAI。開いているチャットで1つだけ動く
+/// その年で開いているチャット。ほかの年に切り替えても、AIは動き続ける
+#[derive(Default)]
+struct Talk {
+    /// まだ送っていなければ `None`
+    open: Option<i64>,
+    /// 頼みたいことの、書きかけ
+    asking: String,
+    /// AIが書いている途中の返事
+    typing: String,
+    failed: Option<Error>,
+    run: Option<Run>,
+}
+
+/// 動いているAI。1つの年で1つだけ動く
 struct Run {
     stop: Arc<AtomicBool>,
     from: Receiver<Event>,
@@ -57,7 +68,17 @@ impl Run {
     }
 }
 
+impl Talk {
+    fn writing(&self) -> Option<Message> {
+        (!self.typing.is_empty()).then(|| Message::Answered(self.typing.clone()))
+    }
+}
+
 impl Desk {
+    fn talk(&mut self, year: u16) -> &mut Talk {
+        self.talks.entry(year).or_default()
+    }
+
     fn row(&self, message: &Message) -> Row {
         let row = |kind, text: &str, detail: &str| Row {
             kind,
@@ -78,16 +99,13 @@ impl Desk {
     }
 
     fn render(&self, window: &AppWindow) {
+        let Some(talk) = self.talks.get(&self.year) else { return };
         let data = window.global::<ChatData>();
         let mut rows: Vec<Row> =
-            self.view.iter().flat_map(|v| &v.messages).chain(self.writing().as_ref()).map(|m| self.row(m)).collect();
-        rows.extend(self.failed.iter().map(|e| Row { kind: 4, text: e.to_string().into(), ..Default::default() }));
+            self.view.iter().flat_map(|v| &v.messages).chain(talk.writing().as_ref()).map(|m| self.row(m)).collect();
+        rows.extend(talk.failed.iter().map(|e| Row { kind: 4, text: e.to_string().into(), ..Default::default() }));
         sync(&self.rows, rows);
-        data.set_working(self.run.is_some());
-    }
-
-    fn writing(&self) -> Option<Message> {
-        (!self.typing.is_empty()).then(|| Message::Answered(self.typing.clone()))
+        data.set_working(talk.run.is_some());
     }
 }
 
@@ -95,17 +113,25 @@ pub(crate) fn show(app: &App, window: &AppWindow) -> Result<()> {
     let data = window.global::<ChatData>();
     let ledger = app.ledger.borrow();
     let mut desk = app.chat.borrow_mut();
-    let chats = ledger.chats()?;
+    let year = app.year.get();
+    if desk.year != year {
+        let left = desk.year;
+        desk.talk(left).asking = data.get_asking().into();
+        data.set_asking(desk.talk(year).asking.as_str().into());
+        desk.year = year;
+    }
+    let chats = ledger.chats(year)?;
     desk.ids = chats.iter().map(|c| c.id).collect();
     // バックアップを戻すと、開いていたチャットがなくなることがある
-    desk.open = desk.open.filter(|id| desk.ids.contains(id));
-    desk.view = desk.open.map(|id| ledger.open_chat(id)).transpose()?;
+    let open = desk.talk(year).open.filter(|id| chats.iter().any(|c| c.id == *id));
+    desk.talk(year).open = open;
+    desk.view = open.map(|id| ledger.open_chat(id)).transpose()?;
     data.set_chats(list(chats.into_iter().map(|c| Chat {
         title: c.title.into(),
         day: day(&c.date),
         waiting: c.waiting as i32,
     })));
-    let at = desk.open.and_then(|id| desk.ids.iter().position(|i| *i == id));
+    let at = open.and_then(|id| desk.ids.iter().position(|i| *i == id));
     data.set_chat(at.map_or(-1, |i| i as i32));
     data.set_title(desk.view.as_ref().map_or("", |v| &v.title).into());
     desk.render(window);
@@ -113,12 +139,12 @@ pub(crate) fn show(app: &App, window: &AppWindow) -> Result<()> {
 }
 
 /// 届いたものを残し、画面に出す
-fn hear(app: &App, message: Message) {
-    let id = app.chat.borrow().open;
+fn hear(app: &App, year: u16, message: Message) {
+    let id = app.chat.borrow_mut().talk(year).open;
     let drafted = matches!(message, Message::Drafted(_));
     let kept = id.map_or(Ok(()), |id| app.ledger.borrow_mut().hear_ai(id, message));
     if let Err(e) = kept {
-        app.chat.borrow_mut().failed = Some(e);
+        app.chat.borrow_mut().talk(year).failed = Some(e);
     }
     if drafted {
         app.refresh();
@@ -127,23 +153,30 @@ fn hear(app: &App, message: Message) {
 
 /// AIからの知らせを、たまっている分だけ読む
 fn pulse(app: &App) {
-    let events: Vec<Event> = app.chat.borrow().run.iter().flat_map(|r| r.from.try_iter()).collect();
+    let events: Vec<(u16, Event)> = {
+        let desk = app.chat.borrow();
+        let new = |(year, talk): (&u16, &Talk)| -> Vec<_> {
+            talk.run.iter().flat_map(|r| r.from.try_iter()).map(|event| (*year, event)).collect()
+        };
+        desk.talks.iter().flat_map(new).collect()
+    };
     let changed = !events.is_empty();
-    for event in events {
+    for (year, event) in events {
         match event {
-            Event::Heard(Heard::More(text)) => app.chat.borrow_mut().typing.push_str(&text),
+            Event::Heard(Heard::More(text)) => app.chat.borrow_mut().talk(year).typing.push_str(&text),
             Event::Heard(Heard::Message(message)) => {
                 if matches!(message, Message::Answered(_)) {
-                    app.chat.borrow_mut().typing.clear();
+                    app.chat.borrow_mut().talk(year).typing.clear();
                 }
-                hear(app, message);
+                hear(app, year, message);
             }
             Event::End(end) => {
                 let mut desk = app.chat.borrow_mut();
-                desk.failed = end.err();
-                desk.run = None;
+                let talk = desk.talk(year);
+                talk.failed = end.err();
+                talk.run = None;
                 drop(desk);
-                keep_writing(app);
+                keep_writing(app, year);
             }
         }
     }
@@ -151,17 +184,20 @@ fn pulse(app: &App) {
         update(app);
     }
     let desk = app.chat.borrow();
-    if desk.run.is_none() {
+    if desk.talks.values().all(|t| t.run.is_none()) {
         desk.pulse.stop();
     }
 }
 
 /// 途中で終わっても、そこまでの返事は残す
-fn keep_writing(app: &App) {
-    let left = app.chat.borrow().writing();
-    app.chat.borrow_mut().typing.clear();
+fn keep_writing(app: &App, year: u16) {
+    let mut desk = app.chat.borrow_mut();
+    let talk = desk.talk(year);
+    let left = talk.writing();
+    talk.typing.clear();
+    drop(desk);
     if let Some(left) = left {
-        hear(app, left);
+        hear(app, year, left);
     }
 }
 
@@ -183,34 +219,44 @@ fn listen(app: &Rc<App>) {
     });
 }
 
+/// どの年のAIも止める
+pub(crate) fn stop_all(app: &App) {
+    let years: Vec<u16> = app.chat.borrow().talks.keys().copied().collect();
+    years.into_iter().for_each(|year| stop(app, year));
+}
+
 /// 動いているAIを止め、終わるまで待つ
-pub(crate) fn stop(app: &App) {
-    let run = app.chat.borrow_mut().run.take();
+fn stop(app: &App, year: u16) {
+    let run = app.chat.borrow_mut().talk(year).run.take();
     if let Some(run) = run {
         run.stop.store(true, Ordering::Relaxed);
-        keep_writing(app);
+        keep_writing(app, year);
         let _ = run.thread.join();
     }
 }
 
 fn open(app: &App, id: Option<i64>) {
-    stop(app);
+    let year = app.year.get();
+    stop(app, year);
     let mut desk = app.chat.borrow_mut();
-    desk.open = id;
-    desk.failed = None;
+    let talk = desk.talk(year);
+    talk.open = id;
+    talk.failed = None;
     drop(desk);
     update(app);
     app.with(|window| window.global::<ChatData>().set_listing(false));
 }
 
 fn send(app: &Rc<App>, text: &str) -> Result<()> {
-    stop(app);
+    let year = app.year.get();
+    stop(app, year);
     let today = Date::new(app.today.year, app.today.month, app.today.day)?;
-    let at = app.chat.borrow().open;
-    let (id, prompt) = app.ledger.borrow_mut().ask_ai(at, text, app.year.get(), today)?;
+    let at = app.chat.borrow_mut().talk(year).open;
+    let (id, prompt) = app.ledger.borrow_mut().ask_ai(at, text, year, today)?;
     let mut desk = app.chat.borrow_mut();
-    desk.open = Some(id);
-    desk.run = Some(Run::start(app.ai.clone(), prompt));
+    let talk = desk.talk(year);
+    talk.open = Some(id);
+    talk.run = Some(Run::start(app.ai.clone(), prompt));
     drop(desk);
     listen(app);
     Ok(())
@@ -222,12 +268,12 @@ pub(crate) fn wire(app: &Rc<App>, window: &AppWindow) {
     let a = app.clone();
     data.on_send(move |text| {
         let sent = send(&a, &text);
-        a.chat.borrow_mut().failed = sent.err();
+        a.chat.borrow_mut().talk(a.year.get()).failed = sent.err();
         update(&a);
     });
     let a = app.clone();
     data.on_stop(move || {
-        stop(&a);
+        stop(&a, a.year.get());
         update(&a);
     });
     let a = app.clone();
@@ -236,7 +282,8 @@ pub(crate) fn wire(app: &Rc<App>, window: &AppWindow) {
     data.on_open(move |i| {
         let id = a.chat.borrow().ids.get(i as usize).copied();
         // 動いているチャットを選び直しただけなら、止めない
-        if id == a.chat.borrow().open {
+        let now = a.chat.borrow_mut().talk(a.year.get()).open;
+        if id == now {
             a.with(|window| window.global::<ChatData>().set_listing(false));
         } else {
             open(&a, id);
@@ -244,10 +291,10 @@ pub(crate) fn wire(app: &Rc<App>, window: &AppWindow) {
     });
     let a = app.clone();
     data.on_rename(move |title| {
-        let id = a.chat.borrow().open;
+        let id = a.chat.borrow_mut().talk(a.year.get()).open;
         if let Some(id) = id {
             let renamed = a.ledger.borrow_mut().rename_chat(id, &title);
-            a.chat.borrow_mut().failed = renamed.err();
+            a.chat.borrow_mut().talk(a.year.get()).failed = renamed.err();
         }
         update(&a);
     });

@@ -31,7 +31,7 @@ fn ask<T: DeserializeOwned>(
     stop: &AtomicBool,
 ) -> Result<T> {
     let mut answer = String::new();
-    ai.ask(&Prompt { guide, text, books: false, paper }, stop, &mut |heard| {
+    ai.ask(&Prompt { guide, text, books: None, paper }, stop, &mut |heard| {
         if let Heard::Message(Message::Answered(text)) = heard {
             answer = text;
         }

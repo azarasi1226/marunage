@@ -137,7 +137,7 @@ pub fn run(
     });
     window.run()?;
     app.keep_typed();
-    chat::stop(&app);
+    chat::stop_all(&app);
     source::stop(&app);
     Ok(())
 }

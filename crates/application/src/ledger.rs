@@ -89,8 +89,8 @@ impl Ledger {
 
     // チャット
 
-    pub fn chats(&self) -> Result<Vec<ChatSummary>> {
-        chat::chats(&*self.store)
+    pub fn chats(&self, year: u16) -> Result<Vec<ChatSummary>> {
+        chat::chats(&*self.store, year)
     }
 
     pub fn open_chat(&self, id: i64) -> Result<ChatView> {

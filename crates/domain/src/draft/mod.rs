@@ -152,6 +152,11 @@ impl NewDraftSet {
     }
 }
 
+/// `only` があれば、AIが作ったり直したりできるのは、その年だけ
+pub fn check_year(only: Option<u16>, year: u16) -> Result<()> {
+    only.filter(|only| *only != year).map_or(Ok(()), |only| Err(Error::OnlyYear(only)))
+}
+
 /// 題名は空にできない
 pub fn read_title(s: &str) -> Result<String> {
     let title = s.trim();

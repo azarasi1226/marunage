@@ -12,10 +12,10 @@ pub struct ChatSummary {
 }
 
 pub trait ChatsQueryService {
-    fn chats(&self) -> Result<Vec<ChatSummary>>;
+    fn chats(&self, year: u16) -> Result<Vec<ChatSummary>>;
 }
 
-/// 前のチャット。最後にやり取りしたのが新しい順
-pub fn chats(query: &dyn ChatsQueryService) -> Result<Vec<ChatSummary>> {
-    query.chats()
+/// その年のチャット。最後にやり取りしたのが新しい順
+pub fn chats(query: &dyn ChatsQueryService, year: u16) -> Result<Vec<ChatSummary>> {
+    query.chats(year)
 }

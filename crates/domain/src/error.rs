@@ -59,6 +59,8 @@ pub enum Error {
     OldRows,
     /// ほかの年の行しかない
     OtherYear(u16),
+    /// 年の決まったチャットから、ほかの年を変えようとした
+    OnlyYear(u16),
     /// 同じファイルを、ほかの年でまだ仕分けていない
     WaitingIn(u16),
     /// 締める年に、承認待ちが残っている
@@ -124,6 +126,12 @@ impl fmt::Display for Error {
             Self::NothingAsked => write!(f, "頼みたいことを入れてください"),
             Self::NotStatement => write!(f, "明細として読めませんでした"),
             Self::OtherYear(year) => write!(f, "{year}年の分です。{year}年に切り替えて取り込んでください"),
+            Self::OnlyYear(year) => {
+                write!(
+                    f,
+                    "このチャットで作れるのは、{year}年の分だけです。ほかの年は、画面でその年に切り替えてから頼んでください"
+                )
+            }
             Self::WaitingIn(year) => {
                 write!(f, "{year}年で、まだ仕分けていません。先に仕分けるか、一覧から外してください")
             }

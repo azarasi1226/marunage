@@ -11,7 +11,7 @@ const GUIDE: &str = "\
 /// AIに渡す、それまでのやり取りの長さ
 const PAST: usize = 40;
 
-/// 頼んだことを残し、AIに渡す文章を作る。`chat` がなければ、新しいチャットにする。
+/// 頼んだことを残し、AIに渡す文章を作る。`chat` がなければ、`year` の新しいチャットにする。
 /// AIは前のやり取りを覚えていないので、毎回まとめて渡す
 pub fn ask_ai(
     chats: &mut dyn ChatRepository,
@@ -26,11 +26,15 @@ pub fn ask_ai(
             chat.ask(text)?;
             chat
         }
-        None => Chat::start(text)?,
+        None => Chat::start(year, text)?,
     };
     let id = chats.save_chat(&chat)?;
-    let guide = format!("{GUIDE}\n\n{AI_GUIDE}\n\n今日は{today}です。画面では{year}年の帳簿を開いています。");
-    Ok((id, Prompt { guide, text: write(&chat.messages), books: true, paper: None }))
+    let year = chat.year;
+    let guide = format!(
+        "{GUIDE}\n\n{AI_GUIDE}\n\n今日は{today}です。画面では{year}年の帳簿を開いています。年を言われなければ、{year}年のことです。
+- ほかの年の帳簿も読めますが、案を出したり直したりできるのは{year}年の分だけです。ほかの年の分を頼まれたら、「ここで作れるのは{year}年の分だけです。左上で○年に切り替えて、もう一度頼んでください」と答えてください。"
+    );
+    Ok((id, Prompt { guide, text: write(&chat.messages), books: Some(year), paper: None }))
 }
 
 fn write(messages: &[Message]) -> String {
@@ -54,7 +58,7 @@ mod tests {
 
     #[test]
     fn past_messages_are_sent_together() {
-        let mut chat = Chat::start("利益は?").unwrap();
+        let mut chat = Chat::start(2027, "利益は?").unwrap();
         assert_eq!(write(&chat.messages), "利益は?");
         chat.hear(Message::Answered("100円です".into()));
         chat.ask("去年は?").unwrap();

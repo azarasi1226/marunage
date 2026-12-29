@@ -1,6 +1,8 @@
 use super::{action_text, read_action, read_side, side_text};
 use crate::sqlite::{SqliteLedger, broken, closing::closed_through, storage};
-use domain::{Action, Amount, Date, Entry, EntryBody, EntryRepository, Error, Line, Result, Revision};
+use domain::{
+    Action, Amount, Date, Entry, EntryBody, EntryRepository, Error, Line, Partner, Reason, Result, Revision, Summary,
+};
 use rusqlite::{Connection, OptionalExtension, params};
 
 impl EntryRepository for SqliteLedger {
@@ -40,7 +42,8 @@ pub(in crate::sqlite) fn find(db: &Connection, no: i64) -> Result<Option<Entry>>
             })?
             .collect::<rusqlite::Result<_>>()?;
         let date = date.parse().map_err(broken)?;
-        let body = EntryBody::new(date, &summary, partner.as_deref().unwrap_or(""), lines).map_err(broken)?;
+        let summary = Summary::cut(&summary).ok_or_else(|| broken(Error::EmptySummary))?;
+        let body = EntryBody::new(date, summary, partner.as_deref().and_then(Partner::cut), lines).map_err(broken)?;
         Ok(Some(Entry { no, rev, deleted, body }))
     };
     read().map_err(storage)
@@ -102,7 +105,7 @@ pub(in crate::sqlite) fn write_revision(tx: &Connection, new: &Revision, draft: 
             body.map(|b| b.date().to_string()),
             body.map(|b| b.summary()),
             body.and_then(|b| b.partner()),
-            new.reason,
+            new.reason.as_ref().map(Reason::as_str),
             draft
         ],
     )

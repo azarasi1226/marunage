@@ -1,5 +1,8 @@
-use super::SourceItem;
-use crate::{Amount, Date, text::half_width};
+use super::{SourceItem, TEXT};
+use crate::{
+    Amount, Date,
+    text::{cut, half_width},
+};
 
 /// 明細の1つの表の、どの列に何があるか。列は0から数える
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -49,7 +52,7 @@ impl Layout {
                     date: Some(date),
                     amount: Some(amount),
                     out,
-                    text: format!("{} {}", self.label, join(row, &self.text, " ")).trim().into(),
+                    text: cut(&format!("{} {}", self.label, join(row, &self.text, " ")), TEXT),
                     done: false,
                 }),
                 (None, None) => {}

@@ -37,6 +37,8 @@ pub enum Error {
     /// 締めた年を変えようとした
     Closed(u16),
     EmptyName,
+    /// 欄の名前と、入れられる文字の数
+    TooLong(&'static str, usize),
     BadName,
     TakenName,
     /// 計算で使う科目や、足せない分類を変えようとした
@@ -112,6 +114,7 @@ impl fmt::Display for Error {
             Self::NotOpening => write!(f, "開始残高に入れるのは、資産と負債の科目だけです"),
             Self::SameAccount(name) => write!(f, "「{name}」が2つあります"),
             Self::EmptyName => write!(f, "名前を入れてください"),
+            Self::TooLong(what, max) => write!(f, "{what}は{max}文字までです。短くしてください"),
             Self::BadName => write!(f, "名前に空白と / + は使えません"),
             Self::TakenName => write!(f, "同じ名前の科目があります"),
             Self::FixedAccount => write!(f, "この科目は計算に使うので変えられません"),

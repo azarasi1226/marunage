@@ -1,5 +1,5 @@
-use super::SourceItem;
-use crate::{Amount, Date};
+use super::{SourceItem, TEXT};
+use crate::{Amount, Date, text::cut};
 
 /// 紙の明細から読んだもの
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -43,7 +43,7 @@ impl PaperStatement {
                     date: Some(date),
                     amount: Some(amount),
                     out,
-                    text: r.text.trim().into(),
+                    text: cut(&r.text, TEXT),
                     done: false,
                 }),
                 (None, None) if r.date.is_none() => {}

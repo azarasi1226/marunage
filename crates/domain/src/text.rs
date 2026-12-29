@@ -1,4 +1,4 @@
-use crate::{Date, Error, Month, Result};
+use crate::{Date, Month};
 
 /// 全角の数字と記号を半角にする
 pub fn half_width(s: &str) -> String {
@@ -29,10 +29,23 @@ pub(crate) fn plain(summary: &str) -> String {
     letters(summary).into_iter().map(|(_, c)| c).collect()
 }
 
-/// 題名は空にできない
-pub fn read_title(s: &str) -> Result<String> {
-    let title = s.trim();
-    if title.is_empty() { Err(Error::EmptyTitle) } else { Ok(title.into()) }
+/// 見えない文字か。改行のほか、文字の並ぶ向きを変えて、違うものに見せるもの
+pub(crate) fn is_hidden(c: char) -> bool {
+    c.is_control() || matches!(c, '\u{2028}' | '\u{2029}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+}
+
+/// 1行にする。見えない文字は、まとめて1つの空白にする
+pub(crate) fn one_line(s: &str) -> String {
+    s.split(is_hidden).map(str::trim).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ")
+}
+
+/// 1行にして、長ければ `max` 文字で切る
+pub(crate) fn cut(s: &str, max: usize) -> String {
+    let line = one_line(s);
+    match line.char_indices().nth(max) {
+        Some((end, _)) => line[..end].trim_end().into(),
+        None => line,
+    }
 }
 
 /// 日付、数字、記号を除いた文字と、元の文での位置。小文字にそろえる

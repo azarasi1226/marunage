@@ -12,7 +12,7 @@ impl ChatRepository for SqliteLedger {
         let tx = self.begin()?;
         let mut kept = 0;
         let id = if chat.id == 0 {
-            tx.execute("INSERT INTO chats (year, title) VALUES (?,?)", params![chat.year, chat.title])
+            tx.execute("INSERT INTO chats (year, title) VALUES (?,?)", params![chat.year, chat.title.as_str()])
                 .map_err(storage)?;
             tx.last_insert_rowid()
         } else {
@@ -22,7 +22,8 @@ impl ChatRepository for SqliteLedger {
                 return Err(Error::Conflict);
             }
             kept = old.messages.len();
-            tx.execute("UPDATE chats SET title=? WHERE id=?", params![chat.title, chat.id]).map_err(storage)?;
+            tx.execute("UPDATE chats SET title=? WHERE id=?", params![chat.title.as_str(), chat.id])
+                .map_err(storage)?;
             chat.id
         };
         for (i, m) in chat.messages.iter().enumerate().skip(kept) {

@@ -143,6 +143,9 @@ fn refuses_bad_proposals() {
     assert!(matches!(d.ai.propose(2027, " ", &[]), Err(Error::EmptyTitle)));
     let no_reason = DraftInput { proposal: Proposal::Create(good.clone()), reason: " ".into() };
     assert!(matches!(d.ai.propose(2027, "6月分", &[no_reason]), Err(Error::EmptyReason)));
+    let mut long = good.clone();
+    long.partner = "あ".repeat(101);
+    assert!(matches!(d.propose(vec![Proposal::Create(long)]), Err(Error::TooLong("取引先", 100))));
     // 良い案といっしょでも、全部を断る
     let with = |p| vec![Proposal::Create(good.clone()), p];
     assert!(matches!(d.propose(with(Proposal::Create(unknown))), Err(Error::UnknownAccount)));

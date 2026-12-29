@@ -1,8 +1,8 @@
 use super::{DATA, ask};
-use crate::{Account, Ai, Kind, Result, Role, SourceKind};
+use crate::{Account, Ai, Error, Kind, Result, Role, SourceKind};
 use domain::{
-    Happened, NewDraft, NewDraftSet, Sorting, Source, SourceGroup, find_account, find_recurring, source_key,
-    text::name_of,
+    Happened, NewDraft, NewDraftSet, Partner, Reason, Sorting, Source, SourceGroup, Summary, Title, find_account,
+    find_recurring, source_key, text::name_of,
 };
 use serde::Deserialize;
 use std::{
@@ -99,22 +99,22 @@ impl SortJob {
             answers.extend(answer.items.into_iter().map(|l| (l.no, l)));
         }
         let sortings = groups.iter().enumerate().map(|(i, g)| match known[i] {
-            Some(past) => Sorting {
+            Some(past) => Ok(Sorting {
                 account_id: past.account_id,
-                summary: name_of(&past.summary),
-                partner: past.partner.clone(),
-                reason: self.reason(g, "前と同じ科目"),
-            },
+                summary: Summary::cut(&name_of(&past.summary)),
+                partner: Partner::cut(&past.partner),
+                reason: self.reason(g, "前と同じ科目")?,
+            }),
             None => self.read(g, answers.get(&(i + 1))),
         });
-        let mut sortings: Vec<Sorting> = sortings.collect();
+        let mut sortings = sortings.collect::<Result<Vec<Sorting>>>()?;
         let mut drafts: Vec<NewDraft> = vec![];
         for source in &self.sources {
             let rest = sortings.split_off(source.groups().len());
             drafts.extend(source.drafts(&sortings, &self.accounts)?);
             sortings = rest;
         }
-        Ok(Sorted { by: ai.name().into(), set: NewDraftSet::new(self.sources[0].year, &self.title(&drafts), drafts)? })
+        Ok(Sorted { by: ai.name().into(), set: NewDraftSet::new(self.sources[0].year, self.title(&drafts)?, drafts)? })
     }
 
     /// 同じ相手をいつも同じ科目にしてきたものだけ
@@ -131,16 +131,17 @@ impl SortJob {
         before
     }
 
-    fn read(&self, group: &SourceGroup, line: Option<&Line>) -> Sorting {
+    fn read(&self, group: &SourceGroup, line: Option<&Line>) -> Result<Sorting> {
         let account = line.and_then(|l| l.account.as_deref());
         let account_id = self.accounts.iter().find(|a| account == Some(a.name.as_str())).map_or(0, |a| a.id);
-        let filled = |s: Option<&String>| s.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty());
-        Sorting {
+        let said = |f: fn(&Line) -> Option<&String>| line.and_then(f).map_or("", |s| s.as_str());
+        let summary = Summary::cut(said(|l| l.summary.as_ref()));
+        Ok(Sorting {
             account_id,
-            summary: filled(line.and_then(|l| l.summary.as_ref())).unwrap_or_else(|| group.items[0].text.clone()),
-            partner: filled(line.and_then(|l| l.partner.as_ref())).unwrap_or_default(),
-            reason: self.reason(group, &filled(line.and_then(|l| l.reason.as_ref())).unwrap_or_default()),
-        }
+            summary: summary.or_else(|| Summary::cut(&group.items[0].text)),
+            partner: Partner::cut(said(|l| l.partner.as_ref())),
+            reason: self.reason(group, said(|l| l.reason.as_ref()))?,
+        })
     }
 
     fn guide(&self) -> String {
@@ -207,8 +208,8 @@ impl SortJob {
     }
 
     /// 「普通預金の明細 1/5〜12/28」か「ガス代・電気代」か「領収書 12枚」の形
-    fn title(&self, drafts: &[NewDraft]) -> String {
-        match (self.kind, &self.sources[..]) {
+    fn title(&self, drafts: &[NewDraft]) -> Result<Title> {
+        let title = match (self.kind, &self.sources[..]) {
             (SourceKind::Statement, [source]) => {
                 let wallet = self.wallet_name(source);
                 let days = source
@@ -219,23 +220,24 @@ impl SortJob {
             (SourceKind::Bill, _) => {
                 let mut names: Vec<&str> = vec![];
                 for body in drafts.iter().filter_map(NewDraft::body) {
-                    if !names.contains(&body.summary.as_str()) {
-                        names.push(&body.summary);
+                    if !names.contains(&body.summary()) {
+                        names.push(body.summary());
                     }
                 }
                 names.truncate(3);
                 names.join("・")
             }
             _ => format!("領収書 {}枚", self.sources.iter().map(|s| s.items.len()).sum::<usize>()),
-        }
+        };
+        Title::cut(&title).ok_or(Error::EmptyTitle)
     }
 
     /// 承認するときに、もとの文章も読めるようにする
-    fn reason(&self, group: &SourceGroup, why: &str) -> String {
+    fn reason(&self, group: &SourceGroup, why: &str) -> Result<Reason> {
         let text = &group.items[0].text;
         // 料金の一覧は、使用期間が月ごとに違うので出さない
         let text = if self.kind == SourceKind::Bill { name_of(text) } else { text.clone() };
-        format!("{}「{text}」 {why}", self.what()).trim_end().into()
+        Reason::cut(&format!("{}「{text}」 {why}", self.what())).ok_or(Error::EmptyReason)
     }
 
     fn question(&self, groups: &[(usize, &SourceGroup)]) -> String {

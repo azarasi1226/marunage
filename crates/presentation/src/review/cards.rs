@@ -78,7 +78,7 @@ pub fn key(d: &DraftView) -> Key {
 fn card(app: &App, d: &DraftView, checked: bool) -> Card {
     let (need, alert) = need(d);
     // 店の名前しか分からないときは、摘要と取引先が同じになる。2回は出さない
-    let new = d.draft.body.as_ref().map(|b| b.partner.as_str());
+    let new = d.draft.body.as_ref().map(|b| b.partner());
     let partner = new.or(d.before.as_ref().map(|b| b.partner.as_str())).filter(|p| *p != d.name());
     Card {
         id: d.draft.id as i32,
@@ -117,7 +117,7 @@ pub fn groups(app: &App, desk: &Desk) -> Vec<Group> {
         let mut reasons: Vec<&str> = vec![];
         for d in r.iter().filter(|d| d.paper.is_none()) {
             if !reasons.contains(&d.draft.reason.as_str()) {
-                reasons.push(&d.draft.reason);
+                reasons.push(d.draft.reason.as_str());
             }
         }
         let simple = r.iter().all(|d| d.draft.body.as_ref().is_some_and(DraftBody::is_simple));

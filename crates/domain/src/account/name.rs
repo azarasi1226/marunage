@@ -1,4 +1,4 @@
-use crate::{Error, Result};
+use crate::{Error, Result, text::is_hidden};
 use std::{fmt, ops::Deref};
 
 /// 科目の名前。空白と、仕訳の書き方に使う記号は入れられない
@@ -6,13 +6,18 @@ use std::{fmt, ops::Deref};
 pub struct AccountName(String);
 
 impl AccountName {
+    pub const MAX: usize = 30;
+
     pub fn new(name: &str) -> Result<Self> {
         let name = name.trim();
         if name.is_empty() {
             return Err(Error::EmptyName);
         }
-        if name.contains(|c: char| c.is_whitespace() || c.is_control() || "/+／＋".contains(c)) {
+        if name.contains(|c: char| c.is_whitespace() || is_hidden(c) || "/+／＋".contains(c)) {
             return Err(Error::BadName);
+        }
+        if name.chars().count() > Self::MAX {
+            return Err(Error::TooLong("科目の名前", Self::MAX));
         }
         Ok(Self(name.to_owned()))
     }

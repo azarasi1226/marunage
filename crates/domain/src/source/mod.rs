@@ -1,7 +1,8 @@
 //! 取り込んだ明細と領収書。明細の1行や領収書の1枚が、下書き1件のもとになる。
 use crate::{
-    Account, Amount, Date, DraftBody, DraftLine, Error, Kind, NewDraft, Result, Role, Side, check_open, role_id,
-    text::plain,
+    Account, Amount, Date, DraftBody, DraftLine, Error, Kind, NewDraft, Partner, Reason, Result, Role, Side, Summary,
+    check_open, role_id,
+    text::{cut, plain},
 };
 
 mod layout;
@@ -13,6 +14,8 @@ pub use repository::SourceRepository;
 
 /// 領収書の日付が、今年から何年前まで離れていてもよいか
 const RECENT: u16 = 2;
+/// 原文を残す長さ
+const TEXT: usize = 300;
 
 /// 明細の1行か、領収書の1枚
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,7 +29,7 @@ pub struct SourceItem {
     pub amount: Option<Amount>,
     /// 出ていったお金か
     pub out: bool,
-    /// 明細の原文
+    /// 明細の原文。長ければ途中まで
     pub text: String,
     /// もう下書きにしたか。下書きを全部却下したファイルでは、もう一度仕分けられるので `false`
     pub done: bool,
@@ -89,10 +92,9 @@ pub struct SourceGroup<'a> {
 pub struct Sorting {
     /// 分からなければ0
     pub account_id: i64,
-    pub summary: String,
-    /// 分からなければ空
-    pub partner: String,
-    pub reason: String,
+    pub summary: Option<Summary>,
+    pub partner: Option<Partner>,
+    pub reason: Reason,
 }
 
 impl Source {
@@ -135,7 +137,7 @@ impl Source {
             return Err(Error::NoReceipt);
         }
         let item = |(i, r): (usize, Receipt)| {
-            let mut text = r.text.trim().to_owned();
+            let mut text = cut(&r.text, TEXT);
             if text.is_empty() {
                 text = "領収書".into();
             }
@@ -265,14 +267,14 @@ impl Source {
         let mut drafts = vec![];
         for (group, sorting) in groups.iter().zip(sortings) {
             for item in &group.items {
-                drafts.push((item.row, self.draft(item, sorting, into)?));
+                drafts.push((item.row, self.draft(item, sorting, into)));
             }
         }
         drafts.sort_by_key(|(row, _)| *row);
         Ok(drafts.into_iter().map(|(_, d)| d).collect())
     }
 
-    fn draft(&self, item: &SourceItem, sorting: &Sorting, into: i64) -> Result<NewDraft> {
+    fn draft(&self, item: &SourceItem, sorting: &Sorting, into: i64) -> NewDraft {
         let wallet = if item.out { self.account_id } else { into };
         // 口座と同じ科目では仕訳にならないので、本人に選んでもらう
         let other = if sorting.account_id == wallet { 0 } else { sorting.account_id };
@@ -280,11 +282,11 @@ impl Source {
         let line = |side, account_id| DraftLine { side, account_id, amount: item.amount };
         let body = DraftBody {
             date: item.date,
-            summary: sorting.summary.trim().into(),
-            partner: sorting.partner.trim().into(),
+            summary: sorting.summary.clone(),
+            partner: sorting.partner.clone(),
             lines: vec![line(Side::Debit, debit), line(Side::Credit, credit)],
         };
-        Ok(NewDraft::create(body, &sorting.reason)?.of_item(item.id))
+        NewDraft::create(body, sorting.reason.clone()).of_item(item.id)
     }
 }
 
@@ -332,8 +334,12 @@ mod tests {
         let mut s = source();
         let groups: Vec<_> = s.groups().iter().map(|g| g.items.len()).collect();
         assert_eq!(groups, [2, 1]);
-        let sorting =
-            |account_id| Sorting { account_id, summary: "a".into(), partner: " 店 ".into(), reason: "r".into() };
+        let sorting = |account_id| Sorting {
+            account_id,
+            summary: Summary::cut("a"),
+            partner: Partner::cut(" 店 "),
+            reason: Reason::new("r").unwrap(),
+        };
         let all = [sorting(7), sorting(9)];
         assert_eq!(s.drafts(&all, &[]).err(), Some(Error::NoWallet));
         s.account_id = 9;
@@ -345,7 +351,7 @@ mod tests {
                 (l[0].account_id, l[1].account_id, l[0].amount.unwrap().yen())
             })
             .collect();
-        assert!(set.iter().all(|d| d.body().unwrap().partner == "店"));
+        assert!(set.iter().all(|d| d.body().unwrap().partner() == "店"));
         // 入金の相手が口座と同じ科目になっているので、空ける
         assert_eq!(sides, [(7, 9, 500), (9, 0, 30000), (7, 9, 300)]);
     }

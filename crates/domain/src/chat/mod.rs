@@ -1,11 +1,13 @@
 //! チャット。AIに頼んだことと、その返事。
-use crate::{Error, Result, text::read_title};
+use crate::{Error, Result, Title, text::cut};
 
 mod repository;
 pub use repository::ChatRepository;
 
 /// 題名に使う、最初の頼みごとの長さ
 const TITLE: usize = 24;
+/// 1回の頼みごとの長さ
+const ASKED: usize = 10_000;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Message {
@@ -25,20 +27,21 @@ pub struct Chat {
     /// まだ保存していなければ0
     pub id: i64,
     pub year: u16,
-    pub title: String,
+    pub title: Title,
     pub messages: Vec<Message>,
 }
 
 impl Chat {
     /// 最初の頼みごとを、題名にする
     pub fn start(year: u16, text: &str) -> Result<Self> {
-        let mut chat = Self { id: 0, year, title: String::new(), messages: vec![] };
-        chat.ask(text)?;
-        let line = text.trim().lines().next().unwrap_or_default().trim_end();
-        chat.title = line.chars().take(TITLE).collect();
+        let line = text.trim().lines().next().unwrap_or_default();
+        let mut title = cut(line, TITLE);
         if line.chars().count() > TITLE {
-            chat.title.push('…');
+            title.push('…');
         }
+        let title = Title::read(&title)?.ok_or(Error::NothingAsked)?;
+        let mut chat = Self { id: 0, year, title, messages: vec![] };
+        chat.ask(text)?;
         Ok(chat)
     }
 
@@ -46,6 +49,9 @@ impl Chat {
         let text = text.trim();
         if text.is_empty() {
             return Err(Error::NothingAsked);
+        }
+        if text.chars().count() > ASKED {
+            return Err(Error::TooLong("頼みごと", ASKED));
         }
         self.messages.push(Message::Asked(text.into()));
         Ok(())
@@ -60,7 +66,7 @@ impl Chat {
     }
 
     pub fn rename(&mut self, title: &str) -> Result<()> {
-        self.title = read_title(title)?;
+        self.title = Title::new(title)?;
         Ok(())
     }
 }
@@ -72,8 +78,9 @@ mod tests {
     #[test]
     fn first_request_becomes_the_title() {
         assert_eq!(Chat::start(2027, " \n"), Err(Error::NothingAsked));
-        assert_eq!(Chat::start(2027, " ガス代を入れて\n12月分").unwrap().title, "ガス代を入れて");
-        assert_eq!(Chat::start(2027, &"あ".repeat(25)).unwrap().title, format!("{}…", "あ".repeat(24)));
+        assert_eq!(Chat::start(2027, " ガス代を入れて\n12月分").unwrap().title.as_str(), "ガス代を入れて");
+        assert_eq!(Chat::start(2027, &"あ".repeat(25)).unwrap().title.as_str(), "あ".repeat(24) + "…");
+        assert_eq!(Chat::start(2027, &"あ".repeat(10_001)), Err(Error::TooLong("頼みごと", 10_000)));
     }
 
     #[test]

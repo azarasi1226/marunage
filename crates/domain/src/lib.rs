@@ -1,6 +1,6 @@
 //! 帳簿の決まり。画面もデータベースも知らない。
 //!
-//! 値(日付、金額、科目の名前、割合)は、正しいものしか作れない。
+//! 値(日付、金額、科目の名前、摘要、割合)は、正しいものしか作れない。
 //! まとまりごとに、決まりと、保存先への約束(`〜Repository`)を置く。
 
 mod account;
@@ -19,6 +19,7 @@ mod recurring;
 mod source;
 mod stock;
 pub mod text;
+mod words;
 mod year;
 
 pub use account::{
@@ -43,4 +44,5 @@ pub use source::{
     SourceRepository, source_key,
 };
 pub use stock::{Stock, StockRepository};
+pub use words::{Partner, Reason, Summary, Title};
 pub use year::{AutoEntry, AutoKind, AutoLine, Balances, Year};

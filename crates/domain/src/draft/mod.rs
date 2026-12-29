@@ -1,5 +1,5 @@
 //! 下書き。AIが案を作り、人が承認すると仕訳になる。
-use crate::{Action, Amount, Date, EntryBody, Error, Line, Result, Revision, Side, text::read_title};
+use crate::{Action, Amount, Date, EntryBody, Error, Line, Partner, Reason, Result, Revision, Side, Summary, Title};
 use std::collections::HashSet;
 
 mod repository;
@@ -17,8 +17,8 @@ pub struct DraftLine {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DraftBody {
     pub date: Option<Date>,
-    pub summary: String,
-    pub partner: String,
+    pub summary: Option<Summary>,
+    pub partner: Option<Partner>,
     pub lines: Vec<DraftLine>,
 }
 
@@ -36,7 +36,19 @@ impl DraftBody {
                 Line::new(l.side, l.account_id, amount)
             })
             .collect::<Result<_>>()?;
-        EntryBody::new(self.date.ok_or(Error::BadDate)?, &self.summary, &self.partner, lines)
+        let date = self.date.ok_or(Error::BadDate)?;
+        let summary = self.summary.clone().ok_or(Error::EmptySummary)?;
+        EntryBody::new(date, summary, self.partner.clone(), lines)
+    }
+
+    /// 摘要。決まっていなければ空
+    pub fn summary(&self) -> &str {
+        self.summary.as_ref().map_or("", Summary::as_str)
+    }
+
+    /// 取引先。なければ空
+    pub fn partner(&self) -> &str {
+        self.partner.as_ref().map_or("", Partner::as_str)
     }
 
     /// 決まっていない科目を入れる
@@ -78,32 +90,27 @@ pub struct NewDraft {
     target: Option<(i64, i64)>,
     /// 削除のときだけ `None`
     body: Option<DraftBody>,
-    reason: String,
+    reason: Reason,
     /// もとになった明細の行
     item: Option<i64>,
 }
 
 impl NewDraft {
-    pub fn create(body: DraftBody, reason: &str) -> Result<Self> {
+    pub fn create(body: DraftBody, reason: Reason) -> Self {
         Self::new(Action::Create, None, Some(body), reason)
     }
 
     /// `rev` は案を作るときに見ていた版
-    pub fn update(no: i64, rev: i64, body: DraftBody, reason: &str) -> Result<Self> {
+    pub fn update(no: i64, rev: i64, body: DraftBody, reason: Reason) -> Self {
         Self::new(Action::Update, Some((no, rev)), Some(body), reason)
     }
 
-    pub fn delete(no: i64, rev: i64, reason: &str) -> Result<Self> {
+    pub fn delete(no: i64, rev: i64, reason: Reason) -> Self {
         Self::new(Action::Delete, Some((no, rev)), None, reason)
     }
 
-    fn new(action: Action, target: Option<(i64, i64)>, body: Option<DraftBody>, reason: &str) -> Result<Self> {
-        let reason = reason.trim();
-        if reason.is_empty() {
-            Err(Error::EmptyReason)
-        } else {
-            Ok(Self { action, target, body, reason: reason.into(), item: None })
-        }
+    fn new(action: Action, target: Option<(i64, i64)>, body: Option<DraftBody>, reason: Reason) -> Self {
+        Self { action, target, body, reason, item: None }
     }
 
     /// 明細の行から作った案にする
@@ -124,28 +131,27 @@ impl NewDraft {
         self.body.as_ref()
     }
     pub fn reason(&self) -> &str {
-        &self.reason
+        self.reason.as_str()
     }
 }
 
 /// 保存する下書きのまとまり。題名と、1件以上の案が要る
 pub struct NewDraftSet {
     year: u16,
-    title: String,
+    title: Title,
     drafts: Vec<NewDraft>,
 }
 
 impl NewDraftSet {
     /// `year` は、日付の決まっていない案を、どの年の分とするか
-    pub fn new(year: u16, title: &str, drafts: Vec<NewDraft>) -> Result<Self> {
-        let title = read_title(title)?;
+    pub fn new(year: u16, title: Title, drafts: Vec<NewDraft>) -> Result<Self> {
         if drafts.is_empty() { Err(Error::Empty) } else { Ok(Self { year, title, drafts }) }
     }
     pub fn year(&self) -> u16 {
         self.year
     }
     pub fn title(&self) -> &str {
-        &self.title
+        self.title.as_str()
     }
     pub fn drafts(&self) -> &[NewDraft] {
         &self.drafts
@@ -166,7 +172,7 @@ pub struct Draft {
     pub target: Option<(i64, i64)>,
     /// 変更後の内容。削除なら `None`
     pub body: Option<DraftBody>,
-    pub reason: String,
+    pub reason: Reason,
     /// 案のあとに、元の仕訳が変わった
     pub outdated: bool,
     /// 二重かもしれない仕訳の番号。追加の案だけにある。違うと本人が決めれば `None`
@@ -229,7 +235,7 @@ mod tests {
         let amount = |n| Some(Amount::new(n).unwrap());
         let line = |side, account_id, amount| DraftLine { side, account_id, amount };
         let body =
-            |lines| DraftBody { date: Date::new(2027, 6, 13).ok(), summary: "a".into(), partner: "".into(), lines };
+            |lines| DraftBody { date: Date::new(2027, 6, 13).ok(), summary: Summary::cut("a"), partner: None, lines };
         let blank = body(vec![line(Side::Debit, 0, None), line(Side::Credit, 2, None)]);
         assert_eq!(blank.complete(), Err(Error::NoAccount));
         let chosen = blank.choose(|side| if side == Side::Debit { 1 } else { 9 });

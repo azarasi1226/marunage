@@ -161,11 +161,11 @@ pub fn drafts(s: &DraftSet) -> Drafts {
         action: if d.before.is_none() { "追加" } else { d.draft.action.label() },
         before: d.before.as_ref().map(entry),
         date: d.date(),
-        summary: d.draft.body.as_ref().map(|b| b.summary.clone()).unwrap_or_default(),
-        partner: d.draft.body.as_ref().map(|b| b.partner.clone()).unwrap_or_default(),
+        summary: d.draft.body.as_ref().map(|b| b.summary().to_owned()).unwrap_or_default(),
+        partner: d.draft.body.as_ref().map(|b| b.partner().to_owned()).unwrap_or_default(),
         debits: on(&d.lines, Side::Debit),
         credits: on(&d.lines, Side::Credit),
-        reason: d.draft.reason.clone(),
+        reason: d.draft.reason.to_string(),
         problem: d.draft.problem().map(|e| e.to_string()),
     };
     Drafts {

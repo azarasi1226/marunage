@@ -31,9 +31,9 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
             split::put(window, legs(Side::Debit), legs(Side::Credit));
             data.set_form(DraftForm {
                 date: a.date(&d.date()),
-                summary: (&body.summary).into(),
-                partner: (&body.partner).into(),
-                reason: (&d.draft.reason).into(),
+                summary: body.summary().into(),
+                partner: body.partner().into(),
+                reason: d.draft.reason.as_str().into(),
             });
             data.set_form_error("".into());
             data.set_editing(id);
@@ -74,8 +74,8 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
             let body = me.draft.editable()?;
             let input = EntryInput {
                 date: a.date(&me.date()).into(),
-                summary: body.summary.clone(),
-                partner: body.partner.clone(),
+                summary: body.summary().into(),
+                partner: body.partner().into(),
                 lines: me.lines.iter().map(line).collect(),
             };
             let others: Vec<_> = row.iter().filter(|d| d.draft.id != me.draft.id).map(|d| &d.draft).collect();

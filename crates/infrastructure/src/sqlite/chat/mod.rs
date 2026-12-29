@@ -1,6 +1,6 @@
 //! チャット。
-use crate::sqlite::storage;
-use domain::{Chat, Error, Message, Result};
+use crate::sqlite::{broken, storage};
+use domain::{Chat, Error, Message, Result, Title};
 use rusqlite::{Connection, OptionalExtension};
 
 mod chats;
@@ -9,7 +9,13 @@ mod repository;
 
 fn read(db: &Connection, id: i64) -> Result<Chat> {
     let sql = "SELECT year, title FROM chats WHERE id=?";
-    let found = db.query_row(sql, [id], |r| Ok((r.get(0)?, r.get(1)?))).optional().map_err(storage)?;
+    let found = db
+        .query_row(sql, [id], |r| {
+            let title = Title::cut(&r.get::<_, String>(1)?).ok_or_else(|| broken(Error::EmptyTitle))?;
+            Ok((r.get(0)?, title))
+        })
+        .optional()
+        .map_err(storage)?;
     let (year, title) = found.ok_or(Error::Conflict)?;
     let messages = db
         .prepare_cached("SELECT kind, text, detail, change_set_id FROM chat_messages WHERE chat_id=? ORDER BY no")

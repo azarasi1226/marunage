@@ -1,6 +1,6 @@
 //! 仕訳。
 use crate::{Result, Side};
-use domain::{Amount, Date, EntryBody, Line};
+use domain::{Amount, Date, EntryBody, Line, Partner, Summary};
 
 mod entries;
 mod find_entries;
@@ -49,6 +49,7 @@ impl EntryInput {
             amount => Line::new(l.side, l.account_id, amount?),
         };
         let lines = self.lines.iter().map(line).collect::<Result<_>>()?;
-        EntryBody::new(Date::read(&self.date, year)?, &self.summary, &self.partner, lines)
+        let date = Date::read(&self.date, year)?;
+        EntryBody::new(date, Summary::new(&self.summary)?, Partner::read(&self.partner)?, lines)
     }
 }

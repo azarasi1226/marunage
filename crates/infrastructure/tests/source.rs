@@ -128,9 +128,9 @@ fn a_statement_becomes_drafts() {
             row("2027-02-05", "電気代", "水道光熱費", "普通預金", 5200),
         ]
     );
-    let partner = |i: usize| set.drafts[i].draft.body.as_ref().unwrap().partner.as_str();
+    let partner = |i: usize| set.drafts[i].draft.body.as_ref().unwrap().partner();
     assert_eq!((partner(0), partner(1), partner(3)), ("東京電力", "", "東京電力"));
-    assert!(set.drafts[0].draft.reason.contains("ﾄｳｷﾖｳ") && set.drafts[0].draft.problem().is_none());
+    assert!(set.drafts[0].draft.reason.as_str().contains("ﾄｳｷﾖｳ") && set.drafts[0].draft.problem().is_none());
     assert!(d.ledger.sources(2027).unwrap().is_empty());
     assert_eq!(d.sort(id, &ai(SORTED)), Err(Error::SameFile));
     assert_eq!(d.ledger.remove_source(id), Err(Error::Conflict));
@@ -154,7 +154,7 @@ fn approved_accounts_are_used_next_time() {
     let set = d.ledger.pending().unwrap().pop().unwrap();
     let power = &set.drafts[0];
     assert_eq!((power.name().as_str(), power.lines[0].account_name.as_str()), ("電気代", "水道光熱費"));
-    assert_eq!(power.draft.body.as_ref().unwrap().partner, "東京電力");
+    assert_eq!(power.draft.body.as_ref().unwrap().partner(), "東京電力");
 }
 
 #[test]
@@ -517,7 +517,7 @@ fn bills_with_many_tables_are_read() {
     d.sort(id, &ai(sorted)).unwrap();
     let set = d.ledger.pending().unwrap().remove(0);
     assert_eq!(set.title, "ガス代・電気代");
-    assert!(set.drafts[1].draft.reason.starts_with("料金「電気代"));
+    assert!(set.drafts[1].draft.reason.as_str().starts_with("料金「電気代"));
     let credit = |i: usize| set.drafts[i].lines[1].account_name.as_str();
     assert_eq!((credit(0), credit(1)), ("事業主借", "事業主借"));
 }

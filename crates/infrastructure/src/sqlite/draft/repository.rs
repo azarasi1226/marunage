@@ -5,7 +5,9 @@ use crate::sqlite::{
     entry::{action_text, side_text, write_revision},
     storage,
 };
-use domain::{Amount, Draft, DraftBody, DraftRepository, Error, NewDraftSet, Result, Revision};
+use domain::{
+    Amount, Draft, DraftBody, DraftRepository, Error, NewDraftSet, Partner, Result, Revision, Summary, Title,
+};
 use rusqlite::{Connection, OptionalExtension, params};
 
 impl DraftRepository for SqliteLedger {
@@ -49,9 +51,11 @@ impl DraftRepository for SqliteLedger {
         Ok(set)
     }
 
-    fn rename_drafts(&mut self, set: i64, title: &str) -> Result<()> {
-        let changed =
-            self.db.execute("UPDATE change_sets SET title=? WHERE id=?", params![title, set]).map_err(storage)?;
+    fn rename_drafts(&mut self, set: i64, title: &Title) -> Result<()> {
+        let changed = self
+            .db
+            .execute("UPDATE change_sets SET title=? WHERE id=?", params![title.as_str(), set])
+            .map_err(storage)?;
         if changed == 1 { Ok(()) } else { Err(Error::Conflict) }
     }
 
@@ -122,7 +126,12 @@ fn decide(db: &Connection, id: i64, status: &str) -> Result<()> {
 fn write_body(db: &Connection, id: i64, body: &DraftBody) -> Result<()> {
     db.execute(
         "UPDATE drafts SET date=?, summary=?, partner=? WHERE id=?",
-        params![body.date.map(|d| d.to_string()), body.summary, body.partner, id],
+        params![
+            body.date.map(|d| d.to_string()),
+            body.summary.as_ref().map(Summary::as_str),
+            body.partner.as_ref().map(Partner::as_str),
+            id
+        ],
     )
     .map_err(storage)?;
     for (i, l) in body.lines.iter().enumerate() {

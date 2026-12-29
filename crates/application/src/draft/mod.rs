@@ -1,6 +1,6 @@
 //! 下書き。AIが案を作り、人が承認すると仕訳になる。
 use crate::{EntryInput, Result};
-use domain::{Amount, Date, DraftBody, DraftLine, text::half_width};
+use domain::{Amount, Date, DraftBody, DraftLine, Partner, Summary, text::half_width};
 
 mod approve;
 mod choose_account;
@@ -42,8 +42,8 @@ fn read_draft(year: u16, input: &EntryInput) -> Result<DraftBody> {
         .collect::<Result<_>>()?;
     Ok(DraftBody {
         date: filled(&input.date).then(|| Date::read(&input.date, year)).transpose()?,
-        summary: input.summary.trim().to_owned(),
-        partner: input.partner.trim().to_owned(),
+        summary: Summary::read(&input.summary)?,
+        partner: Partner::read(&input.partner)?,
         lines,
     })
 }

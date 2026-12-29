@@ -31,13 +31,14 @@ impl Entry {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Amount, Date};
+    use crate::{Amount, Date, Summary};
 
     #[test]
     fn only_deleted_entries_come_back() {
         let line = |side, id| Line::new(side, id, Amount::new(5).unwrap()).unwrap();
         let lines = vec![line(Side::Debit, 1), line(Side::Credit, 2)];
-        let body = EntryBody::new(Date::new(2027, 6, 13).unwrap(), "電気代", "", lines).unwrap();
+        let body =
+            EntryBody::new(Date::new(2027, 6, 13).unwrap(), Summary::new("電気代").unwrap(), None, lines).unwrap();
         let entry = |deleted| Entry { no: 7, rev: 2, deleted, body: body.clone() };
         assert_eq!(entry(false).restore(), Err(Error::Conflict));
         let back = entry(true).restore().unwrap();

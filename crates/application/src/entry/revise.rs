@@ -1,6 +1,6 @@
 use super::EntryInput;
 use crate::{EntryRepository, Result};
-use domain::Revision;
+use domain::{Reason, Revision};
 
 pub fn revise(
     entries: &mut dyn EntryRepository,
@@ -10,5 +10,5 @@ pub fn revise(
     input: &EntryInput,
     reason: &str,
 ) -> Result<()> {
-    entries.append(Revision::update(no, base_rev, input.read(year)?, reason)).map(|_| ())
+    entries.append(Revision::update(no, base_rev, input.read(year)?, Reason::read(reason)?)).map(|_| ())
 }

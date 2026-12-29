@@ -19,6 +19,6 @@ impl ChatQueryService for SqliteLedger {
                 .collect()
             })
             .map_err(storage)?;
-        Ok(ChatView { title: chat.title, messages: chat.messages, drafted })
+        Ok(ChatView { title: chat.title.to_string(), messages: chat.messages, drafted })
     }
 }

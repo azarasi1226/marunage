@@ -59,7 +59,7 @@ fn sample() -> Ledger {
 fn a_year_on_paper() {
     let mut l = sample();
     // 命令に見える摘要も、そのままの文字で載せる
-    let odd = "#panic() $x$ *a* [b] \\ \"c\" ".repeat(12);
+    let odd = "#panic() $x$ *a* [b] \\ \"c\" ".repeat(3);
     let line = |side, name| LineInput { side, account_id: id(&l, name), amount: "700".into() };
     let lines = vec![line(Side::Debit, "消耗品費"), line(Side::Credit, "現金")];
     l.register(2027, &EntryInput { date: "8/1".into(), summary: odd, partner: "#店".into(), lines }).unwrap();

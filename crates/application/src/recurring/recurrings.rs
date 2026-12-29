@@ -97,7 +97,14 @@ fn waiting(query: &(impl PendingQueryService + ?Sized)) -> Result<Vec<(i64, Happ
         let (debits, credits) = (on(Side::Debit), on(Side::Credit));
         Some((
             d.id,
-            Happened { date: body.date?, summary: body.summary, partner: body.partner, debits, credits, amount: 0 },
+            Happened {
+                date: body.date?,
+                summary: body.summary().into(),
+                partner: body.partner().into(),
+                debits,
+                credits,
+                amount: 0,
+            },
         ))
     };
     Ok(query.pending()?.into_iter().flat_map(|s| s.drafts).filter_map(|d| read(d.draft)).collect())

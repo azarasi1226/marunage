@@ -1,6 +1,6 @@
 use super::read_draft;
 use crate::{DraftRepository, EntryInput, EntryRepository, Result};
-use domain::{NewDraft, NewDraftSet, check_year};
+use domain::{NewDraft, NewDraftSet, Reason, Title, check_year};
 
 /// 帳簿への提案。`rev` は案を作るときに見ていた版
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -27,10 +27,13 @@ pub fn propose(
     title: &str,
     inputs: &[DraftInput],
 ) -> Result<i64> {
-    let draft = |i: &DraftInput| match &i.proposal {
-        Proposal::Create(e) => NewDraft::create(read_draft(year, e)?, &i.reason),
-        Proposal::Update { no, rev, after } => NewDraft::update(*no, *rev, read_draft(year, after)?, &i.reason),
-        Proposal::Delete { no, rev } => NewDraft::delete(*no, *rev, &i.reason),
+    let draft = |i: &DraftInput| {
+        let reason = Reason::new(&i.reason)?;
+        Ok(match &i.proposal {
+            Proposal::Create(e) => NewDraft::create(read_draft(year, e)?, reason),
+            Proposal::Update { no, rev, after } => NewDraft::update(*no, *rev, read_draft(year, after)?, reason),
+            Proposal::Delete { no, rev } => NewDraft::delete(*no, *rev, reason),
+        })
     };
     let list = inputs.iter().map(draft).collect::<Result<Vec<_>>>()?;
     if let Some(only) = only {
@@ -41,5 +44,5 @@ pub fn propose(
             dates.into_iter().flatten().try_for_each(|date| check_year(only, date.year()))?;
         }
     }
-    store.add_drafts(created_by, &NewDraftSet::new(year, title, list)?)
+    store.add_drafts(created_by, &NewDraftSet::new(year, Title::new(title)?, list)?)
 }

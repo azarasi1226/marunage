@@ -5,7 +5,7 @@ use crate::sqlite::{
     entry::{read_action, read_side},
     read_date, read_text, storage,
 };
-use domain::{Action, Amount, Draft, DraftBody, DraftLine, Result, Role, TWIN_DAYS};
+use domain::{Action, Amount, Draft, DraftBody, DraftLine, Error, Partner, Reason, Result, Role, Summary, TWIN_DAYS};
 use rusqlite::{Connection, OptionalExtension};
 
 mod pending;
@@ -30,7 +30,10 @@ fn read(db: &Connection, id: i64) -> rusqlite::Result<Draft> {
         .query_row([id], |r| {
             let target = r.get::<_, Option<i64>>(1)?.zip(r.get::<_, Option<i64>>(2)?);
             let latest: Option<i64> = r.get(7)?;
-            Ok((read_action(r, 0)?, target, read_date(r, 3)?, read_text(r, 4)?, read_text(r, 5)?, r.get(6)?, latest))
+            let summary = Summary::cut(&read_text(r, 4)?);
+            let partner = Partner::cut(&read_text(r, 5)?);
+            let reason = Reason::cut(&read_text(r, 6)?).ok_or_else(|| broken(Error::EmptyReason))?;
+            Ok((read_action(r, 0)?, target, read_date(r, 3)?, summary, partner, reason, latest))
         })?;
     let body = if action == Action::Delete {
         None

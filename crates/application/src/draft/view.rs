@@ -21,7 +21,7 @@ impl DraftView {
     /// 「電気代 6月分」なら「電気代」。同じものを並べるときに使う
     pub fn name(&self) -> String {
         match (&self.draft.body, &self.before) {
-            (Some(body), _) => name_of(&body.summary),
+            (Some(body), _) => name_of(body.summary()),
             (None, Some(before)) => name_of(&before.summary),
             _ => String::new(),
         }

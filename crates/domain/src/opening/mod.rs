@@ -1,7 +1,7 @@
 //! 使い始めの残高。
 use crate::{
-    Account, Action, Amount, Date, Entry, EntryBody, Error, Kind, Line, Result, Revision, Role, Side, find_account,
-    role_id,
+    Account, Action, Amount, Date, Entry, EntryBody, Error, Kind, Line, Result, Revision, Role, Side, Summary,
+    find_account, role_id,
 };
 
 mod repository;
@@ -65,6 +65,6 @@ impl OpeningBalance {
             let side = if self.capital > 0 { Side::Credit } else { Side::Debit };
             lines.push(Line::new(side, self.capital_id, Amount::new(self.capital.abs())?)?);
         }
-        EntryBody::new(Date::new(self.year, 1, 1)?, "開始残高", "", lines).map(Some)
+        EntryBody::new(Date::new(self.year, 1, 1)?, Summary::new("開始残高")?, None, lines).map(Some)
     }
 }

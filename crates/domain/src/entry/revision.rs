@@ -1,5 +1,5 @@
 use super::EntryBody;
-use crate::{Date, Result, check_open};
+use crate::{Date, Reason, Result, check_open};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
@@ -30,7 +30,7 @@ pub struct Revision {
     pub action: Action,
     /// 削除のときだけ `None`
     pub body: Option<EntryBody>,
-    pub reason: Option<String>,
+    pub reason: Option<Reason>,
 }
 
 impl Revision {
@@ -38,16 +38,16 @@ impl Revision {
         Self { opening: false, target: None, action: Action::Create, body: Some(body), reason: None }
     }
 
-    pub fn update(no: i64, rev: i64, body: EntryBody, reason: &str) -> Self {
+    pub fn update(no: i64, rev: i64, body: EntryBody, reason: Option<Reason>) -> Self {
         Self::change(no, rev, Action::Update, Some(body), reason)
     }
 
-    pub fn delete(no: i64, rev: i64, reason: &str) -> Self {
+    pub fn delete(no: i64, rev: i64, reason: Option<Reason>) -> Self {
         Self::change(no, rev, Action::Delete, None, reason)
     }
 
     pub fn restore(no: i64, rev: i64, body: EntryBody) -> Self {
-        Self::change(no, rev, Action::Restore, Some(body), "")
+        Self::change(no, rev, Action::Restore, Some(body), None)
     }
 
     /// 締めた年には足せず、締めた年から動かすことも、消すこともできない。
@@ -57,8 +57,7 @@ impl Revision {
         new.into_iter().chain(old).try_for_each(|date| check_open(through, date.year()))
     }
 
-    fn change(no: i64, rev: i64, action: Action, body: Option<EntryBody>, reason: &str) -> Self {
-        let reason = Some(reason.trim()).filter(|r| !r.is_empty()).map(str::to_owned);
+    fn change(no: i64, rev: i64, action: Action, body: Option<EntryBody>, reason: Option<Reason>) -> Self {
         Self { opening: false, target: Some((no, rev)), action, body, reason }
     }
 }
@@ -66,22 +65,29 @@ impl Revision {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Amount, Error, Line, Side};
+    use crate::{Amount, Error, Line, Side, Summary};
 
     #[test]
     fn closed_years_stay_as_they_are() {
         let date = |year| Date::new(year, 6, 13).unwrap();
         let line = |side, id| Line::new(side, id, Amount::new(5).unwrap()).unwrap();
-        let body =
-            |year| EntryBody::new(date(year), "電気代", "", vec![line(Side::Debit, 1), line(Side::Credit, 2)]).unwrap();
+        let body = |year| {
+            EntryBody::new(
+                date(year),
+                Summary::new("電気代").unwrap(),
+                None,
+                vec![line(Side::Debit, 1), line(Side::Credit, 2)],
+            )
+            .unwrap()
+        };
         let (closed, open) = (Some(date(2027)), Some(date(2028)));
         let check = |new: Revision, old| new.check_open(old, Some(2027));
         assert_eq!(check(Revision::create(body(2027)), None), Err(Error::Closed(2027)));
         assert_eq!(check(Revision::create(body(2028)), None), Ok(()));
-        assert_eq!(check(Revision::update(1, 1, body(2028), ""), closed), Err(Error::Closed(2027)));
-        assert_eq!(check(Revision::update(1, 1, body(2027), ""), open), Err(Error::Closed(2027)));
-        assert_eq!(check(Revision::delete(1, 1, ""), closed), Err(Error::Closed(2027)));
-        assert_eq!(check(Revision::delete(1, 1, ""), open), Ok(()));
+        assert_eq!(check(Revision::update(1, 1, body(2028), None), closed), Err(Error::Closed(2027)));
+        assert_eq!(check(Revision::update(1, 1, body(2027), None), open), Err(Error::Closed(2027)));
+        assert_eq!(check(Revision::delete(1, 1, None), closed), Err(Error::Closed(2027)));
+        assert_eq!(check(Revision::delete(1, 1, None), open), Ok(()));
         assert_eq!(Revision::create(body(2020)).check_open(None, None), Ok(()));
     }
 }

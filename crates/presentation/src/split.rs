@@ -11,6 +11,33 @@ pub fn put(window: &AppWindow, debits: ModelRc<Leg>, credits: ModelRc<Leg>) {
     data.set_gap("".into());
 }
 
+/// ほかで使っている間、よけておく入力
+pub struct Kept {
+    legs: [ModelRc<Leg>; 2],
+    gap: slint::SharedString,
+    dirty: bool,
+    amount_first: bool,
+}
+
+pub fn keep(window: &AppWindow) -> Kept {
+    let data = window.global::<SplitData>();
+    Kept {
+        legs: [data.get_debits(), data.get_credits()],
+        gap: data.get_gap(),
+        dirty: data.get_dirty(),
+        amount_first: data.get_amount_first(),
+    }
+}
+
+pub fn give_back(window: &AppWindow, kept: Kept) {
+    let [debits, credits] = kept.legs;
+    put(window, debits, credits);
+    let data = window.global::<SplitData>();
+    data.set_gap(kept.gap);
+    data.set_dirty(kept.dirty);
+    data.set_amount_first(kept.amount_first);
+}
+
 /// 科目と金額の入力。借方と貸方が1つずつの間は、片方に入れた金額をもう片方にも入れる
 pub fn wire(window: &AppWindow) {
     fn sides(data: &SplitData) -> [ModelRc<Leg>; 2] {

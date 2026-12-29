@@ -195,7 +195,7 @@ impl App {
 
     /// 打った内容が残っていれば保存する。保存できなければ `false`
     fn keep_typed(&self) -> bool {
-        ratio::keep_typed(self) && books::keep_typed(self)
+        ratio::keep_typed(self) && books::keep_typed(self) && review::keep_typed(self)
     }
 
     fn refresh(&self) {

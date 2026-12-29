@@ -1,6 +1,6 @@
 //! 承認待ちの見本。操作で中身を変え、描き直す
 use super::{chat, mistake, split::*};
-use presentation::ui::*;
+use presentation::{review::layout, ui::*};
 use slint::{ComponentHandle, Model, ModelRc, VecModel, Weak};
 use std::{cell::RefCell, rc::Rc};
 
@@ -38,7 +38,8 @@ impl Draft {
         if self.need == Need::None { self.kind } else { REVIEW }
     }
     pub fn same_row(&self, other: &Self) -> bool {
-        (self.group(), &self.name, self.need as i32) == (other.group(), &other.name, other.need as i32)
+        let key = |d: &Self| (d.group(), d.name.clone(), d.need as i32, d.split.line(), d.before.clone());
+        key(self) == key(other)
     }
     pub fn card(&self) -> Card {
         let before = (!self.before.is_empty()).then(|| Split::new(&self.before, 0));
@@ -51,10 +52,16 @@ impl Draft {
             alert: self.alert.into(),
             name: self.name.as_str().into(),
             date: self.date.trim_start_matches('0').replace("-0", "/").replace('-', "/").into(),
-            amount: yen(self.split.total()).into(),
+            amount: if self.split.total() == 0 {
+                "金額が不明".into()
+            } else {
+                format!("{}円", yen(self.split.total())).into()
+            },
+            note: "".into(),
             debit: card_side(&self.split.debits, before.as_ref().map(|b| &b.debits[..])),
             credit: card_side(&self.split.credits, before.as_ref().map(|b| &b.credits[..])),
             checked: self.checked,
+            place: Place::default(),
         }
     }
     pub fn is(&self, name: &str, month: usize) -> bool {
@@ -223,6 +230,10 @@ pub fn card() -> Vec<Vec<Draft>> {
         spread("サーバー代", "通信費 / 未払金", "去年も同じ科目", 12, 5, 1320, 0),
         spread("高速道路", "旅費交通費 / 未払金", "ETCの利用分", 9, 22, 1280, 410),
         spread("書籍", "消耗品費 / 未払金", "書店での買い物", 7, 11, 1980, 330),
+        spread("プリンターのインク", "消耗品費 / 未払金", "文具店での買い物", 1, 14, 3280, 0),
+        spread("宅配便", "荷造運賃 / 未払金", "配送会社への支払い", 1, 19, 1150, 0),
+        spread("ドメイン更新", "通信費 / 未払金", "去年も同じ科目", 1, 23, 1628, 0),
+        spread("名刺", "広告宣伝費 / 未払金", "印刷会社での買い物", 1, 27, 2480, 0),
         parking,
         extra,
     ]
@@ -253,6 +264,7 @@ pub fn bank() -> Vec<Vec<Draft>> {
 }
 
 pub fn wire(window: &AppWindow, review: &Rc<Review>) {
+    layout::wire(window);
     let data = window.global::<ReviewData>();
     let r = review.clone();
     data.on_show(move |i| {
@@ -276,11 +288,10 @@ pub fn wire(window: &AppWindow, review: &Rc<Review>) {
         });
     });
     let r = review.clone();
-    data.on_check_all(move |group, on| {
+    data.on_check_all(move |on| {
         r.act(&|s| {
             // まとめて選ぶときは、削除を含めない
-            let hit = |g| if group == 0 { g == ADD || g == CHANGE } else { g == group as usize };
-            s.drafts().iter_mut().filter(|d| hit(d.group())).for_each(|d| d.checked = on);
+            s.drafts().iter_mut().filter(|d| [ADD, CHANGE].contains(&d.group())).for_each(|d| d.checked = on);
             String::new()
         });
     });
@@ -292,11 +303,24 @@ pub fn wire(window: &AppWindow, review: &Rc<Review>) {
             String::new()
         });
     });
+    let weak = window.as_weak();
+    data.on_close_editor(move || {
+        let window = weak.unwrap();
+        window.global::<ReviewData>().set_editing(-1);
+        layout::arrange(&window, true);
+    });
+    let weak = window.as_weak();
+    data.on_open_bundle(move |key| {
+        let window = weak.unwrap();
+        window.global::<ReviewData>().set_editing(-1);
+        window.global::<ReviewData>().set_open(key);
+        layout::arrange(&window, true);
+    });
     let r = review.clone();
     data.on_reject(move |id| {
         r.act(&|s| {
             s.drafts().retain(|d| d.id != id);
-            "1件を外しました".into()
+            "1件を却下しました".into()
         });
     });
     let r = review.clone();
@@ -359,17 +383,16 @@ pub fn wire(window: &AppWindow, review: &Rc<Review>) {
         let window = weak.unwrap();
         let data = window.global::<ReviewData>();
         let mut state = r.state.borrow_mut();
-        let siblings = state.row(id).len() - 1;
         let d = state.find(id);
-        data.set_form(DraftForm { date: d.card().date, summary: d.name.as_str().into(), reason: "".into() });
+        data.set_form(DraftForm { date: d.card().date, summary: d.name.as_str().into(), reason: d.reason.into() });
         show_split(&window, &d.split);
-        data.set_siblings(siblings as i32);
         data.set_form_error("".into());
         data.set_editing(id);
+        layout::arrange(&window, true);
     });
     let r = review.clone();
     let weak = window.as_weak();
-    data.on_save(move |together| {
+    data.on_save(move || {
         let window = weak.unwrap();
         let data = window.global::<ReviewData>();
         let form = data.get_form();
@@ -387,18 +410,30 @@ pub fn wire(window: &AppWindow, review: &Rc<Review>) {
         let id = data.get_editing();
         data.set_editing(-1);
         r.act(&|s| {
-            let ids = if together { s.row(id) } else { vec![id] };
-            for d in s.drafts().iter_mut().filter(|d| ids.contains(&d.id)) {
-                // ほかの件は、金額はそのままで科目だけそろえる
-                d.split = if d.id == id { split.clone() } else { Split::new(&split.line(), d.split.total()) };
-                if d.need == Need::Account && !d.split.unknown() {
-                    d.settle();
-                }
-            }
             let d = s.find(id);
+            d.split = split.clone();
+            if d.need == Need::Account && !d.split.unknown() {
+                d.settle();
+            }
             (d.date, d.name) = (format!("{month:02}-{day:02}"), form.summary.to_string());
-            format!("{}件を直しました", ids.len())
+            "1件を直しました".into()
         });
+        layout::show_moved(&window, id);
+    });
+    let r = review.clone();
+    let weak = window.as_weak();
+    data.on_switch_side(move |id, credit, account| {
+        let window = weak.unwrap();
+        let name = window.global::<AccountData>().get_accounts().row_data(account as usize).unwrap().name;
+        r.act(&|s| {
+            let row = s.row(id);
+            for d in s.drafts().iter_mut().filter(|d| row.contains(&d.id)) {
+                let side = if credit { &mut d.split.credits } else { &mut d.split.debits };
+                side[0].0 = name.to_string();
+            }
+            format!("{}件の科目を変えました", row.len())
+        });
+        layout::reveal(&window, id);
     });
     let r = review.clone();
     let weak = window.as_weak();
@@ -423,6 +458,7 @@ pub fn wire(window: &AppWindow, review: &Rc<Review>) {
             }
             String::new()
         });
+        layout::reveal(&window, data.get_focus());
         window.set_page(0);
     });
 }
@@ -476,7 +512,7 @@ fn render(window: &AppWindow, state: &State, notice: &str) {
     }
     mistake::count_missing(window);
 
-    presentation::review::put_groups(window, groups.to_vec());
+    layout::put_groups(window, groups.to_vec());
 }
 
 /// 同じ名前のカードを、日付の順に並べてまとめる
@@ -490,26 +526,20 @@ fn group<'a>(drafts: impl Iterator<Item = &'a Draft>) -> Group {
     }
     let bundle = |r: &mut Vec<&Draft>| {
         r.sort_by(|a, b| a.date.cmp(&b.date));
-        let total = r.iter().map(|d| d.split.total()).sum();
-        Bundle {
-            first: r[0].id,
-            name: r[0].name.as_str().into(),
-            count: r.len() as i32,
-            total: if total == 0 { "".into() } else { format!("合計 {}円", yen(total)).into() },
-            reason: r[0].reason.into(),
-            need: r[0].need as i32,
-            lines: r.iter().map(|d| d.split.extra_lines()).max().unwrap_or(0),
-            all_checked: r.iter().all(|d| d.checked),
-            cards: ModelRc::new(VecModel::from_iter(r.iter().map(|d| d.card()))),
-        }
+        let amounts: Vec<_> = r.iter().map(|d| d.split.total()).collect();
+        let simple = r.iter().all(|d| d.split.debits.len() == 1 && d.split.credits.len() == 1);
+        layout::bundle(&r[0].name, r[0].reason, simple, r.iter().map(|d| d.card()).collect(), &amounts)
     };
+    rows.sort_by_key(|r| r.len() == 1);
     let bundles: Vec<_> = rows.iter_mut().map(bundle).collect();
     Group {
         count: bundles.iter().map(|b| b.count).sum(),
-        twins: bundles.iter().filter(|b| b.need == Need::Duplicate as i32).map(|b| b.count).sum(),
+        twins: bundles.iter().filter(|b| b.face.need == Need::Duplicate as i32).map(|b| b.count).sum(),
         privates: 0,
-        all_checked: bundles.iter().all(|b| b.all_checked),
+        all_checked: bundles.iter().all(|b| b.picked == b.count),
         bundles: ModelRc::new(VecModel::from(bundles)),
+        height: 0.0,
+        pair: false,
     }
 }
 

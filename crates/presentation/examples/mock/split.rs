@@ -38,10 +38,6 @@ impl Split {
         let side = |legs: &[(String, i64)]| legs.iter().map(|l| l.0.as_str()).collect::<Vec<_>>().join(" + ");
         format!("{} / {}", side(&self.debits), side(&self.credits))
     }
-    /// カードで、科目が1対1のときより増える行の数
-    pub fn extra_lines(&self) -> i32 {
-        (self.debits.len() + self.credits.len()) as i32 - 2
-    }
 }
 
 /// `水道光熱費 / 普通預金` の中の科目の名前を直す

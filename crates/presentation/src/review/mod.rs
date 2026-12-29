@@ -1,7 +1,10 @@
 //! 承認待ち。
+pub mod layout;
+
 use super::{App, day, list, split, yen};
-use crate::ui::{AppWindow, Bundle, Card, CardSide, DraftForm, Group, Leg, Request, ReviewData, SplitData};
+use crate::ui::{AppWindow, Card, CardSide, DraftForm, Group, Leg, Place, Request, ReviewData, SplitData};
 use application::{Action, Draft, DraftSet, DraftView, EntryInput, Error, LineInput, LineView, Result, Side};
+use layout::{arrange, bundle, put_groups, reveal, show_moved};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use std::{collections::HashMap, rc::Rc};
 
@@ -16,36 +19,8 @@ pub struct Desk {
     current: i64,
     /// 選んだか外したかを、押して変えた下書き
     checks: HashMap<i64, bool>,
-}
-
-/// 並びが同じなら、変わったカードだけを描き直す
-pub fn put_groups(window: &AppWindow, groups: Vec<Group>) {
-    let data = window.global::<ReviewData>();
-    fn put<T: Clone + PartialEq + 'static>(model: &ModelRc<T>, i: usize, row: T) {
-        if model.row_data(i).as_ref() != Some(&row) {
-            model.set_row_data(i, row);
-        }
-    }
-    let old = data.get_groups();
-    let ids =
-        |g: &Group| -> Vec<Vec<i32>> { g.bundles.iter().map(|b| b.cards.iter().map(|c| c.id).collect()).collect() };
-    if old.row_count() != groups.len() {
-        data.set_groups(list(groups));
-        return;
-    }
-    for (i, new) in groups.into_iter().enumerate() {
-        let was = old.row_data(i).unwrap_or_default();
-        if ids(&was) != ids(&new) {
-            old.set_row_data(i, new);
-            continue;
-        }
-        for (n, b) in new.bundles.iter().enumerate() {
-            let cards = was.bundles.row_data(n).unwrap_or_default().cards;
-            b.cards.iter().enumerate().for_each(|(i, c)| put(&cards, i, c));
-            put(&was.bundles, n, Bundle { cards, ..b });
-        }
-        put(&old, i, Group { bundles: was.bundles, ..new });
-    }
+    /// カードを直している間、よけておく仕訳の入力
+    kept: Option<split::Kept>,
 }
 
 /// 確認が必要な理由。0=なし 1=科目を選ぶ 2=二重か確かめる 3=金額を入れる 4=直す 5=却下するだけ 6=私用
@@ -91,6 +66,14 @@ fn side(new: &[LineView], old: Option<&[LineView]>, side: Side) -> CardSide {
     }
 }
 
+/// 下書きの借方か貸方。変更なら、変わる前の科目も入れる
+fn sides(d: &DraftView, on: Side) -> CardSide {
+    let old = d.before.as_ref().filter(|_| d.draft.action == Action::Update).map(|b| &b.lines[..]);
+    side(&d.lines, old, on)
+}
+
+type Key = (i32, (i32, String), String, [(SharedString, SharedString); 2]);
+
 impl Desk {
     fn set(&self) -> Option<&DraftSet> {
         self.sets.iter().find(|s| s.id == self.current)
@@ -111,15 +94,18 @@ impl Desk {
             _ => 1,
         }
     }
-    /// 同じ小見出しの下に並んでいるもの
+    /// これが同じものを1つの束にする。科目が1つでも違えば、別の束になる
+    fn key(d: &DraftView) -> Key {
+        let names = [Side::Debit, Side::Credit].map(|s| sides(d, s)).map(|s| (s.names, s.before));
+        (Self::group(d), need(d), heading(d), names)
+    }
+    /// 同じ束に入るもの
     fn row(&self, id: i64) -> Vec<&DraftView> {
-        let key = |d: &DraftView| (Self::group(d), need(d), heading(d));
-        let Some(me) = self.drafts().iter().find(|d| d.draft.id == id).map(key) else { return vec![] };
-        self.drafts().iter().filter(|d| key(d) == me).collect()
+        let Some(me) = self.drafts().iter().find(|d| d.draft.id == id).map(Self::key) else { return vec![] };
+        self.drafts().iter().filter(|d| Self::key(d) == me).collect()
     }
 
     fn card(&self, app: &App, d: &DraftView) -> Card {
-        let old = d.before.as_ref().filter(|_| d.draft.action == Action::Update).map(|b| &b.lines[..]);
         let (need, alert) = need(d);
         Card {
             id: d.draft.id as i32,
@@ -131,50 +117,48 @@ impl Desk {
             name: d.name().into(),
             date: date(app, &d.date()),
             amount: amount(d).into(),
-            debit: side(&d.lines, old, Side::Debit),
-            credit: side(&d.lines, old, Side::Credit),
+            note: "".into(),
+            debit: sides(d, Side::Debit),
+            credit: sides(d, Side::Credit),
             checked: self.checked(d),
+            place: Place::default(),
         }
     }
 
     fn groups(&self, app: &App) -> Vec<Group> {
-        let mut rows: Vec<Vec<&DraftView>> = vec![];
+        let mut keyed: Vec<(Key, Vec<&DraftView>)> = vec![];
         for d in self.drafts() {
-            if !rows.iter().flatten().any(|r| r.draft.id == d.draft.id) {
-                rows.push(self.row(d.draft.id));
+            let key = Self::key(d);
+            match keyed.iter_mut().find(|(k, _)| *k == key) {
+                Some((_, row)) => row.push(d),
+                None => keyed.push((key, vec![d])),
             }
         }
-        // 却下するだけのものは、見てもらうものの後ろに置く
-        rows.sort_by_key(|r| need(r[0]).0 == 6);
-        let bundle = |r: &mut Vec<&DraftView>| {
+        let mut rows: Vec<_> = keyed.into_iter().map(|(_, row)| row).collect();
+        // 束を先に、1件だけのものを後に置く。却下するだけのものは、その後ろ
+        rows.sort_by_key(|r| (need(r[0]).0 == 6, r.len() == 1));
+        let pack = |r: &mut Vec<&DraftView>| {
             r.sort_by_key(|d| d.date());
-            let total: i64 = r.iter().map(|d| d.total()).sum();
+            let amounts: Vec<_> = r.iter().map(|d| d.total()).collect();
             let mut reasons: Vec<&str> = vec![];
             for d in r.iter().filter(|d| d.paper.is_none()) {
                 if !reasons.contains(&d.draft.reason.as_str()) {
                     reasons.push(&d.draft.reason);
                 }
             }
-            Bundle {
-                first: r[0].draft.id as i32,
-                name: heading(r[0]).into(),
-                count: r.len() as i32,
-                total: if total == 0 { "".into() } else { format!("合計 {}円", yen(total)).into() },
-                reason: reasons.join("、").into(),
-                need: need(r[0]).0,
-                lines: r.iter().map(|d| d.lines.len() as i32 - 2).max().unwrap_or(0).max(0),
-                all_checked: r.iter().all(|d| self.checked(d)),
-                cards: list(r.iter().map(|d| self.card(app, d))),
-            }
+            let simple = r.iter().all(|d| d.draft.body.as_ref().is_some_and(application::DraftBody::is_simple));
+            bundle(&heading(r[0]), &reasons.join("、"), simple, r.iter().map(|d| self.card(app, d)).collect(), &amounts)
         };
         let group = |kind| {
             let bundles: Vec<_> = rows.iter().filter(|r| Self::group(r[0]) == kind).cloned().collect();
-            let bundles: Vec<_> = bundles.into_iter().map(|mut r| bundle(&mut r)).collect();
+            let bundles: Vec<_> = bundles.into_iter().map(|mut r| pack(&mut r)).collect();
             Group {
-                twins: bundles.iter().filter(|b| b.need == 2).map(|b| b.count).sum(),
-                privates: bundles.iter().filter(|b| b.need == 6).map(|b| b.count).sum(),
+                twins: bundles.iter().filter(|b| b.face.need == 2).map(|b| b.count).sum(),
+                privates: bundles.iter().filter(|b| b.face.need == 6).map(|b| b.count).sum(),
                 count: bundles.iter().map(|b| b.count).sum(),
-                all_checked: bundles.iter().all(|b| b.all_checked),
+                all_checked: bundles.iter().all(|b| b.picked == b.count),
+                height: 0.0,
+                pair: false,
                 bundles: list(bundles),
             }
         };
@@ -185,8 +169,9 @@ impl Desk {
 /// 変更で合計が変わるなら、前の金額も出す
 fn amount(d: &DraftView) -> String {
     match d.before.as_ref().filter(|b| d.draft.action == Action::Update && b.total() != d.total()) {
-        Some(before) => format!("{}円 → {}", yen(before.total()), yen(d.total())),
-        None => yen(d.total()).into(),
+        Some(before) => format!("{}円 → {}円", yen(before.total()), yen(d.total())),
+        None if d.total() == 0 => "金額が不明".into(),
+        None => format!("{}円", yen(d.total())),
     }
 }
 
@@ -210,6 +195,13 @@ pub(crate) fn show(app: &App, window: &AppWindow) -> Result<()> {
     let mut desk = app.review.borrow_mut();
     let at = desk.sets.iter().position(|s| s.id == desk.current).unwrap_or(0);
     desk.sets = sets;
+    let editing = i64::from(window.global::<ReviewData>().get_editing());
+    if editing >= 0 && !desk.sets.iter().flat_map(|s| &s.drafts).any(|d| d.draft.id == editing) {
+        // 直しているうちに、却下されたか承認された
+        drop(desk);
+        close_editor(app);
+        desk = app.review.borrow_mut();
+    }
     if desk.set().is_none() {
         // 片付いた依頼の、隣を開く
         desk.current = desk.sets.get(at.min(desk.sets.len().saturating_sub(1))).map_or(0, |s| s.id);
@@ -281,8 +273,12 @@ fn find(desk: &Desk, id: i32) -> Result<&DraftView> {
 pub(crate) fn wire(app: &Rc<App>, window: &AppWindow) {
     let data = window.global::<ReviewData>();
     data.set_requests(ModelRc::new(VecModel::<Request>::default()));
+    layout::wire(window);
     let a = app.clone();
     data.on_show(move |i| {
+        if !keep_typed(&a) {
+            return;
+        }
         let mut desk = a.review.borrow_mut();
         desk.current = desk.sets.get(i as usize).map_or(0, |s| s.id);
         a.with(|window| {
@@ -301,13 +297,14 @@ pub(crate) fn wire(app: &Rc<App>, window: &AppWindow) {
     let a = app.clone();
     data.on_toggle(move |id| check(&a, None, |_, d| d.draft.id == i64::from(id)));
     let a = app.clone();
-    data.on_check_all(move |group, on| {
+    data.on_check_all(move |on| {
         // まとめて選ぶときは、削除を含めない
-        check(&a, Some(on), |_, d| if group == 0 { [1, 2].contains(&Desk::group(d)) } else { Desk::group(d) == group });
+        check(&a, Some(on), |_, d| [1, 2].contains(&Desk::group(d)));
     });
     let a = app.clone();
     data.on_check_bundle(move |id, on| {
-        check(&a, Some(on), |desk, d| desk.row(id.into()).iter().any(|o| o.draft.id == d.draft.id));
+        let ids: Vec<_> = a.review.borrow().row(id.into()).iter().map(|d| d.draft.id).collect();
+        check(&a, Some(on), |_, d| ids.contains(&d.draft.id));
     });
     let a = app.clone();
     data.on_reject(move |id| {
@@ -359,6 +356,9 @@ pub(crate) fn wire(app: &Rc<App>, window: &AppWindow) {
     });
     let a = app.clone();
     data.on_approve(move || {
+        if !keep_typed(&a) {
+            return;
+        }
         act(&a, |ledger, desk| {
             let picked: Vec<&Draft> = desk.drafts().iter().filter(|d| desk.checked(d)).map(|d| &d.draft).collect();
             ledger.approve(&picked).map(|done| format!("{}件を帳簿に入れました", done.len()))
@@ -376,6 +376,7 @@ pub(crate) fn wire(app: &Rc<App>, window: &AppWindow) {
             let data = window.global::<ReviewData>();
             data.set_notice("".into());
             render(&a, window, &desk);
+            reveal(window, id.unwrap_or(-1) as i32);
             data.set_focus(id.unwrap_or(-1) as i32);
             window.set_page(0);
         });
@@ -393,11 +394,15 @@ pub(crate) fn wire(app: &Rc<App>, window: &AppWindow) {
     wire_editor(app, window);
 }
 
-/// 1件を直す窓
+/// 1件か、束の科目を直す
 fn wire_editor(app: &Rc<App>, window: &AppWindow) {
     let data = window.global::<ReviewData>();
     let a = app.clone();
     data.on_edit(move |id| {
+        if !keep_typed(&a) {
+            return;
+        }
+        let mut kept = None;
         let desk = a.review.borrow();
         let Ok(d) = find(&desk, id) else { return };
         let Some(body) = &d.draft.body else { return };
@@ -410,60 +415,131 @@ fn wire_editor(app: &Rc<App>, window: &AppWindow) {
         };
         a.with(|window| {
             let data = window.global::<ReviewData>();
+            kept = Some(split::keep(window));
             split::put(window, legs(Side::Debit), legs(Side::Credit));
             data.set_form(DraftForm {
                 date: date(&a, &d.date()),
                 summary: (&body.summary).into(),
-                reason: if d.paper.is_some() { (&d.draft.reason).into() } else { "".into() },
+                reason: (&d.draft.reason).into(),
             });
-            data.set_siblings(others(&desk, d).len() as i32);
             data.set_form_error("".into());
             data.set_editing(id);
+            window.global::<SplitData>().set_dirty(false);
+            window.global::<SplitData>().set_amount_first(false);
+            arrange(window, true);
         });
+        drop(desk);
+        a.review.borrow_mut().kept = kept;
     });
     let a = app.clone();
-    data.on_save(move |together| {
-        a.with(|window| {
-            let data = window.global::<ReviewData>();
-            match save(&a, window, together) {
-                Ok(count) => {
-                    data.set_editing(-1);
-                    a.refresh();
-                    data.set_notice(format!("{count}件を直しました").into());
-                }
-                Err(e) => data.set_form_error(e.to_string().into()),
-            }
+    data.on_save(move || {
+        store(&a);
+    });
+    let a = app.clone();
+    data.on_close_editor(move || {
+        close_editor(&a);
+        a.with(|window| arrange(window, true));
+    });
+    let a = app.clone();
+    data.on_open_bundle(move |key| {
+        if keep_typed(&a) {
+            a.with(|window| {
+                window.global::<ReviewData>().set_open(key);
+                arrange(window, true);
+            });
+        }
+    });
+    let a = app.clone();
+    data.on_switch_side(move |id, credit, account| {
+        act(&a, |ledger, desk| {
+            let row = desk.row(id.into());
+            let me = find(desk, id)?;
+            let on = if credit { Side::Credit } else { Side::Debit };
+            let line = |l: &LineView| LineInput {
+                side: l.side,
+                account_id: if l.side == on { a.account_id(account) } else { l.account_id },
+                amount: l.amount.to_string(),
+            };
+            let input =
+                input(me, &date(&a, &me.date()), &me.draft.editable()?.summary, me.lines.iter().map(line).collect());
+            let others: Vec<_> = row.iter().filter(|d| d.draft.id != me.draft.id).map(|d| &d.draft).collect();
+            ledger.edit_draft(&me.draft, a.year.get(), &input, &others)?;
+            Ok(format!("{}件の科目を変えました", row.len()))
         });
+        // 科目が変わっても、束は開いたままにする
+        a.with(|window| reveal(window, id));
     });
 }
 
-/// 科目を一緒にそろえられる、同じ名前のほかの下書き
-fn others<'a>(desk: &'a Desk, me: &DraftView) -> Vec<&'a Draft> {
-    let simple = |d: &&DraftView| d.draft.body.as_ref().is_some_and(application::DraftBody::is_simple);
-    desk.row(me.draft.id)
-        .into_iter()
-        .filter(|d| d.draft.id != me.draft.id && d.paper.is_none())
-        .filter(simple)
-        .map(|d| &d.draft)
-        .collect()
+/// 直していたカードを閉じ、よけておいた仕訳の入力を戻す
+fn close_editor(app: &App) {
+    let kept = app.review.borrow_mut().kept.take();
+    app.with(|window| {
+        window.global::<ReviewData>().set_editing(-1);
+        if let Some(kept) = kept {
+            split::give_back(window, kept);
+        }
+    });
 }
 
-fn save(app: &App, window: &AppWindow, together: bool) -> Result<usize> {
-    let data = window.global::<ReviewData>();
+/// 直した内容を保存して閉じる。保存できなければ、理由を出して `false`
+fn store(app: &App) -> bool {
+    let mut done = false;
+    app.with(|window| {
+        let data = window.global::<ReviewData>();
+        let saved = save(app, window);
+        done = saved.is_ok();
+        if let Err(e) = saved {
+            data.set_form_error(e.to_string().into());
+            return;
+        }
+        let id = data.get_editing();
+        close_editor(app);
+        app.refresh();
+        show_moved(window, id);
+        data.set_notice("1件を直しました".into());
+    });
+    done
+}
+
+/// 直しかけのカードがあれば保存して閉じる。保存できなければ、そのカードを見せたまま `false`
+pub(crate) fn keep_typed(app: &App) -> bool {
+    let mut done = true;
+    app.with(|window| {
+        let data = window.global::<ReviewData>();
+        let id = data.get_editing();
+        if id < 0 {
+            return;
+        }
+        if window.global::<SplitData>().get_dirty() {
+            done = store(app);
+            if !done {
+                window.set_page(0);
+                data.set_focus(id);
+            }
+        } else {
+            close_editor(app);
+            arrange(window, true);
+        }
+    });
+    done
+}
+
+fn input(d: &DraftView, date: &str, summary: &str, lines: Vec<LineInput>) -> EntryInput {
+    let partner = d.draft.body.as_ref().map(|b| b.partner.clone()).unwrap_or_default();
+    EntryInput { date: date.into(), summary: summary.into(), partner, lines }
+}
+
+fn save(app: &App, window: &AppWindow) -> Result<()> {
     let desk = app.review.borrow();
-    let d = find(&desk, data.get_editing())?;
+    let form = window.global::<ReviewData>().get_form();
+    let d = find(&desk, window.global::<ReviewData>().get_editing())?;
     let line =
         |side| move |l: Leg| LineInput { side, account_id: app.account_id(l.account), amount: l.amount.to_string() };
-    let form = data.get_form();
-    let input = EntryInput {
-        date: form.date.into(),
-        summary: form.summary.into(),
-        partner: d.draft.body.as_ref().map(|b| b.partner.clone()).unwrap_or_default(),
-        lines: (window.global::<SplitData>().get_debits().iter().map(line(Side::Debit)))
-            .chain(window.global::<SplitData>().get_credits().iter().map(line(Side::Credit)))
-            .collect(),
-    };
-    let others = if together { others(&desk, d) } else { vec![] };
-    app.ledger.borrow_mut().edit_draft(&d.draft, app.year.get(), &input, &others)?;
-    Ok(others.len() + 1)
+    let split = window.global::<SplitData>();
+    let lines = (split.get_debits().iter().map(line(Side::Debit)))
+        .chain(split.get_credits().iter().map(line(Side::Credit)))
+        .collect();
+    let input = input(d, &form.date, &form.summary, lines);
+    app.ledger.borrow_mut().edit_draft(&d.draft, app.year.get(), &input, &[])
 }

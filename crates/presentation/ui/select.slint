@@ -6,12 +6,13 @@ import { Center, Label, Sub, Theme } from "parts.slint";
 export component SelectBox inherits Rectangle {
     in property <string> text;
     in property <string> label; // 何を選ぶ欄か。読み上げに使う
+    in property <bool> needed; // 選ばないと先に進めない
     callback opened();
     height: 32px;
     min-width: 0px;
     border-radius: 4px;
-    border-width: 1px;
-    border-color: focus.has-focus ? Theme.accent : Theme.line;
+    border-width: needed ? 2px : 1px;
+    border-color: needed ? Theme.need : focus.has-focus ? Theme.accent : Theme.line;
     background: area.has-hover ? Theme.panel : Theme.page;
     accessible-role: combobox;
     accessible-label: label;

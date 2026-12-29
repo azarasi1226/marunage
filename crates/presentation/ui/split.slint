@@ -20,6 +20,7 @@ export global SplitData {
 component Side inherits VerticalLayout {
     in property <int> side; // 0=借方 1=貸方
     in property <[Leg]> legs;
+    in property <bool> marked;
     callback accepted();
     alignment: start;
     spacing: 6px;
@@ -28,8 +29,8 @@ component Side inherits VerticalLayout {
     Sub { text: root.side == 0 ? "借方" : "貸方"; }
     for leg[i] in root.legs: HorizontalLayout {
         spacing: 6px;
-        AccountSelect { horizontal-stretch: 1; preferred-width: 0px; account: leg.account; chosen(id) => { leg.account = id; SplitData.dirty = true; } }
-        LineEdit { width: 92px; horizontal-alignment: right; text <=> leg.amount; edited(t) => { SplitData.type-amount(root.side, i, t); } accepted => { root.accepted(); } init => { if SplitData.amount-first && root.side == 0 && i == 0 { self.focus(); self.select-all(); } } }
+        AccountSelect { horizontal-stretch: 1; preferred-width: 0px; account: leg.account; needed: root.marked && leg.account < 0; chosen(id) => { leg.account = id; SplitData.dirty = true; } }
+        LineEdit { width: 92px; needed: root.marked && leg.amount == ""; horizontal-alignment: right; text <=> leg.amount; edited(t) => { SplitData.type-amount(root.side, i, t); } accepted => { root.accepted(); } init => { if SplitData.amount-first && root.side == 0 && i == 0 { self.focus(); self.select-all(); } } }
         if root.legs.length > 1: Rectangle {
             width: 20px;
             border-radius: 4px;
@@ -50,13 +51,14 @@ component Side inherits VerticalLayout {
 }
 
 export component SplitEditor inherits VerticalLayout {
+    in property <bool> marked; // まだ入れていない所に色を付ける
     callback accepted();
     spacing: 4px;
     HorizontalLayout {
         spacing: 16px;
-        Side { side: 0; legs: SplitData.debits; accepted => { root.accepted(); } }
+        Side { marked: root.marked; side: 0; legs: SplitData.debits; accepted => { root.accepted(); } }
         Divider { }
-        Side { side: 1; legs: SplitData.credits; accepted => { root.accepted(); } }
+        Side { marked: root.marked; side: 1; legs: SplitData.credits; accepted => { root.accepted(); } }
     }
     if SplitData.gap != "": Text { text: SplitData.gap; color: Theme.change; }
 }

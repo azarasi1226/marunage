@@ -92,6 +92,18 @@ impl Desk {
 }
 
 #[test]
+fn the_same_file_read_at_once_is_taken_once() {
+    let mut d = Desk::new("twice");
+    let path = d.dir.join("bank.csv");
+    std::fs::write(&path, BANK).unwrap();
+    let mut start = || d.ledger.start_reading(LocalFiles.open(&path).unwrap(), 2027, today()).unwrap().unwrap();
+    let jobs = [start(), start()];
+    let read = jobs.map(|job| job.run(&ai(LAYOUT), &AtomicBool::new(false)).unwrap());
+    assert!(d.ledger.save_read(&read[0]).is_ok());
+    assert_eq!(d.ledger.save_read(&read[1]), Err(Error::SameFile));
+}
+
+#[test]
 fn a_statement_becomes_drafts() {
     let mut d = Desk::new("flow");
     let id = d.read("bank.csv", BANK, &ai(LAYOUT)).unwrap().unwrap();

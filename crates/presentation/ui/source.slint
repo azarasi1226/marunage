@@ -7,7 +7,7 @@ import { Button, Center, Label, Row, Sub, Tag, Theme } from "parts.slint";
 import { YearData } from "year.slint";
 
 // 明細か領収書のファイル。size=明細の件数か、領収書の金額 days=期間か日付 note=店の名前や、読めなかった理由など warn=ほかの年の分は取り込まないことの知らせ account=どの口座か。accounts の番号 receipt=領収書か
-export struct File { id: int, name: string, size: string, days: string, note: string, warn: string, state: int, account: int, receipt: bool } // 0=これから仕分ける 1=同じファイル 2=読んでいる 3=読めない 4=ほかの年の分だけ
+export struct File { id: int, name: string, size: string, days: string, note: string, warn: string, state: int, account: int, receipt: bool } // 0=これから仕分ける 1=同じファイル 2=読んでいる 3=読めない 4=ほかの年の分だけ 5=読む順番を待っている
 
 export global SourceData {
     // これから仕分けるファイル。仕分けたら消える
@@ -27,7 +27,7 @@ export global SourceData {
 component FileRow inherits Row {
     in property <File> file;
     property <bool> waiting: file.state == 0;
-    property <bool> failed: file.state == 1 || file.state >= 3;
+    property <bool> failed: file.state == 1 || file.state == 3 || file.state == 4;
     height: file.note != "" && file.warn != "" ? 72px : 52px;
     VerticalLayout {
         horizontal-stretch: 1;
@@ -53,7 +53,7 @@ component FileRow inherits Row {
             spacing: 8px;
             if root.file.state == 2: Spinner { width: 20px; height: 20px; indeterminate: true; }
             Tag {
-                text: ["", "取り込み済み", "読んでいます", "読めません"][root.file.state];
+                text: ["", "取り込み済み", "読んでいます", "読めません", "", "待っています"][root.file.state];
                 ink: root.file.state == 3 ? Theme.remove : Theme.sub;
                 fill: root.file.state == 3 ? Theme.remove-bg : Theme.panel;
             }

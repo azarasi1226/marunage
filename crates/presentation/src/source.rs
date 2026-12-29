@@ -1,4 +1,4 @@
-//! 明細と領収書の取り込み。AIは別のスレッドで1つずつ動かす。
+//! 明細と領収書の取り込み。AIは別のスレッドで動かす。読むのは同時に、仕分けは1つずつ。
 use super::{App, list, review, yen};
 use crate::ui::{AiData, AppWindow, File, ReviewData, SourceData, YearData};
 use application::{Ai, Date, Error, Result, Sorted, Source, SourceKind, SourceView};
@@ -22,6 +22,10 @@ const SAME: i32 = 1;
 const READING: i32 = 2;
 const FAILED: i32 = 3;
 const OTHER: i32 = 4;
+const WAITING: i32 = 5;
+
+/// 同時に読むファイルの数。1つごとにAIのプログラムが動くので、増やすとメモリーを使う
+const AT_ONCE: usize = 5;
 
 /// 選べるファイル。HEICは読めないが、選べないと理由が分からないので並べる
 const PAPERS: [&str; 7] = ["jpg", "jpeg", "png", "webp", "pdf", "heic", "heif"];
@@ -32,7 +36,7 @@ pub struct Desk {
     /// 帳簿には残さない行。読んでいるファイルと、取り込めなかったファイル
     passing: Vec<Passing>,
     queue: VecDeque<Task>,
-    run: Option<Run>,
+    runs: Vec<Run>,
     /// 今の仕分けで、最初にできた下書きのまとまり
     made: Option<i64>,
     error: String,
@@ -46,6 +50,13 @@ struct Passing {
     receipt: bool,
     state: i32,
     note: String,
+}
+
+impl Passing {
+    /// 読み終わっていない
+    fn busy(&self) -> bool {
+        matches!(self.state, WAITING | READING)
+    }
 }
 
 enum Task {
@@ -68,7 +79,17 @@ enum Done {
 
 impl Desk {
     fn sorting(&self) -> bool {
-        self.run.iter().map(|r| &r.task).chain(&self.queue).any(|t| matches!(t, Task::Sort(_)))
+        self.runs.iter().map(|r| &r.task).chain(&self.queue).any(|t| matches!(t, Task::Sort(_)))
+    }
+
+    /// 今始められる、次の1つ。仕分けは、前に頼まれたものが全部終わってから1つだけで動かす
+    fn next(&mut self) -> Option<Task> {
+        let alone = self.runs.iter().any(|r| matches!(r.task, Task::Sort(_)));
+        let free = match self.queue.front()? {
+            Task::Read(..) => !alone && self.runs.len() < AT_ONCE,
+            Task::Sort(_) => self.runs.is_empty(),
+        };
+        if free { self.queue.pop_front() } else { None }
     }
 
     fn start(&mut self, ai: Arc<dyn Ai>, task: Task, job: impl FnOnce(&dyn Ai, &AtomicBool) -> Done + Send + 'static) {
@@ -78,12 +99,18 @@ impl Desk {
         let thread = thread::spawn(move || {
             let _ = to.send(job(&*ai, &flag));
         });
-        self.run = Some(Run { task, stop, from, thread });
+        if let Task::Read(path, year) = &task {
+            let waiting = |p: &&mut Passing| p.path == *path && p.year == *year && p.state == WAITING;
+            if let Some(p) = self.passing.iter_mut().find(waiting) {
+                p.state = READING;
+            }
+        }
+        self.runs.push(Run { task, stop, from, thread });
     }
 
     /// 読み終わった行を片付ける。取り込めなければ、理由を残す
     fn finish(&mut self, path: &PathBuf, year: u16, end: Result<()>) {
-        let at = self.passing.iter().position(|p| p.path == *path && p.year == year && p.state == READING);
+        let at = self.passing.iter().position(|p| p.path == *path && p.year == year && p.busy());
         let Some(at) = at else { return };
         match end {
             Ok(()) | Err(Error::Stopped) => {
@@ -206,8 +233,8 @@ fn update(app: &App) {
 /// 次の1つを始める。始められないものは理由を残して、その次へ進む
 fn next(app: &App) {
     let Ok(today) = Date::new(app.today.year, app.today.month, app.today.day) else { return };
-    while app.source.borrow().run.is_none() {
-        let Some(task) = app.source.borrow_mut().queue.pop_front() else { break };
+    loop {
+        let Some(task) = app.source.borrow_mut().next() else { break };
         match task {
             Task::Read(path, year) => {
                 let file = app.files.open(&path);
@@ -233,14 +260,44 @@ fn next(app: &App) {
 }
 
 fn pulse(app: &App) {
-    let done = match app.source.borrow().run.as_ref().map(|r| r.from.try_recv()) {
-        None | Some(Err(TryRecvError::Empty)) => return,
-        Some(Ok(done)) => Some(done),
-        Some(Err(TryRecvError::Disconnected)) => None,
-    };
-    let Some(run) = app.source.borrow_mut().run.take() else { return };
+    let mut ended = vec![];
+    app.source.borrow_mut().runs.retain_mut(|run| {
+        let done = match run.from.try_recv() {
+            Err(TryRecvError::Empty) => return true,
+            Ok(done) => Some(done),
+            Err(TryRecvError::Disconnected) => None,
+        };
+        let none = Task::Sort(vec![]);
+        ended.push((std::mem::replace(&mut run.task, none), done));
+        false
+    });
+    if ended.is_empty() {
+        return;
+    }
+    for (task, done) in ended {
+        end(app, task, done);
+    }
+    next(app);
+    app.refresh();
+    let mut desk = app.source.borrow_mut();
+    if !desk.runs.is_empty() {
+        return;
+    }
+    desk.pulse.stop();
+    let made = desk.made.take();
+    drop(desk);
+    // 待っていた人には、できた下書きを見せる。ほかの画面を見ていれば、動かさない
+    app.with(|window| {
+        if let Some(set) = made.filter(|set| window.get_page() == 4 && review::has(app, *set)) {
+            window.global::<ReviewData>().invoke_open_set(set as i32);
+        }
+    });
+}
+
+/// 終わった1つを帳簿に残す
+fn end(app: &App, task: Task, done: Option<Done>) {
     let broken = || Error::Ai("途中で止まりました。もう一度試してください".into());
-    match run.task {
+    match task {
         Task::Read(path, year) => {
             let read = if let Some(Done::Read(read)) = done { read } else { Err(broken()) };
             let saved = read.and_then(|s| app.ledger.borrow_mut().save_read(&s));
@@ -257,21 +314,6 @@ fn pulse(app: &App) {
             }
         }
     }
-    next(app);
-    app.refresh();
-    let mut desk = app.source.borrow_mut();
-    if desk.run.is_some() {
-        return;
-    }
-    desk.pulse.stop();
-    let made = desk.made.take();
-    drop(desk);
-    // 待っていた人には、できた下書きを見せる。ほかの画面を見ていれば、動かさない
-    app.with(|window| {
-        if let Some(set) = made.filter(|set| window.get_page() == 4 && review::has(app, *set)) {
-            window.global::<ReviewData>().invoke_open_set(set as i32);
-        }
-    });
 }
 
 fn listen(app: &Rc<App>) {
@@ -290,11 +332,11 @@ fn listen(app: &Rc<App>) {
 pub fn stop(app: &App) {
     let mut desk = app.source.borrow_mut();
     desk.queue.clear();
-    desk.passing.retain(|p| p.state != READING);
-    let run = desk.run.take();
+    desk.passing.retain(|p| !p.busy());
+    let runs = std::mem::take(&mut desk.runs);
     drop(desk);
-    if let Some(run) = run {
-        run.stop.store(true, Ordering::Relaxed);
+    runs.iter().for_each(|run| run.stop.store(true, Ordering::Relaxed));
+    for run in runs {
         let _ = run.thread.join();
     }
 }
@@ -311,10 +353,10 @@ fn add(app: &Rc<App>, paths: Vec<PathBuf>, table: bool) {
     let mut desk = app.source.borrow_mut();
     desk.error.clear();
     // 読めなかったものは、入れ直すか、自分で外すまで残す
-    desk.passing.retain(|p| p.state != SAME && (p.state == READING || !paths.contains(&p.path)));
+    desk.passing.retain(|p| p.state != SAME && (p.busy() || !paths.contains(&p.path)));
     for path in paths {
         let receipt = !table && is_paper(&path);
-        desk.passing.push(Passing { path: path.clone(), year, receipt, state: READING, note: String::new() });
+        desk.passing.push(Passing { path: path.clone(), year, receipt, state: WAITING, note: String::new() });
         desk.queue.push_back(Task::Read(path, year));
     }
     drop(desk);
@@ -403,7 +445,7 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
     data.on_remove_file(move |id| {
         let mut desk = a.source.borrow_mut();
         if id < 0 {
-            let at = desk.passing.iter().enumerate().position(|(i, p)| passing_id(i) == id && p.state != READING);
+            let at = desk.passing.iter().enumerate().position(|(i, p)| passing_id(i) == id && !p.busy());
             at.map(|i| desk.passing.remove(i));
         } else {
             let removed = a.ledger.borrow_mut().remove_source(id.into());

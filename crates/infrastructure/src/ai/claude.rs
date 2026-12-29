@@ -3,7 +3,7 @@ use application::{Ai, Error, Heard, Message, PaperKind, Prompt, Result};
 use base64::{Engine, prelude::BASE64_STANDARD};
 use serde_json::{Value, json};
 use std::{
-    collections::HashSet,
+    collections::{BTreeSet, HashSet},
     hash::{DefaultHasher, Hash, Hasher},
     io::{BufRead, BufReader, Write},
     path::{Path, PathBuf},
@@ -57,6 +57,28 @@ pub struct ClaudeCode {
     server: PathBuf,
     folder: PathBuf,
     place: Mutex<Option<Place>>,
+    desks: Desks,
+}
+
+/// 同時に頼んでも指示が混ざらないように、1つずつ別のフォルダを使う。空いた番号は使い回す
+#[derive(Default)]
+struct Desks(Mutex<BTreeSet<usize>>);
+
+struct Seat<'a>(&'a Desks, usize);
+
+impl Desks {
+    fn sit(&self) -> Seat<'_> {
+        let mut used = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let free = (0..).find(|n| !used.contains(n)).unwrap_or_default();
+        used.insert(free);
+        Seat(self, free)
+    }
+}
+
+impl Drop for Seat<'_> {
+    fn drop(&mut self) {
+        self.0.0.lock().unwrap_or_else(PoisonError::into_inner).remove(&self.1);
+    }
 }
 
 impl ClaudeCode {
@@ -70,6 +92,7 @@ impl ClaudeCode {
             server,
             folder: folder.join(format!("{:016x}", hash.finish())),
             place: Mutex::default(),
+            desks: Desks::default(),
         }
     }
 
@@ -77,10 +100,8 @@ impl ClaudeCode {
         self.place.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
-    fn start(&self, place: &Place, prompt: &Prompt) -> std::io::Result<Child> {
-        // チャットと明細の仕分けは、同時に動くことがある
-        let folder = if prompt.books { self.folder.clone() } else { self.folder.join("sort") };
-        std::fs::create_dir_all(&folder)?;
+    fn start(&self, place: &Place, prompt: &Prompt, folder: &Path) -> std::io::Result<Child> {
+        std::fs::create_dir_all(folder)?;
         let wsl = matches!(place, Place::Wsl);
         let server = if wsl { in_wsl(&self.server.to_string_lossy()) } else { self.server.to_string_lossy().into() };
         let books = json!({"marunage": {"command": server, "args": [self.book]}});
@@ -97,7 +118,7 @@ impl ClaudeCode {
                 if let Ok(path) = std::env::join_paths(near) {
                     c.env("PATH", path);
                 }
-                c.args(args).current_dir(&folder);
+                c.args(args).current_dir(folder);
                 c
             }
             Place::Wsl => {
@@ -105,7 +126,7 @@ impl ClaudeCode {
                 let run = format!("export PATH=\"$HOME/.local/bin:$PATH\"\nexec claude {}\n", words.join(" "));
                 std::fs::write(folder.join("run.sh"), run)?;
                 let mut c = quiet("wsl.exe");
-                c.arg("--cd").arg(&folder).args(["-e", "bash", "-l", "run.sh"]);
+                c.arg("--cd").arg(folder).args(["-e", "bash", "-l", "run.sh"]);
                 c
             }
         };
@@ -128,7 +149,9 @@ impl Ai for ClaudeCode {
     fn ask(&self, prompt: &Prompt, stop: &AtomicBool, hear: &mut dyn FnMut(Heard)) -> Result<()> {
         let failed = |e: std::io::Error| Error::Ai(format!("Claude Codeを動かせませんでした: {e}"));
         let place = self.place().ok_or_else(|| Error::Ai("Claude Codeが見つかりません".into()))?;
-        let mut child = self.start(&place, prompt).map_err(failed)?;
+        let seat = self.desks.sit();
+        let folder = self.folder.join(seat.1.to_string());
+        let mut child = self.start(&place, prompt, &folder).map_err(failed)?;
         let (to, from) = (child.stdin.take(), child.stdout.take());
         let (child, done) = (Mutex::new(child), AtomicBool::new(false));
         let kill = || child.lock().unwrap_or_else(PoisonError::into_inner).kill();
@@ -293,6 +316,15 @@ fn in_wsl(path: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn everyone_gets_their_own_folder() {
+        let desks = Desks::default();
+        let (a, b) = (desks.sit(), desks.sit());
+        assert_eq!((a.1, b.1), (0, 1));
+        drop(a);
+        assert_eq!((desks.sit().1, b.1), (0, 1));
+    }
 
     #[test]
     fn paths_are_changed_for_wsl() {

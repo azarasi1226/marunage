@@ -88,24 +88,6 @@ impl DraftRepository for SqliteLedger {
         }
         tx.commit().map_err(storage)
     }
-
-    fn undo_reject(&mut self, ids: &[i64]) -> Result<()> {
-        let tx = self.begin()?;
-        for id in ids {
-            // もとの明細が、仕分け待ちに戻っているか、別の下書きになっていれば戻さない
-            let sql = "
-                UPDATE drafts AS d SET status='pending', decided_at=NULL
-                 WHERE id=? AND status='rejected'
-                   AND NOT EXISTS (SELECT 1 FROM source_items i JOIN sources s ON s.id = i.source_id
-                                    WHERE i.id = d.source_item_id AND s.sorted_at IS NULL)
-                   AND NOT EXISTS (SELECT 1 FROM drafts o
-                                    WHERE o.source_item_id = d.source_item_id AND o.status <> 'rejected')";
-            if tx.execute(sql, [id]).map_err(storage)? != 1 {
-                return Err(Error::Conflict);
-            }
-        }
-        tx.commit().map_err(storage)
-    }
 }
 
 /// 案の元になる仕訳が今もあり、見ていた版が最新か

@@ -13,6 +13,4 @@ pub trait DraftRepository {
     /// 仕訳にして、その番号を返す
     fn approve(&mut self, items: &[(&Draft, Revision)]) -> Result<Vec<i64>>;
     fn reject(&mut self, ids: &[i64]) -> Result<()>;
-    /// 却下をやめる。同じ明細をもう一度取り込んでいたら [`crate::Error::Conflict`] にする
-    fn undo_reject(&mut self, ids: &[i64]) -> Result<()>;
 }

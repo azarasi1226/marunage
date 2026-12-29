@@ -12,7 +12,7 @@ import { OpeningData } from "opening.slint";
 import { Button, Center, Count, RenameOutside, Theme } from "parts.slint";
 import { PrintData, PrintDialog, PrintView } from "print.slint";
 import { RatioData } from "ratio.slint";
-import { ReviewData, ReviewPage } from "review.slint";
+import { ClearDialog, ReviewData, ReviewPage } from "review.slint";
 import { SettingsPage } from "settings.slint";
 import { SplitData } from "split.slint";
 import { BehindStrip, CloseDialog, ClosedStrip, ReopenDialog, YearData } from "year.slint";
@@ -279,6 +279,7 @@ export component AppWindow inherits Window {
     }
     if YearData.closing > 0: CloseDialog { }
     if YearData.also-open != "": ReopenDialog { }
+    if ReviewData.clearing: ClearDialog { }
     if PrintData.printing: PrintDialog { }
     if PrintData.previewing: PrintView { }
     if BackupData.restoring >= 0: RestoreDialog { }

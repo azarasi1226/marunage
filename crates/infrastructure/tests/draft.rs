@@ -120,13 +120,6 @@ fn blank_amount_is_filled_before_approval() {
     assert!(matches!(d.ledger.approve(&[&now[1].draft]), Err(Error::Conflict)));
     assert!(matches!(d.ledger.reject(&[now[1].draft.id]), Err(Error::Conflict)));
     assert_eq!(d.summaries(), ["ガス代"]);
-
-    // 却下は、同じ中身のまま元に戻せる。承認したものは戻せない
-    assert!(matches!(d.ledger.undo_reject(&[now[1].draft.id, now[0].draft.id]), Err(Error::Conflict)));
-    assert!(d.drafts().is_empty());
-    d.ledger.undo_reject(&[now[1].draft.id]).unwrap();
-    assert_eq!(d.drafts()[0].draft, now[1].draft);
-    assert!(matches!(d.ledger.undo_reject(&[now[1].draft.id]), Err(Error::Conflict)));
 }
 
 #[test]

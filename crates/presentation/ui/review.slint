@@ -3,6 +3,7 @@ import { ScrollView } from "std-widgets.slint";
 import { AccountData, AccountSelect } from "accounts.slint";
 import { Bar, Button, Center, Check, Divider, Field, Kind, Label, Line, LineEdit, Mark, Rename, Sub, Theme } from "parts.slint";
 import { SplitData, SplitEditor } from "split.slint";
+import { Dialog } from "year.slint";
 
 // 直しているカードの中身。科目と金額は SplitData に入る
 export struct DraftForm { date: string, summary: string, partner: string, reason: string } // reason=AIがそうした理由
@@ -58,9 +59,8 @@ export global ReviewData {
     in-out property <int> picked;
     in-out property <bool> all-checked;
     in-out property <string> notice;
-    in-out property <bool> can-undo; // 却下した直後だけ、元に戻せる
+    in-out property <bool> clearing; // 開いている依頼を丸ごと消してよいか、確かめている
     callback reject-set(); // 開いている依頼を丸ごと却下する
-    callback undo();
     callback show(int);
     callback rename(int, string);
     callback toggle(int);
@@ -462,7 +462,7 @@ component SessionTab inherits Rectangle {
                 }
             }
         }
-        // 丸ごと却下する。開いているタブだけに出すが、選んでも幅が変わらないように場所は取っておく
+        // 丸ごと消す。開いているタブだけに出すが、選んでも幅が変わらないように場所は取っておく
         Center {
             Rectangle {
                 width: 24px;
@@ -472,7 +472,7 @@ component SessionTab inherits Rectangle {
                 background: cross.has-hover ? Theme.remove-bg : transparent;
                 animate background { duration: 120ms; }
                 accessible-role: button;
-                accessible-label: "この依頼を丸ごと却下";
+                accessible-label: "この依頼を丸ごと消す";
                 accessible-action-default => { root.close(); }
                 Path { width: 10px; height: 10px; viewbox-width: 10; viewbox-height: 10; commands: "M 1 1 L 9 9 M 9 1 L 1 9"; stroke: cross.has-hover ? Theme.remove : Theme.sub; stroke-width: 1.5px; }
                 cross := TouchArea { enabled: root.current; mouse-cursor: pointer; clicked => { root.close(); } }
@@ -532,6 +532,15 @@ component Section inherits Rectangle {
     }
 }
 
+// 開いている依頼を丸ごと消すとき。元に戻せないので確かめる
+export component ClearDialog inherits Dialog {
+    property <Request> request: ReviewData.requests[ReviewData.request];
+    title: "「" + request.title + "」を消す";
+    text: "承認待ちの" + request.count + "件が全部消えます。元には戻せません。";
+    Button { text: "やめる"; clicked => { ReviewData.clearing = false; } }
+    Button { text: "消す"; primary: true; clicked => { ReviewData.clearing = false; ReviewData.reject-set(); } }
+}
+
 export component ReviewPage inherits Rectangle {
     VerticalLayout {
         if ReviewData.requests.length > 0: Bar {
@@ -540,14 +549,13 @@ export component ReviewPage inherits Rectangle {
                 horizontal-stretch: 1;
                 alignment: start;
                 padding-top: 6px;
-                for r[i] in ReviewData.requests: SessionTab { request: r; current: i == ReviewData.request; clicked => { ReviewData.show(i); } rename(t) => { ReviewData.rename(i, t); } close => { ReviewData.reject-set(); } divided: i != ReviewData.request && i + 1 != ReviewData.request && i + 1 < ReviewData.requests.length; }
+                for r[i] in ReviewData.requests: SessionTab { request: r; current: i == ReviewData.request; clicked => { ReviewData.show(i); } rename(t) => { ReviewData.rename(i, t); } close => { ReviewData.clearing = true; } divided: i != ReviewData.request && i + 1 != ReviewData.request && i + 1 < ReviewData.requests.length; }
             }
         }
         if ReviewData.requests.length == 0: Center {
             vertical-stretch: 1;
             spacing: 8px;
             if ReviewData.notice != "": Label { text: ReviewData.notice; color: Theme.accent; horizontal-alignment: center; }
-            if ReviewData.can-undo: HorizontalLayout { alignment: center; Button { text: "元に戻す"; clicked => { ReviewData.undo(); } } }
             Label { text: "承認待ちはありません"; horizontal-alignment: center; }
         }
         if ReviewData.requests.length > 0: scroll := ScrollView {
@@ -604,9 +612,7 @@ export component ReviewPage inherits Rectangle {
                     checked: ReviewData.all-checked;
                     clicked => { ReviewData.check-all(!self.checked); }
                 }
-                Label { text: ReviewData.notice; color: Theme.accent; min-width: 0px; }
-                if ReviewData.can-undo: Button { text: "元に戻す"; clicked => { ReviewData.undo(); } }
-                Rectangle { horizontal-stretch: 1; }
+                Label { text: ReviewData.notice; color: Theme.accent; horizontal-stretch: 1; min-width: 0px; }
                 Button { text: ReviewData.picked + "件を承認"; primary: true; enabled: ReviewData.picked > 0; clicked => { ReviewData.approve(); } }
             }
         }

@@ -6,11 +6,7 @@ use crate::ui::{AppWindow, Card, CardSide, DraftForm, Group, Leg, Place, Request
 use application::{Action, Draft, DraftSet, DraftView, EntryInput, Error, LineInput, LineView, Result, Side};
 use layout::{arrange, bundle, put_groups, reveal, show_moved};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
-use std::{
-    collections::HashMap,
-    rc::Rc,
-    time::{Duration, Instant},
-};
+use std::{collections::HashMap, rc::Rc};
 
 /// 事業のお金ではないものを、科目の代わりに選ぶときの名前
 const PRIVATE: &str = "事業と関係ない";
@@ -25,10 +21,6 @@ pub struct Desk {
     checks: HashMap<i64, bool>,
     /// カードを直している間、よけておく仕訳の入力
     kept: Option<split::Kept>,
-    /// 直前に却下した下書きと、その依頼。元に戻すときに使う
-    rejected: Option<(i64, Vec<i64>)>,
-    /// 依頼を丸ごと却下した時
-    at: Option<Instant>,
 }
 
 /// 確認が必要な理由。0=なし 1=科目を選ぶ 2=二重か確かめる 3=金額を入れる 4=直す 5=却下するだけ 6=私用
@@ -249,31 +241,8 @@ fn render(app: &App, window: &AppWindow, desk: &Desk) {
 fn act(app: &App, f: impl FnOnce(&mut application::Ledger, &Desk) -> Result<String>) {
     let done = f(&mut app.ledger.borrow_mut(), &app.review.borrow());
     app.refresh();
-    app.with(|window| tell(window, &done.unwrap_or_else(|e| e.to_string())));
-}
-
-/// 知らせる。前に却下したものは、もう元に戻せない
-fn tell(window: &AppWindow, text: &str) {
-    let data = window.global::<ReviewData>();
-    data.set_notice(text.into());
-    data.set_can_undo(false);
-}
-
-fn reject(app: &App, pick: impl Fn(&Desk) -> Vec<i64>) {
-    let (set, ids) = {
-        let desk = app.review.borrow();
-        (desk.current, pick(&desk))
-    };
-    let mut done = false;
-    act(app, |ledger, _| {
-        ledger.reject(&ids)?;
-        done = true;
-        Ok(format!("{}件を却下しました", ids.len()))
-    });
-    if done {
-        app.review.borrow_mut().rejected = Some((set, ids));
-        app.with(|window| window.global::<ReviewData>().set_can_undo(true));
-    }
+    let notice = done.unwrap_or_else(|e| e.to_string());
+    app.with(|window| window.global::<ReviewData>().set_notice(notice.into()));
 }
 
 /// 選び直して、描き直す
@@ -283,7 +252,8 @@ fn check(app: &App, on: Option<bool>, hit: impl Fn(&Desk, &DraftView) -> bool) {
         desk.drafts().iter().filter(|d| hit(&desk, d)).map(|d| (d.draft.id, on.unwrap_or(!desk.checked(d)))).collect();
     desk.checks.extend(new);
     app.with(|window| {
-        tell(window, "");
+        let data = window.global::<ReviewData>();
+        data.set_notice("".into());
         render(app, window, &desk);
     });
 }
@@ -315,7 +285,8 @@ pub(crate) fn wire(app: &Rc<App>, window: &AppWindow) {
         let mut desk = a.review.borrow_mut();
         desk.current = desk.sets.get(i as usize).map_or(0, |s| s.id);
         a.with(|window| {
-            tell(window, "");
+            let data = window.global::<ReviewData>();
+            data.set_notice("".into());
             render(&a, window, &desk);
         });
     });
@@ -339,35 +310,32 @@ pub(crate) fn wire(app: &Rc<App>, window: &AppWindow) {
         check(&a, Some(on), |_, d| ids.contains(&d.draft.id));
     });
     let a = app.clone();
-    data.on_reject(move |id| reject(&a, |_| vec![id.into()]));
-    let a = app.clone();
-    data.on_reject_bundle(move |id| reject(&a, |desk| desk.row(id.into()).iter().map(|d| d.draft.id).collect()));
-    let reject_all = |a: &App, why: i32| {
-        reject(a, |desk| desk.drafts().iter().filter(|d| need(d).0 == why).map(|d| d.draft.id).collect());
-    };
-    let a = app.clone();
-    data.on_reject_twins(move || reject_all(&a, 2));
-    let a = app.clone();
-    data.on_reject_privates(move || reject_all(&a, 6));
-    let a = app.clone();
-    data.on_reject_set(move || {
-        // 閉じると、同じ場所に隣のタブの✕が来る。続けて2回押したときの2回目は聞かない
-        if a.review.borrow().at.is_some_and(|at| at.elapsed() < Duration::from_millis(600)) {
-            return;
-        }
-        reject(&a, |desk| desk.drafts().iter().map(|d| d.draft.id).collect());
-        a.review.borrow_mut().at = Some(Instant::now());
+    data.on_reject(move |id| {
+        act(&a, |ledger, _| ledger.reject(&[id.into()]).map(|()| "1件を却下しました".into()));
     });
     let a = app.clone();
-    data.on_undo(move || {
-        let Some((set, ids)) = a.review.borrow_mut().rejected.take() else { return };
-        act(&a, |ledger, _| ledger.undo_reject(&ids).map(|()| "元に戻しました".into()));
-        // 戻した依頼を開く
-        let mut desk = a.review.borrow_mut();
-        if desk.sets.iter().any(|s| s.id == set) {
-            desk.current = set;
-        }
-        a.with(|window| render(&a, window, &desk));
+    data.on_reject_bundle(move |id| {
+        act(&a, |ledger, desk| {
+            let ids: Vec<_> = desk.row(id.into()).iter().map(|d| d.draft.id).collect();
+            ledger.reject(&ids).map(|()| format!("{}件を却下しました", ids.len()))
+        });
+    });
+    let reject = |a: &Rc<App>, why: i32| {
+        act(a, |ledger, desk| {
+            let ids: Vec<_> = desk.drafts().iter().filter(|d| need(d).0 == why).map(|d| d.draft.id).collect();
+            ledger.reject(&ids).map(|()| format!("{}件を却下しました", ids.len()))
+        });
+    };
+    let a = app.clone();
+    data.on_reject_twins(move || reject(&a, 2));
+    let a = app.clone();
+    data.on_reject_privates(move || reject(&a, 6));
+    let a = app.clone();
+    data.on_reject_set(move || {
+        act(&a, |ledger, desk| {
+            let ids: Vec<_> = desk.drafts().iter().map(|d| d.draft.id).collect();
+            ledger.reject(&ids).map(|()| format!("{}件を消しました", ids.len()))
+        });
     });
     let a = app.clone();
     data.on_settle(move |id| {
@@ -393,7 +361,7 @@ pub(crate) fn wire(app: &Rc<App>, window: &AppWindow) {
         let paper = find(&a.review.borrow(), id).map(|d| d.paper.clone().unwrap_or_default());
         let end = paper.and_then(|p| a.files.show(p.as_ref()));
         a.with(|window| {
-            tell(window, &end.err().map(|e| e.to_string()).unwrap_or_default());
+            window.global::<ReviewData>().set_notice(end.err().map(|e| e.to_string()).unwrap_or_default().into())
         });
     });
     let a = app.clone();
@@ -416,7 +384,7 @@ pub(crate) fn wire(app: &Rc<App>, window: &AppWindow) {
         desk.current = set;
         a.with(|window| {
             let data = window.global::<ReviewData>();
-            tell(window, "");
+            data.set_notice("".into());
             render(&a, window, &desk);
             reveal(window, id.unwrap_or(-1) as i32);
             data.set_focus(id.unwrap_or(-1) as i32);
@@ -427,7 +395,8 @@ pub(crate) fn wire(app: &Rc<App>, window: &AppWindow) {
     data.on_open_set(move |set| {
         a.review.borrow_mut().current = set.into();
         a.with(|window| {
-            tell(window, "");
+            let data = window.global::<ReviewData>();
+            data.set_notice("".into());
             render(&a, window, &a.review.borrow());
             window.set_page(0);
         });
@@ -544,7 +513,7 @@ fn store(app: &App) -> bool {
         close_editor(app);
         app.refresh();
         show_moved(window, id);
-        tell(window, "1件を直しました");
+        data.set_notice("1件を直しました".into());
     });
     done
 }

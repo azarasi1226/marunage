@@ -1,5 +1,5 @@
 //! 帳簿と決算書、年の切り替えと締め。
-use super::{App, day, list, yen};
+use super::{App, Typing, day, list, yen};
 use crate::ui::{Change, Data, Figure, Holding, Part, Posting};
 use application::{Item, Result, Section, month_of};
 use slint::{ModelRc, SharedString};
@@ -93,6 +93,7 @@ pub fn show(app: &App, data: &Data) -> Result<()> {
     let first = ledger.start_year()?.unwrap_or(app.today.year).min(app.today.year - 1);
     data.set_newest(app.today.year.into());
     data.set_oldest(first.into());
+    data.set_blank(ledger.start_year()?.is_none());
     data.set_year(year.into());
     *app.auto.borrow_mut() = books.auto;
     Ok(())
@@ -159,7 +160,11 @@ pub fn wire(app: &Rc<App>, data: &Data) {
     });
     let a = app.clone();
     data.on_switch_year(move |year| {
+        if !a.keep_typed() {
+            return;
+        }
         a.year.set(year as u16);
+        super::mistake::forget(&a);
         a.with(|window, data| {
             window.set_selected(-1);
             window.set_adding(false);
@@ -171,16 +176,17 @@ pub fn wire(app: &Rc<App>, data: &Data) {
     });
     let a = app.clone();
     data.on_set_stock(move |text| {
-        a.with(|_, data| {
-            let saved = a.ledger.borrow_mut().set_stock(a.year.get(), &text);
-            match saved {
-                Ok(()) => a.refresh(),
-                Err(e) => data.set_stock_error(e.to_string().into()),
-            }
-        });
+        set_stock(&a, &text);
+    });
+    let a = app.clone();
+    data.on_type_stock(move |text, saved| {
+        a.typing.replace((text != saved).then_some(Typing::Stock(text)));
     });
     let a = app.clone();
     data.on_ask_close(move |year| {
+        if !a.keep_typed() {
+            return;
+        }
         a.with(|_, data| match remains(&a, data, year as u16) {
             Ok(()) => data.set_closing(year),
             Err(e) => data.set_fault(e.to_string().into()),
@@ -209,6 +215,18 @@ pub fn wire(app: &Rc<App>, data: &Data) {
     data.set_changes(ModelRc::default());
 }
 
+/// 年末の在庫を保存する。保存できたかを返す
+pub fn set_stock(app: &App, text: &str) -> bool {
+    app.typing.take();
+    let saved = app.ledger.borrow_mut().set_stock(app.year.get(), text);
+    let done = saved.is_ok();
+    match saved {
+        Ok(()) => app.refresh(),
+        Err(e) => app.with(|_, data| data.set_stock_error(e.to_string().into())),
+    }
+    done
+}
+
 /// 締める年に残っている仕事を、確かめる窓に出す
 pub fn remains(app: &App, data: &Data, year: u16) -> Result<()> {
     let ledger = app.ledger.borrow();
@@ -227,6 +245,7 @@ pub fn remains(app: &App, data: &Data, year: u16) -> Result<()> {
 }
 
 fn after(app: &App, result: Result<()>) {
+    super::mistake::forget(app);
     app.with(|window, _| {
         window.set_selected(-1);
         window.set_adding(false);

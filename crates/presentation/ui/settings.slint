@@ -28,8 +28,9 @@ component RatioRow inherits Row {
             property <bool> focused: self.has-focus;
             init => { if root.ratio.percent == "" { self.focus(); } }
             // Enterを押すか、欄を離れたときに保存する
+            edited(t) => { Data.type-ratio(root.ratio.account, t, root.ratio.percent); }
             accepted(t) => { Data.set-ratio(root.ratio.account, t); }
-            changed focused => { if !self.focused && self.text != root.ratio.percent { Data.set-ratio(root.ratio.account, self.text); } }
+            changed focused => { if !self.focused { Data.keep-typed(); } }
         }
     }
     Label { text: "%"; }

@@ -36,6 +36,13 @@ pub struct Today {
     pub day: u8,
 }
 
+/// まだ保存していない、打った内容
+enum Typing {
+    /// 画面での科目の番号と、割合
+    Ratio(i32, SharedString),
+    Stock(SharedString),
+}
+
 struct App {
     window: Weak<AppWindow>,
     ledger: RefCell<Ledger>,
@@ -50,6 +57,8 @@ struct App {
     deleted: Cell<Option<i64>>,
     /// 設定で開いている科目に選べる場所
     choices: RefCell<Vec<Place>>,
+    /// 打っている途中の、割合か在庫
+    typing: RefCell<Option<Typing>>,
     /// 開始残高の、見ている版
     opening_rev: Cell<i64>,
     /// 一覧に出しているバックアップ
@@ -97,6 +106,7 @@ pub fn run(
         auto: RefCell::default(),
         deleted: Cell::default(),
         choices: RefCell::default(),
+        typing: RefCell::default(),
         opening_rev: Cell::default(),
         backups: RefCell::default(),
         recurrings: RefCell::default(),
@@ -121,6 +131,8 @@ pub fn run(
     source::wire(&app, &data);
     source::take_drops(&app, &window);
     app.load(true)?;
+    // 承認待ちがなければ、仕訳から始める
+    window.set_page(i32::from(data.get_waiting() == 0));
     data.set_ledger(app.index_of("普通預金"));
     // AIが案を出したら、開いたままの画面にも出す
     let watcher = slint::Timer::default();
@@ -132,6 +144,7 @@ pub fn run(
         }
     });
     window.run()?;
+    app.keep_typed();
     chat::stop(&app);
     source::stop(&app);
     Ok(())
@@ -169,6 +182,16 @@ impl App {
             data.set_version(data.get_version() + 1);
         });
         result
+    }
+
+    /// 打った内容が残っていれば保存する。保存できなければ `false`
+    fn keep_typed(&self) -> bool {
+        let typed = self.typing.take();
+        match typed {
+            Some(Typing::Ratio(account, text)) => settings::set_ratio(self, account, &text),
+            Some(Typing::Stock(text)) => books::set_stock(self, &text),
+            None => true,
+        }
     }
 
     fn refresh(&self) {

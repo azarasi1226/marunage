@@ -276,6 +276,7 @@ export global Data {
     ];
     in property <bool> uses-stock: true; // 仕入れか在庫があるか。なければ売上原価を出さない
     in-out property <string> stock-error;
+    in-out property <bool> blank; // 開始残高も仕訳も、まだ1件もないか
     in-out property <bool> stock-missing; // 締める年に、年末の在庫が入っていないか
     callback set-stock(string);
     // 専従者給与も、使っていなければ value は 0 で、画面に出さない
@@ -323,6 +324,10 @@ export global Data {
     callback set-theme(bool); // ダークなら true
     callback set-accent(int); // Theme.accents の番号
     callback set-ratio(int, string);
+    // 割合と在庫は、打っている間は覚えておき、欄や画面を離れたら保存する。最後は、保存してある内容
+    callback type-ratio(int, string, string);
+    callback type-stock(string, string);
+    callback keep-typed();
     callback add-ratio(int);
 
     // バックアップ。新しい順

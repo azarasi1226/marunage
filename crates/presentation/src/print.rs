@@ -44,6 +44,9 @@ impl Desk {
 pub fn wire(app: &Rc<App>, data: &Data) {
     let a = app.clone();
     data.on_ask_print(move || {
+        if !a.keep_typed() {
+            return;
+        }
         a.with(|_, data| match data.get_behind() {
             0 => data.invoke_print(),
             behind => match books::remains(&a, data, behind as u16) {

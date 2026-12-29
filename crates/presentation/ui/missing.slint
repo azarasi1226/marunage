@@ -33,7 +33,7 @@ export component MissingPage inherits VerticalLayout {
     property <string> error;
     property <bool> any: Data.rules.length + Data.typos.length + Data.doubles.length > 0;
     property <int> year: Data.year;
-    changed year => { root.picked = -1; Data.mistake-notice = ""; Data.mistake-undo = false; }
+    changed year => { root.picked = -1; }
     function pick(i: int, m: int) {
         root.picked = i;
         root.month = m;

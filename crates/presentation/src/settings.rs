@@ -1,5 +1,5 @@
 //! 設定の、開始残高と家事按分。
-use super::{App, list};
+use super::{App, Typing, list};
 use crate::ui::{Data, Leg, Ratio};
 use application::{Accent, Opening, Result, Theme, format_yen, read_yen};
 use slint::{Model, ModelRc, VecModel};
@@ -107,16 +107,31 @@ pub fn wire(app: &Rc<App>, data: &Data) {
     });
     let a = app.clone();
     data.on_set_ratio(move |account, text| {
-        a.with(|_, data| {
-            // 何も入れずに離れたら、足すのをやめる
-            if text.trim().is_empty() {
-                return a.reload(true);
-            }
-            let saved = a.ledger.borrow_mut().set_ratio(a.year.get(), a.account_id(account), &text);
-            match saved {
-                Ok(()) => a.reload(true),
-                Err(e) => data.set_ratio_error(e.to_string().into()),
-            }
-        });
+        set_ratio(&a, account, &text);
     });
+    let a = app.clone();
+    data.on_type_ratio(move |account, text, saved| {
+        a.typing.replace((text != saved).then_some(Typing::Ratio(account, text)));
+    });
+    let a = app.clone();
+    data.on_keep_typed(move || {
+        a.keep_typed();
+    });
+}
+
+/// 保存できたかを返す
+pub fn set_ratio(app: &App, account: i32, text: &str) -> bool {
+    app.typing.take();
+    // 何も入れずに離れたら、足すのをやめる
+    let saved = if text.trim().is_empty() {
+        Ok(())
+    } else {
+        app.ledger.borrow_mut().set_ratio(app.year.get(), app.account_id(account), text)
+    };
+    let done = saved.is_ok();
+    match saved {
+        Ok(()) => app.reload(true),
+        Err(e) => app.with(|_, data| data.set_ratio_error(e.to_string().into())),
+    }
+    done
 }

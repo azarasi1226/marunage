@@ -32,6 +32,8 @@ component EntryForm inherits Rectangle {
     callback leave(); // 入力の途中でなければ閉じる
     callback copy();
     callback delete();
+    // 新しい仕訳は、そのまま打ち始められるようにする
+    init => { if root.fresh { if Data.entry.date == "" { date.focus(); } else { summary.focus(); } } }
     Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
     VerticalLayout {
         Rectangle {
@@ -43,8 +45,8 @@ component EntryForm inherits Rectangle {
                 padding-left: 8px;
                 padding-right: 16px;
                 spacing: 8px;
-                Center { LineEdit { width: 64px; placeholder-text: "7/31"; text <=> Data.entry.date; edited => { Data.dirty = true; } accepted => { root.save(); } } }
-                Center { horizontal-stretch: 2; preferred-width: 0px; LineEdit { placeholder-text: "摘要"; text <=> Data.entry.summary; edited => { Data.dirty = true; } accepted => { root.save(); } } }
+                Center { date := LineEdit { width: 64px; placeholder-text: "7/31"; text <=> Data.entry.date; edited => { Data.dirty = true; } accepted => { root.save(); } } }
+                Center { horizontal-stretch: 2; preferred-width: 0px; summary := LineEdit { placeholder-text: "摘要"; text <=> Data.entry.summary; edited => { Data.dirty = true; } accepted => { root.save(); } } }
                 Center { horizontal-stretch: 1; preferred-width: 0px; LineEdit { placeholder-text: "取引先"; text <=> Data.entry.partner; edited => { Data.dirty = true; } accepted => { root.save(); } } }
             }
         }
@@ -173,6 +175,8 @@ export component JournalPage inherits VerticalLayout {
         if Data.save-entry(i) {
             root.selected = -1;
             root.adding = false;
+            // Enterだけで、続けて次の仕訳を入れられるようにする
+            if i < 0 { adder.focus(); }
         }
     }
     function delete(i: int) {
@@ -190,7 +194,7 @@ export component JournalPage inherits VerticalLayout {
                 Data.switch-auto(!Data.show-auto);
             }
         } } }
-        Center { Button { text: "仕訳を入れる"; primary: true; enabled: !Data.closed; clicked => { root.add(); } } }
+        Center { adder := Button { text: "仕訳を入れる"; primary: true; enabled: !Data.closed; clicked => { root.add(); } } }
     }
     VerticalLayout {
         padding: 20px;
@@ -201,7 +205,14 @@ export component JournalPage inherits VerticalLayout {
             cancel => { root.adding = false; }
             leave => { if root.can-leave() { root.adding = false; } }
         }
-        VerticalLayout {
+        if Data.blank && !root.adding: Center {
+            vertical-stretch: 1;
+            spacing: 14px;
+            Label { text: "はじめに、" + Data.year + "年1月1日の残高を入れます"; horizontal-alignment: center; }
+            HorizontalLayout { alignment: center; Button { text: "開始残高を入れる"; primary: true; clicked => { root.open-start(); } } }
+            Sub { text: "この年に始めた事業で、残高がなければ、そのまま仕訳を入れられます"; horizontal-alignment: center; }
+        }
+        if !Data.blank || root.adding: VerticalLayout {
             vertical-stretch: 1;
             Row {
                 head: true;

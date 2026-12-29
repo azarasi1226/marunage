@@ -45,8 +45,9 @@ component StockInput inherits LineEdit {
     text: root.saved;
     horizontal-alignment: right;
     label: "年末の在庫";
+    edited(t) => { Data.type-stock(t, root.saved); }
     accepted(t) => { Data.set-stock(t); }
-    changed focused => { if !self.focused && self.text != root.saved { Data.set-stock(self.text); } }
+    changed focused => { if !self.focused { Data.keep-typed(); } }
 }
 
 // 損益計算書の1項目。符号、名前、金額、棒を大きく出し、すぐ下に内訳を並べる。棒が多いと読めないので、内訳は数字だけにする

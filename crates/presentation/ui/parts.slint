@@ -197,12 +197,14 @@ export component Row inherits Rectangle {
     in property <bool> selected;
     in property <bool> head;
     in property <bool> clickable;
+    // 中のボタンに乗っている間は、行の色を付けない
+    in property <bool> quiet;
     // 背景を付けない表。色は選んだ行だけに使う
     in property <bool> plain;
     in property <length> gap: 12px;
     callback clicked();
     min-height: head ? 34px : 44px;
-    background: selected ? Theme.accent-bg : (head && !plain) || (clickable && touch.has-hover) ? Theme.panel : transparent;
+    background: selected ? Theme.accent-bg : (head && !plain) || (clickable && touch.has-hover && !quiet) ? Theme.panel : transparent;
     touch := TouchArea { enabled: root.clickable; mouse-cursor: pointer; clicked => { root.clicked(); } }
     HorizontalLayout { padding-left: root.gap; padding-right: root.gap; spacing: root.gap; @children }
     Line { y: parent.height - 1px; }

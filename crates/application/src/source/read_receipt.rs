@@ -43,7 +43,6 @@ pub struct ReceiptJob {
     /// これより前の年は、もう仕訳を入れられない
     pub(super) first_year: Option<u16>,
     pub(super) year: u16,
-    pub(super) through: Option<u16>,
 }
 
 #[derive(Deserialize)]
@@ -99,7 +98,7 @@ impl ReceiptJob {
             text: [r.shop, r.items].into_iter().flatten().collect::<Vec<_>>().join(" "),
         });
         let mut source = Source::from_receipts(&self.name, &self.digest, &self.path, receipts.collect(), self.today)?;
-        source.choose_year(self.year, self.through)?;
+        source.choose_year(self.year)?;
         if let Some(wallet) = wallet {
             source.choose_account(find_account(&self.accounts, wallet).map_err(|_| Error::NoWallet)?)?;
         }
@@ -132,7 +131,7 @@ impl ReceiptJob {
         if let Some(year) = self.first_year {
             source.drop_before(year)?;
         }
-        source.choose_year(self.year, self.through)?;
+        source.choose_year(self.year)?;
         if kind == SourceKind::Bill {
             source.choose_account(find_account(&self.accounts, self.own)?)?;
         }

@@ -202,23 +202,22 @@ impl Source {
         Ok(())
     }
 
-    /// 取り込む年を決める。その年の行が1つもなければ断る。`through` は、締めている一番新しい年
-    pub fn choose_year(&mut self, year: u16, through: Option<u16>) -> Result<()> {
+    /// 取り込む年を決める。その年の行が1つもなければ、どの年の分かを知らせて断る
+    pub fn choose_year(&mut self, year: u16) -> Result<()> {
         self.year = year;
         if self.items.iter().any(|i| i.is_in(year)) {
             return Ok(());
         }
         let other = self.items.iter().filter_map(|i| i.date).max().map_or(year, Date::year);
-        check_open(through, other)?;
         Err(Error::OtherYear(other))
     }
 
     /// 同じファイルを選び直した。全部却下したか、その年の行をまだ取り込んでいなければ、もう一度仕分けられる
-    pub fn reopen(&mut self, year: u16, through: Option<u16>) -> Result<()> {
+    pub fn reopen(&mut self, year: u16) -> Result<()> {
         if self.state == SourceState::Waiting {
             return Err(if self.year == year { Error::SameFile } else { Error::WaitingIn(self.year) });
         }
-        self.choose_year(year, through)?;
+        self.choose_year(year)?;
         if !self.items.iter().any(|i| i.is_in(year) && !i.done) {
             return Err(Error::SameFile);
         }
@@ -226,7 +225,7 @@ impl Source {
         Ok(())
     }
 
-    /// 仕分ける行だけにする。ほかの年の行と、もう下書きにした行は残しておく
+    /// 仕分ける行だけにする。ほかの年の行と、もう下書きにした行は残しておく。`through` は、締めている一番新しい年
     pub fn take_year(&mut self, through: Option<u16>) -> Result<()> {
         check_open(through, self.year)?;
         self.items.retain(|i| i.is_in(self.year) && !i.done);
@@ -360,31 +359,30 @@ mod tests {
     fn a_file_is_sorted_once() {
         let mut s = source();
         s.year = 2027;
-        assert_eq!(s.reopen(2027, None), Err(Error::SameFile));
+        assert_eq!(s.reopen(2027), Err(Error::SameFile));
         s.state = SourceState::Rejected;
-        s.reopen(2027, None).unwrap();
+        s.reopen(2027).unwrap();
         s.state = SourceState::Sorted;
         s.items.iter_mut().for_each(|i| i.done = true);
-        assert_eq!((s.reopen(2027, None), s.drafts(&[], &[]).err()), (Err(Error::SameFile), Some(Error::SameFile)));
+        assert_eq!((s.reopen(2027), s.drafts(&[], &[]).err()), (Err(Error::SameFile), Some(Error::SameFile)));
     }
 
     #[test]
     fn a_file_is_taken_year_by_year() {
         let mut s = source();
         s.items[2].date = Date::new(2028, 1, 7).ok();
-        assert_eq!(s.clone().choose_year(2026, None), Err(Error::OtherYear(2028)));
-        assert_eq!(s.clone().choose_year(2029, Some(2028)), Err(Error::Closed(2028)));
-        s.choose_year(2028, None).unwrap();
+        assert_eq!(s.clone().choose_year(2026), Err(Error::OtherYear(2028)));
+        s.choose_year(2028).unwrap();
         assert_eq!(s.clone().take_year(Some(2028)), Err(Error::Closed(2028)));
         let mut now = s.clone();
         now.take_year(Some(2027)).unwrap();
         assert_eq!(now.items, s.items[2..]);
-        assert_eq!(s.reopen(2027, None), Err(Error::WaitingIn(2028)));
+        assert_eq!(s.reopen(2027), Err(Error::WaitingIn(2028)));
         // 仕分けたあとは、残りの年の行だけを仕分けられる
         s.items[2].done = true;
         s.state = SourceState::Sorted;
-        assert_eq!(s.reopen(2028, None), Err(Error::SameFile));
-        s.reopen(2027, None).unwrap();
+        assert_eq!(s.reopen(2028), Err(Error::SameFile));
+        s.reopen(2027).unwrap();
         s.take_year(None).unwrap();
         assert_eq!(s.items.len(), 2);
     }

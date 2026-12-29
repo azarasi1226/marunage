@@ -73,7 +73,6 @@ pub struct CsvJob {
     /// 使い始めの年。これより前の行は除く
     first_year: Option<u16>,
     year: u16,
-    through: Option<u16>,
 }
 
 /// 取り込むのは `year` の行だけ。同じファイルを取り込んでいれば断る。まだ仕分けられる行があれば、もう一度仕分けられるようにして `None` を返す
@@ -81,10 +80,9 @@ pub fn start_reading<S>(store: &mut S, file: SourceFile, year: u16, today: Date)
 where
     S: SourceRepository + AccountRepository + HappenedQueryService + OpeningRepository + ClosingRepository + ?Sized,
 {
-    let through = store.closed_through()?;
-    check_open(through, year)?;
+    check_open(store.closed_through()?, year)?;
     if let Some(mut same) = store.same_source(&file.digest)? {
-        same.reopen(year, through)?;
+        same.reopen(year)?;
         store.save_source(&same)?;
         return Ok(None);
     }
@@ -95,7 +93,7 @@ where
         SourceContent::Rows(rows) => {
             let own = find_account(&accounts, role_id(&accounts, Role::OwnerLoan)?)?.clone();
             accounts.retain(is_wallet);
-            ReadJob::Csv(CsvJob { name, digest, rows, wallets: accounts, own, first_year, year, through })
+            ReadJob::Csv(CsvJob { name, digest, rows, wallets: accounts, own, first_year, year })
         }
         SourceContent::Paper(paper) => {
             let own = role_id(&accounts, Role::OwnerLoan)?;
@@ -118,7 +116,6 @@ where
                 own,
                 first_year,
                 year,
-                through,
                 accounts,
             })
         }
@@ -200,7 +197,7 @@ impl CsvJob {
         if let Some(year) = self.first_year {
             source.drop_before(year)?;
         }
-        source.choose_year(self.year, self.through)?;
+        source.choose_year(self.year)?;
         if kind == SourceKind::Bill {
             source.choose_account(&self.own)?;
         }

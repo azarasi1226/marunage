@@ -1,7 +1,7 @@
 use super::{DONE, read_kind};
-use crate::sqlite::{SqliteLedger, closing::closed_through, storage};
+use crate::sqlite::{SqliteLedger, storage};
 use application::{OtherRows, SourceView, SourcesQueryService};
-use domain::{Result, check_open};
+use domain::Result;
 
 impl SourcesQueryService for SqliteLedger {
     fn sources(&self, year: u16) -> Result<Vec<SourceView>> {
@@ -16,15 +16,10 @@ impl SourcesQueryService for SqliteLedger {
             "SELECT CAST(strftime('%Y', i.date) AS INTEGER) y, count(*) FROM source_items i
               WHERE i.source_id = ?1 AND i.date IS NOT NULL AND NOT {DONE} GROUP BY y HAVING y <> ?2 ORDER BY y"
         );
-        let through = closed_through(&self.db)?;
         let read = || -> rusqlite::Result<Vec<_>> {
             let mut years = self.db.prepare_cached(&years)?;
             let mut others = |id: i64| -> rusqlite::Result<Vec<OtherRows>> {
-                let row = |r: &rusqlite::Row| {
-                    let year = r.get(0)?;
-                    let closed = check_open(through, year).is_err();
-                    Ok(OtherRows { year, count: r.get::<_, i64>(1)? as usize, closed })
-                };
+                let row = |r: &rusqlite::Row| Ok(OtherRows { year: r.get(0)?, count: r.get::<_, i64>(1)? as usize });
                 years.query_map((id, year), row)?.collect()
             };
             self.db

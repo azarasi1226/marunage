@@ -30,8 +30,6 @@ pub struct SourceView {
 pub struct OtherRows {
     pub year: u16,
     pub count: usize,
-    /// 締めた年か
-    pub closed: bool,
 }
 
 pub trait SourcesQueryService {

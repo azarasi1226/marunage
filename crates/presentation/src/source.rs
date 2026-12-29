@@ -180,17 +180,12 @@ fn left_out(s: &SourceView) -> String {
 /// ほかの年の分は取り込まないことの知らせ
 fn others(s: &SourceView) -> String {
     let unit = if s.kind == SourceKind::Receipt { "枚" } else { "件" };
-    let say = |closed: bool| {
-        let rows: Vec<_> = s.others.iter().filter(|o| o.closed == closed).collect();
-        let all = rows.iter().map(|o| format!("{}年の{}{unit}", o.year, o.count)).collect::<Vec<_>>().join("と");
-        match &rows[..] {
-            [] => None,
-            _ if closed => Some(format!("{all}は、締めているので取り込めません")),
-            [one] => Some(format!("{all}は、{}年に切り替えて取り込んでください", one.year)),
-            _ => Some(format!("{all}は、その年に切り替えて取り込んでください")),
-        }
-    };
-    [say(true), say(false)].into_iter().flatten().collect::<Vec<_>>().join("。")
+    let all = s.others.iter().map(|o| format!("{}年の{}{unit}", o.year, o.count)).collect::<Vec<_>>().join("と");
+    match &s.others[..] {
+        [] => String::new(),
+        [one] => format!("{all}は、{}年に切り替えて取り込んでください", one.year),
+        _ => format!("{all}は、その年に切り替えて取り込んでください"),
+    }
 }
 
 /// 明細は件数、領収書は金額

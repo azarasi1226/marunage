@@ -222,7 +222,7 @@ fn a_file_across_years_is_taken_year_by_year() {
     let file = d.read("mix.csv", mixed, &ai(LAYOUT)).unwrap().unwrap();
     let s = d.first();
     assert_eq!((s.count, s.total, s.from.as_str(), s.others.len()), (2, 1200, "2027-01-08", 1));
-    assert_eq!((s.others[0].year, s.others[0].count, s.others[0].closed), (2026, 1, false));
+    assert_eq!((s.others[0].year, s.others[0].count), (2026, 1));
     assert!(d.ledger.sources(2026).unwrap().is_empty());
     assert_eq!(d.read_in(2026, "mix.csv", mixed, &ai("")), Err(Error::WaitingIn(2027)));
     let script = ai(SORTED);
@@ -239,7 +239,8 @@ fn a_file_across_years_is_taken_year_by_year() {
     let back = EntryInput { date: "2026/12/28".into(), ..old.clone() };
     assert_eq!(d.ledger.edit_draft(&set.drafts[0].draft, 2027, &back, &[]), Err(Error::Closed(2026)));
     let only = "日付,内容,出金,入金\n2026/12/5,ﾔﾁﾝ,100,\n";
-    assert_eq!(d.read("old.csv", only, &ai(LAYOUT)), Err(Error::Closed(2026)));
+    assert_eq!(d.read("old.csv", only, &ai(LAYOUT)), Err(Error::OtherYear(2026)));
+    assert_eq!(d.read_in(2026, "old.csv", only, &ai(LAYOUT)), Err(Error::Closed(2026)));
     d.ledger.reopen(2026).unwrap();
 
     // 却下した行は戻さない

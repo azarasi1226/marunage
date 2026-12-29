@@ -75,8 +75,7 @@ pub fn wire(window: &AppWindow, review: &Rc<Review>, turn: impl Fn(i32) + 'stati
         if window.global::<YearData>().get_year() == year {
             return;
         }
-        window.set_selected(-1);
-        window.set_adding(false);
+        window.global::<JournalData>().invoke_close();
         let (source, mistakes) = (window.global::<SourceData>(), window.global::<MistakeData>());
         let mut other = other.borrow_mut();
         chat::turn(&window, &mut other.talks);

@@ -2,7 +2,6 @@
 import { ScrollView } from "std-widgets.slint";
 import { AccountSelect } from "accounts.slint";
 import { Data } from "data.slint";
-import { JournalData } from "journal.slint";
 import { Bar, Button, Center, Label, Line, LineEdit, Row, Sub, Tabs, Theme, Yen } from "parts.slint";
 import { PrintData } from "print.slint";
 import { MonthSelect } from "select.slint";
@@ -91,7 +90,6 @@ component Term inherits VerticalLayout {
     in property <color> ink;
     in property <Figure> figure;
     in property <[Figure]> parts;
-    in property <float> full;
     in property <float> start;
     in property <float> end;
     in property <color> rest: transparent;
@@ -143,12 +141,11 @@ component Profit inherits VerticalLayout {
         min-height: 0px;
         terms := VerticalLayout {
             alignment: start;
-            Term { sign: "+"; ink: Theme.add; full: root.full; figure: BooksData.sales; end: BooksData.sales.value / root.full; open(id) => { root.open(id); } }
+            Term { sign: "+"; ink: Theme.add; figure: BooksData.sales; end: BooksData.sales.value / root.full; open(id) => { root.open(id); } }
             if BooksData.uses-stock: Line { }
             if BooksData.uses-stock: Term {
                 sign: BooksData.goods.value < 0 ? "+" : "−";
                 ink: BooksData.goods.value < 0 ? Theme.add : Theme.remove;
-                full: root.full;
                 figure: BooksData.goods;
                 open(id) => { root.open(id); }
                 parts: BooksData.goods-parts;
@@ -159,7 +156,6 @@ component Profit inherits VerticalLayout {
             Term {
                 sign: "−";
                 ink: Theme.remove;
-                full: root.full;
                 figure: BooksData.cost;
                 open(id) => { root.open(id); }
                 parts: BooksData.costs;
@@ -170,7 +166,6 @@ component Profit inherits VerticalLayout {
             if BooksData.family.value > 0: Term {
                 sign: "−";
                 ink: Theme.remove;
-                full: root.full;
                 figure: BooksData.family;
                 open(id) => { root.open(id); }
                 start: 1 - root.out / root.full;
@@ -189,7 +184,6 @@ component Profit inherits VerticalLayout {
     Rectangle { height: 2px; background: Theme.ink; }
     Term {
         ink: BooksData.gain.value < 0 ? Theme.remove : Theme.add;
-        full: root.full;
         figure: BooksData.gain;
         // 黒字なら、引いた分を薄く敷いて残りを出す。赤字なら、売上を薄く敷いてはみ出した分を出す
         rest: root.out == 0 ? transparent : BooksData.gain.value < 0 ? Theme.add.with-alpha(0.25) : Theme.remove.with-alpha(0.25);
@@ -269,7 +263,7 @@ component Balance inherits HorizontalLayout {
 export component BooksPage inherits VerticalLayout {
     in-out property <int> tab;
     in-out property <int> account: BooksData.ledger;
-    callback open-entry(int); // 仕訳の一覧の行
+    callback open-entry(int); // 仕訳の番号
     property <int> month;
     property <[Posting]> postings: BooksData.postings(root.account, root.month);
     function open(id: int) {
@@ -310,7 +304,7 @@ export component BooksPage inherits VerticalLayout {
                         height: 44px;
                         plain: true;
                         clickable: p.no != 0 && !YearData.closed;
-                        clicked => { root.open-entry(JournalData.find-entry(p.no)); }
+                        clicked => { root.open-entry(p.no); }
                         Label { text: p.date; width: 44px; }
                         Label { text: p.summary; horizontal-stretch: 1; min-width: 0px; }
                         Label { text: p.other; width: 90px; }

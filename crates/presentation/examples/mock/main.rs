@@ -3,7 +3,7 @@
 //! AIは 0=なし 1=あり 2=なしで下書きが残っている
 #![cfg_attr(windows, windows_subsystem = "windows")]
 use presentation::ui::*;
-use review::{Need, Review, State};
+use review::{Review, State};
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
 mod accounts;
@@ -22,11 +22,13 @@ fn main() -> Result<(), slint::PlatformError> {
     let window = AppWindow::new()?;
     let args: Vec<i32> = std::env::args().skip(1).filter_map(|a| a.parse().ok()).collect();
     let arg = |i: usize, default| args.get(i).copied().unwrap_or(default);
-    window.set_page(arg(0, 0));
+    let pages = [Page::Review, Page::Journal, Page::Mistakes, Page::Books, Page::Source, Page::Settings];
+    window.set_page(pages[arg(0, 0) as usize]);
     window.set_tab(arg(1, 0));
     window.set_chat(arg(2, 1) == 1);
-    window.set_adding(arg(3, 0) == 1);
-    window.set_selected(arg(4, -1));
+    let journal = window.global::<JournalData>();
+    journal.set_adding(arg(3, 0) == 1);
+    journal.set_selected(arg(4, -1));
     window.set_theme(arg(5, 0));
     window.global::<Data>().set_complete(true);
 
@@ -82,13 +84,13 @@ fn main() -> Result<(), slint::PlatformError> {
 
 /// AIを一度も使っていない人。下書きは、手で帳簿に入れたことにする
 fn without_ai(window: &AppWindow, state: &mut State) {
-    state.done.extend(state.orders.drain(..).flat_map(|o| o.drafts).filter(|d| d.need != Need::Month));
+    state.done.extend(state.orders.drain(..).flat_map(|o| o.drafts).filter(|d| d.need != Need::Amount));
     let source = window.global::<SourceData>();
     source.set_files(ModelRc::new(VecModel::from_iter(source.get_files().iter().take(1))));
     let chat = window.global::<ChatData>();
     chat.get_chats().as_any().downcast_ref::<VecModel<Chat>>().expect("チャットの一覧").clear();
     chat.invoke_start_new();
-    if window.get_page() == 0 {
-        window.set_page(1);
+    if window.get_page() == Page::Review {
+        window.set_page(Page::Journal);
     }
 }

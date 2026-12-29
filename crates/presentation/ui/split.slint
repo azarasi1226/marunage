@@ -6,7 +6,7 @@ import { Divider, LineEdit, Sub, Theme } from "parts.slint";
 export struct Leg { account: int, amount: string }
 
 export global SplitData {
-    // 入力中の科目と金額。仕訳の画面と、下書きを直す窓で使う。side は 0=借方 1=貸方
+    // 入力中の科目と金額。仕訳の画面と、承認待ちのカードで使う。side は 0=借方 1=貸方
     in-out property <[Leg]> debits;
     in-out property <[Leg]> credits;
     in-out property <string> gap; // 借方と貸方の合計が違うときの差

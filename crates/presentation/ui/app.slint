@@ -3,13 +3,13 @@ import { AiData } from "ai.slint";
 import { BackupData, RestoreDialog } from "backup.slint";
 import { BooksData, BooksPage } from "books.slint";
 import { ChatData, ChatEdge, ChatPanel } from "chat.slint";
-import { Data } from "data.slint";
+import { Data, Page } from "data.slint";
 import { SourceData, SourcePage } from "source.slint";
 import { JournalData, JournalPage } from "journal.slint";
 import { ThemeData } from "theme.slint";
 import { MistakeData, MistakePage } from "mistake.slint";
 import { OpeningData } from "opening.slint";
-import { Button, Center, Count, RenameOutside, Theme } from "parts.slint";
+import { Button, Center, Count, Divider, RenameOutside, Theme } from "parts.slint";
 import { PrintData, PrintDialog, PrintView } from "print.slint";
 import { RatioData } from "ratio.slint";
 import { ClearDialog, ReviewData, ReviewPage } from "review.slint";
@@ -17,29 +17,30 @@ import { SettingsPage } from "settings.slint";
 import { SplitData } from "split.slint";
 import { BehindStrip, CloseDialog, ClosedStrip, ReopenDialog, YearData } from "year.slint";
 
-export { Data, YearData, AccountData, SplitData, JournalData, ReviewData, MistakeData, BooksData, PrintData, SourceData, OpeningData, RatioData, ThemeData, BackupData, AiData, ChatData }
+export { Page, Data, YearData, AccountData, SplitData, JournalData, ReviewData, MistakeData, BooksData, PrintData, SourceData, OpeningData, RatioData, ThemeData, BackupData, AiData, ChatData }
+
+// 左のメニューの1行。icon=24×24の枠に描く線 inner=上のメニューの中に入るもの tip=AIをつなぐ前に乗せたときの説明
+struct MenuItem { page: Page, text: string, icon: string, inner: bool, tip: string }
 
 component NavItem inherits Rectangle {
-    in property <string> text;
-    in property <string> icon; // 24×24の枠に描く線
+    in property <MenuItem> item;
     in property <int> count;
     in property <bool> current;
     in property <bool> needs-ai; // AIをつなぐまで使えない
     in property <bool> named; // 名前にAIと書いてあるので、AIの印は要らない
-    in property <bool> inner; // 上のメニューの中に入るもの
     out property <bool> has-hover: area.has-hover;
     callback clicked();
     height: 42px;
     // 上のメニューの記号の真下から線を下ろす
-    if root.inner: Rectangle { x: 21px; y: -4px; width: 1px; height: root.height + 4px; background: Theme.line; }
+    if root.item.inner: Rectangle { x: 21px; y: -4px; width: 1px; height: root.height + 4px; background: Theme.line; }
     Rectangle {
-        x: root.inner ? 32px : 0px;
+        x: root.item.inner ? 32px : 0px;
         width: root.width - self.x;
         border-radius: 6px;
         background: root.current ? Theme.accent-bg : area.has-hover ? Theme.line : transparent;
     }
     HorizontalLayout {
-        padding-left: root.inner ? 40px : 10px;
+        padding-left: root.item.inner ? 40px : 10px;
         padding-right: 10px;
         spacing: 8px;
         VerticalLayout {
@@ -49,12 +50,12 @@ component NavItem inherits Rectangle {
                 height: 22px;
                 viewbox-width: 24;
                 viewbox-height: 24;
-                commands: root.icon;
+                commands: root.item.icon;
                 stroke: root.current ? Theme.accent : Theme.sub;
                 stroke-width: 1.6px;
             }
         }
-        Text { text: root.text; color: root.current ? Theme.accent : root.needs-ai ? Theme.sub : Theme.ink; font-weight: root.current ? 700 : 400; vertical-alignment: center; horizontal-stretch: 1; }
+        Text { text: root.item.text; color: root.current ? Theme.accent : root.needs-ai ? Theme.sub : Theme.ink; font-weight: root.current ? 700 : 400; vertical-alignment: center; horizontal-stretch: 1; }
         if root.needs-ai && !root.named: VerticalLayout {
             alignment: center;
             Rectangle {
@@ -135,42 +136,36 @@ export component AppWindow inherits Window {
         : Platform.os == OperatingSystemType.macos ? "Hiragino Sans" : "Noto Sans CJK JP";
     background: Theme.page;
 
-    // メニューの記号。重なる紙にチェック、鉛筆、虫眼鏡、開いた本、受け皿への矢印
-    property <[string]> icons: [
-        "M 16.5 3 H 3 V 16.5 M 7.5 7.5 H 21 V 21 H 7.5 Z M 10.8 14.4 L 13.4 17 L 18 11.8",
-        "M 5 19 L 5.8 15.2 L 15.8 5.2 L 18.8 8.2 L 8.8 18.2 Z M 13.6 7.4 L 16.6 10.4",
-        "M 10.5 3.5 A 7 7 0 1 1 10.49 3.5 Z M 15.6 15.6 L 21 21",
-        "M 12 6.5 C 10 5 7 4.8 4 5 V 18 C 7 17.8 10 18 12 19.5 C 14 18 17 17.8 20 18 V 5 C 17 4.8 14 5 12 6.5 Z M 12 6.5 V 19.5",
-        "M 12 4 V 14.7 M 7.8 10.5 L 12 14.7 L 16.2 10.5 M 4.5 15 V 19.5 H 19.5 V 15",
+    // 仕訳の中に、承認待ち、AIまるなげ、ミスチェックを入れる。記号は、鉛筆、重なる紙にチェック、受け皿への矢印、虫眼鏡、開いた本
+    property <[MenuItem]> menu: [
+        { page: Page.journal, text: "仕訳", icon: "M 5 19 L 5.8 15.2 L 15.8 5.2 L 18.8 8.2 L 8.8 18.2 Z M 13.6 7.4 L 16.6 10.4" },
+        { page: Page.review, text: "承認待ち", inner: true, tip: "AIが作った下書きを、まとめて承認できます。", icon: "M 16.5 3 H 3 V 16.5 M 7.5 7.5 H 21 V 21 H 7.5 Z M 10.8 14.4 L 13.4 17 L 18 11.8" },
+        { page: Page.source, text: "AIまるなげ", inner: true, tip: "1年分の明細や領収書を入れると、AIが科目まで選んで下書きにします。", icon: "M 12 4 V 14.7 M 7.8 10.5 L 12 14.7 L 16.2 10.5 M 4.5 15 V 19.5 H 19.5 V 15" },
+        { page: Page.mistakes, text: "ミスチェック", inner: true, icon: "M 10.5 3.5 A 7 7 0 1 1 10.49 3.5 Z M 15.6 15.6 L 21 21" },
+        { page: Page.books, text: "帳簿と決算書", icon: "M 12 6.5 C 10 5 7 4.8 4 5 V 18 C 7 17.8 10 18 12 19.5 C 14 18 17 17.8 20 18 V 5 C 17 4.8 14 5 12 6.5 Z M 12 6.5 V 19.5" },
     ];
-    // AIの要るメニューに乗せたときの説明
-    property <int> tip: -1;
+    property <string> tip; // いま出している説明
     property <length> tip-y;
+    function open(to: Page, on: int) {
+        root.tab = on;
+        root.page = to;
+    }
     // AIは設定の「AI」でつなぐ
     function open-ai() {
-        root.tab = 3;
-        root.page = 5;
+        root.open(Page.settings, 3);
     }
-    in-out property <int> page;
+    in-out property <Page> page;
     in-out property <int> tab;
-    in-out property <bool> chat: true;
-    in-out property <bool> adding;
-    in-out property <int> selected: -1;
-    // ミスチェックから仕訳を入れに行き、終わったら同じところに戻る
-    property <bool> returning;
-    property <length> place;
+    in-out property <bool> chat;
     in-out property <int> theme <=> Theme.chosen;
     in-out property <int> accent <=> Theme.picked;
     changed theme => { Theme.apply(); }
     changed page => { Data.keep-typed(); }
     changed tab => { Data.keep-typed(); }
     function move-year(to: int) {
-        // 仕訳の入力の途中なら、切り替えずに知らせる
-        if root.page == 1 && (root.adding || root.selected >= 0) && SplitData.dirty {
-            JournalData.error = "先に保存するか、やめてください";
-        } else {
-            YearData.switch-year(to);
-        }
+        // 直しかけのカードは保存する。仕訳の入力の途中なら、切り替えずに知らせる
+        Data.keep-typed();
+        if JournalData.can-leave() { YearData.switch-year(to); } else { root.page = Page.journal; }
     }
     // 作られて最初の1回だけ true。画面ファイルを直して作り直されたことを知るため
     private property <bool> known;
@@ -191,77 +186,83 @@ export component AppWindow inherits Window {
                 padding: 12px;
                 spacing: 4px;
                 YearSwitch { move(to) => { root.move-year(to); } }
-                // 仕訳の中に、承認待ち、AIまるなげ、ミスチェックを入れる
-                for i in [1, 0, 4, 2, 3]: item := NavItem {
-                    text: ["承認待ち", "仕訳", "ミスチェック", "帳簿と決算書", "AIまるなげ"][i];
-                    inner: i == 4 || i == 0 || i == 2;
-                    named: i == 4;
-                    icon: root.icons[i];
+                for m in root.menu: item := NavItem {
+                    item: m;
+                    named: m.page == Page.source;
                     // 承認待ちは、下書きが残っている間はAIがなくても使える
-                    needs-ai: !AiData.connected && !AiData.finding && (i == 4 || (Data.complete && i == 0 && ReviewData.waiting == 0 && root.page != 0));
-                    property <bool> tip: self.needs-ai && self.has-hover;
-                    changed tip => {
-                        if tip { root.tip-y = item.absolute-position.y; root.tip = i; } else if root.tip == i { root.tip = -1; }
+                    needs-ai: !AiData.connected && !AiData.finding && (m.page == Page.source || (Data.complete && m.page == Page.review && ReviewData.waiting == 0 && root.page != Page.review));
+                    property <bool> tipped: self.needs-ai && self.has-hover;
+                    changed tipped => {
+                        if tipped { root.tip-y = item.absolute-position.y; root.tip = m.tip; } else if root.tip == m.tip { root.tip = ""; }
                     }
-                    count: i == 0 ? ReviewData.waiting : i == 2 ? MistakeData.missing + MistakeData.typos.length + MistakeData.doubles.length : 0;
-                    current: root.page == i;
+                    count: m.page == Page.review ? ReviewData.waiting : m.page == Page.mistakes ? MistakeData.missing + MistakeData.typos.length + MistakeData.doubles.length : 0;
+                    current: root.page == m.page;
                     clicked => {
                         if self.needs-ai {
-                            root.tip = -1;
+                            root.tip = "";
                             root.open-ai();
                         } else {
-                            root.tab = 0;
-                            root.page = i;
+                            root.open(m.page, 0);
                         }
                     }
                 }
                 Rectangle { vertical-stretch: 1; }
                 Rectangle {
                     height: 42px;
-                    SettingsButton { x: 0; current: root.page == 5; clicked => { root.tab = 0; root.page = 5; } }
+                    SettingsButton { x: 0; current: root.page == Page.settings; clicked => { root.open(Page.settings, 0); } }
                     if !AiData.connected && !AiData.finding: Center { x: parent.width - self.width; width: self.preferred-width; height: 100%; Button { text: "AIをつなぐ"; clicked => { root.open-ai(); } } }
                 }
             }
         }
-        Rectangle { width: 1px; background: Theme.line; }
+        Divider { }
         VerticalLayout {
             horizontal-stretch: 1;
             if Data.fault != "": Text { text: Data.fault; color: Theme.remove; font-weight: 700; wrap: word-wrap; horizontal-alignment: center; }
-            if YearData.closed && root.page != 5: ClosedStrip { }
-            if YearData.behind > 0 && YearData.late && root.page == 3: BehindStrip { }
-            if root.page == 0: ReviewPage { }
-            if root.page == 1: JournalPage { room: root.width - 218px - (root.chat && AiData.connected ? 340px : 48px); returning <=> root.returning; finished => { root.page = 2; } adding <=> root.adding; selected <=> root.selected; open-shares => { root.tab = 2; root.page = 5; } open-stock => { root.tab = 0; root.page = 3; } open-start => { root.tab = 0; root.page = 5; } }
-            if root.page == 2: MistakePage { place <=> root.place; enter(row, month) => {
-                    // ほかの仕訳を打っている途中なら、消さずに知らせる
-                    if (root.adding || root.selected >= 0) && !root.returning && SplitData.dirty {
-                        JournalData.error = "先に保存するか、やめてください";
-                    } else {
+            if YearData.closed && root.page != Page.settings: ClosedStrip { }
+            if YearData.behind > 0 && YearData.late && root.page == Page.books: BehindStrip { }
+            if root.page == Page.review: ReviewPage { }
+            if root.page == Page.journal: JournalPage {
+                room: root.width - 218px - (root.chat && AiData.connected ? 340px : 48px);
+                finished => { root.page = Page.mistakes; }
+                open-shares => { root.open(Page.settings, 2); }
+                open-stock => { root.open(Page.books, 0); }
+                open-start => { root.open(Page.settings, 0); }
+            }
+            if root.page == Page.mistakes: MistakePage {
+                enter(row, month) => {
+                    if JournalData.returning || JournalData.can-leave() {
+                        JournalData.close();
                         MistakeData.enter-month(row, month);
-                        root.selected = -1;
-                        root.adding = true;
-                        root.returning = true;
+                        JournalData.adding = true;
+                        JournalData.returning = true;
                     }
-                    root.page = 1;
-                } }
-            if root.page == 3: BooksPage {
+                    root.page = Page.journal;
+                }
+            }
+            if root.page == Page.books: BooksPage {
                 tab <=> root.tab;
-                open-entry(i) => {
+                open-entry(no) => {
+                    if !JournalData.can-leave() {
+                        root.page = Page.journal;
+                        return;
+                    }
+                    let i = JournalData.find-entry(no);
                     if i >= 0 {
+                        JournalData.close();
                         JournalData.open-entry(JournalData.entries[i]);
-                        root.adding = false;
-                        root.selected = i;
-                        root.page = 1;
+                        JournalData.selected = i;
+                        root.page = Page.journal;
                     }
                 }
             }
-            if root.page == 4: SourcePage { }
-            if root.page == 5: SettingsPage { tab <=> root.tab; }
+            if root.page == Page.source: SourcePage { }
+            if root.page == Page.settings: SettingsPage { tab <=> root.tab; }
         }
-        if AiData.connected: Rectangle { width: 1px; background: Theme.line; }
+        if AiData.connected: Divider { }
         if root.chat && AiData.connected: ChatPanel { width: 340px; close => { root.chat = false; } connect => { root.open-ai(); } }
         if !root.chat && AiData.connected: ChatEdge { clicked => { root.chat = true; } }
     }
-    if root.tip >= 0: Rectangle {
+    if root.tip != "": Rectangle {
         x: 214px;
         y: root.tip-y - 4px;
         width: 330px;
@@ -273,7 +274,7 @@ export component AppWindow inherits Window {
         tip-box := VerticalLayout {
             padding: 12px;
             spacing: 4px;
-            Text { text: root.tip == 0 ? "AIが作った下書きを、まとめて承認できます。" : "1年分の明細や領収書を入れると、AIが科目まで選んで下書きにします。"; color: Theme.ink; wrap: word-wrap; }
+            Text { text: root.tip; color: Theme.ink; wrap: word-wrap; }
             Text { text: "AIをつなぐと使えます"; color: Theme.accent; font-size: 13px; font-weight: 700; }
         }
     }

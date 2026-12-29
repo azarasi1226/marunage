@@ -1,14 +1,25 @@
 //! 借方と貸方の、科目と金額の入力。
+use super::App;
 use super::ui::{AppWindow, Leg, SplitData};
-use application::read_yen;
+use application::{LineInput, Side, read_yen};
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
-/// 入力欄に、借方と貸方を入れる
+/// 入力欄に、借方と貸方を入れる。まだ書き換えていないことにする
 pub fn put(window: &AppWindow, debits: ModelRc<Leg>, credits: ModelRc<Leg>) {
     let data = window.global::<SplitData>();
     data.set_debits(debits);
     data.set_credits(credits);
     data.set_gap("".into());
+    data.set_dirty(false);
+    data.set_amount_first(false);
+}
+
+/// 入力欄にある明細
+pub(crate) fn lines(app: &App, window: &AppWindow) -> Vec<LineInput> {
+    let data = window.global::<SplitData>();
+    let line = |side| move |l: Leg| LineInput { side, account_id: app.account_id(l.account), amount: l.amount.into() };
+    let debits = data.get_debits().iter().map(line(Side::Debit)).collect::<Vec<_>>();
+    debits.into_iter().chain(data.get_credits().iter().map(line(Side::Credit))).collect()
 }
 
 /// ほかで使っている間、よけておく入力

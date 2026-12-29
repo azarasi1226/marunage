@@ -6,8 +6,6 @@ use infrastructure::{ClaudeCode, LocalFiles, PdfPrinter};
 use std::{env::consts::EXE_SUFFIX, error::Error, sync::Arc};
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let now = jiff::ZonedDateTime::now();
-    let today = presentation::Today { year: now.year() as u16, month: now.month() as u8, day: now.day() as u8 };
     let book = bootstrap::book();
     // AIは、隣にあるMCPサーバーを通して同じ帳簿を読む
     let server = std::env::current_exe()?.with_file_name(format!("marunage-mcp{EXE_SUFFIX}"));
@@ -17,6 +15,6 @@ fn main() -> Result<(), Box<dyn Error>> {
         Arc::new(ai),
         Arc::new(LocalFiles),
         Arc::new(PdfPrinter),
-        today,
+        bootstrap::today()?,
     )
 }

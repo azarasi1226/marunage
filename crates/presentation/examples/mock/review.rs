@@ -9,14 +9,6 @@ pub const ADD: usize = 1;
 const CHANGE: usize = 2;
 const DELETE: usize = 3;
 
-#[derive(Clone, Copy, PartialEq)]
-pub enum Need {
-    None,
-    Account,
-    Duplicate,
-    Month,
-}
-
 /// 下書き1件。1枚のカードになる
 #[derive(Clone)]
 pub struct Draft {
@@ -39,7 +31,7 @@ impl Draft {
         if self.need == Need::None { self.kind } else { REVIEW }
     }
     pub fn same_row(&self, other: &Self) -> bool {
-        let key = |d: &Self| (d.group(), d.name.clone(), d.need as i32, d.split.line(), d.before.clone());
+        let key = |d: &Self| (d.group(), d.name.clone(), d.need, d.split.line(), d.before.clone());
         key(self) == key(other)
     }
     pub fn card(&self) -> Card {
@@ -47,8 +39,8 @@ impl Draft {
         Card {
             id: self.id,
             kind: self.group() as i32,
-            need: self.need as i32,
-            twin: if self.need == Need::Duplicate { "6/10 SUICA".into() } else { "".into() },
+            need: self.need,
+            twin: if self.need == Need::Twin { "6/10 SUICA".into() } else { "".into() },
             paper: false,
             alert: self.alert.into(),
             name: self.name.as_str().into(),
@@ -235,8 +227,8 @@ pub fn card() -> Vec<Vec<Draft>> {
             "科目が不明",
             spread("オンラインストア", "科目が不明 / 未払金", "買った物が書かれていない", 8, 16, 1850, 640),
         ),
-        asking(Need::Duplicate, "二重かも", twice),
-        asking(Need::Month, "抜けている", vec![gap]),
+        asking(Need::Twin, "二重かも", twice),
+        asking(Need::Amount, "抜けている", vec![gap]),
         power,
         spread("携帯電話", "通信費 / 未払金", "去年も同じ科目", 12, 20, 4980, 0),
         spread("モバイルSUICA", "旅費交通費 / 未払金", "去年も同じ科目", 24, 3, 3000, 500),
@@ -360,12 +352,14 @@ pub fn wire(window: &AppWindow, review: &Rc<Review>) {
         format!("{}件を「{name}」にしました", ids.len())
     };
     let r = review.clone();
-    data.on_choose_account(move |id, name| r.act(&|s| choose(s, &[id], &name)));
+    let names = chosen(window);
+    data.on_choose_account(move |id, account| r.act(&|s| choose(s, &[id], &names(account))));
     let r = review.clone();
-    data.on_choose_bundle(move |id, name| {
+    let names = chosen(window);
+    data.on_choose_bundle(move |id, account| {
         r.act(&|s| {
             let row = s.row(id);
-            choose(s, &row, &name)
+            choose(s, &row, &names(account))
         });
     });
     let r = review.clone();
@@ -466,19 +460,19 @@ pub fn wire(window: &AppWindow, review: &Rc<Review>) {
     data.on_open_set(move |set| {
         // 見本の依頼は、どれも2027年の分
         weak.unwrap().global::<YearData>().invoke_switch_year(2027);
-        weak.unwrap().set_page(0);
+        weak.unwrap().set_page(Page::Review);
         r.act(&|s| {
             s.current = s.orders.iter().position(|o| set == o.id).unwrap_or(s.current);
             String::new()
         });
     });
     let (weak, r) = (window.as_weak(), review.clone());
-    data.on_open_draft(move |row, month| {
+    window.global::<MistakeData>().on_open_draft(move |row, month| {
         let window = weak.unwrap();
         let data = window.global::<ReviewData>();
         let rule = window.global::<MistakeData>().get_rules().row_data(row as usize).unwrap();
         r.act(&|s| {
-            let hit = |d: &Draft| d.need != Need::Month && d.is(&rule.name, month as usize);
+            let hit = |d: &Draft| d.need != Need::Amount && d.is(&rule.name, month as usize);
             if let Some(i) = s.orders.iter().position(|o| o.drafts.iter().any(hit)) {
                 s.current = i;
                 data.set_focus(s.drafts().iter().find(|d| hit(d)).unwrap().id);
@@ -486,8 +480,17 @@ pub fn wire(window: &AppWindow, review: &Rc<Review>) {
             String::new()
         });
         layout::reveal(&window, data.get_focus());
-        window.set_page(0);
+        window.set_page(Page::Review);
     });
+}
+
+/// 選んだ科目の名前。事業と関係なければ -1
+fn chosen(window: &AppWindow) -> impl Fn(i32) -> String + 'static {
+    let weak = window.as_weak();
+    move |id| {
+        let account = weak.unwrap().global::<AccountData>().get_accounts().row_data(id as usize);
+        account.map_or("事業と関係ない".into(), |a| a.name.into())
+    }
 }
 
 fn render(window: &AppWindow, state: &State, notice: &str) {
@@ -518,7 +521,7 @@ fn render(window: &AppWindow, state: &State, notice: &str) {
     // 見本のチャットと、締めるときに知らせる残りの件数は、2027年の分
     let last = window.global::<YearData>().get_year() == 2027;
     if last {
-        window.global::<YearData>().set_last_waiting(data.get_waiting());
+        window.global::<YearData>().set_left_waiting(data.get_waiting());
         chat::show_waiting(window, state);
     }
 
@@ -526,7 +529,7 @@ fn render(window: &AppWindow, state: &State, notice: &str) {
     for rule in window.global::<MistakeData>().get_rules().iter() {
         for m in 0..rule.months.row_count() {
             let waiting =
-                state.orders.iter().flat_map(|o| &o.drafts).any(|d| d.need != Need::Month && d.is(&rule.name, m));
+                state.orders.iter().flat_map(|o| &o.drafts).any(|d| d.need != Need::Amount && d.is(&rule.name, m));
             let done = state.done.iter().any(|d| d.is(&rule.name, m));
             let now = match rule.months.row_data(m).unwrap() {
                 2 | 3 if waiting => 2,
@@ -561,7 +564,7 @@ fn group<'a>(drafts: impl Iterator<Item = &'a Draft>) -> Group {
     let bundles: Vec<_> = rows.iter_mut().map(bundle).collect();
     Group {
         count: bundles.iter().map(|b| b.count).sum(),
-        twins: bundles.iter().filter(|b| b.face.need == Need::Duplicate as i32).map(|b| b.count).sum(),
+        twins: bundles.iter().filter(|b| b.face.need == Need::Twin).map(|b| b.count).sum(),
         privates: 0,
         all_checked: bundles.iter().all(|b| b.picked == b.count),
         bundles: ModelRc::new(VecModel::from(bundles)),

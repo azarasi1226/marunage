@@ -1,8 +1,8 @@
 //! チャット。年ごとに分かれる。AIは別のスレッドで動かし、届いたものを少しずつ画面に出す。
 use super::{App, day, list, sync};
 use crate::ui::{AppWindow, Chat, ChatData, Message as Row};
-use application::{Ai, ChatView, Date, Error, Heard, Message, Prompt, Result};
-use slint::{ComponentHandle, Timer, TimerMode, VecModel};
+use application::{Ai, ChatView, Error, Heard, Message, Prompt, Result};
+use slint::{ComponentHandle, Timer, VecModel};
 use std::{
     collections::BTreeMap,
     rc::Rc,
@@ -12,7 +12,6 @@ use std::{
         mpsc::{Receiver, channel},
     },
     thread::{self, JoinHandle},
-    time::Duration,
 };
 
 #[derive(Default)]
@@ -109,7 +108,7 @@ impl Desk {
     }
 }
 
-pub(crate) fn show(app: &App, window: &AppWindow) -> Result<()> {
+pub fn show(app: &App, window: &AppWindow) -> Result<()> {
     let data = window.global::<ChatData>();
     let ledger = app.ledger.borrow();
     let mut desk = app.chat.borrow_mut();
@@ -181,7 +180,7 @@ fn pulse(app: &App) {
         }
     }
     if changed {
-        update(app);
+        app.redraw(show);
     }
     let desk = app.chat.borrow();
     if desk.talks.values().all(|t| t.run.is_none()) {
@@ -201,26 +200,8 @@ fn keep_writing(app: &App, year: u16) {
     }
 }
 
-fn update(app: &App) {
-    app.with(|window| {
-        if let Err(e) = show(app, window) {
-            app.fault(e);
-        }
-    });
-}
-
-fn listen(app: &Rc<App>) {
-    let timer = app.chat.borrow().pulse.clone();
-    let a = Rc::downgrade(app);
-    timer.start(TimerMode::Repeated, Duration::from_millis(50), move || {
-        if let Some(app) = a.upgrade() {
-            pulse(&app);
-        }
-    });
-}
-
 /// どの年のAIも止める
-pub(crate) fn stop_all(app: &App) {
+pub fn stop_all(app: &App) {
     let years: Vec<u16> = app.chat.borrow().talks.keys().copied().collect();
     years.into_iter().for_each(|year| stop(app, year));
 }
@@ -243,38 +224,37 @@ fn open(app: &App, id: Option<i64>) {
     talk.open = id;
     talk.failed = None;
     drop(desk);
-    update(app);
+    app.redraw(show);
     app.with(|window| window.global::<ChatData>().set_listing(false));
 }
 
 fn send(app: &Rc<App>, text: &str) -> Result<()> {
     let year = app.year.get();
     stop(app, year);
-    let today = Date::new(app.today.year, app.today.month, app.today.day)?;
     let at = app.chat.borrow_mut().talk(year).open;
-    let (id, prompt) = app.ledger.borrow_mut().ask_ai(at, text, year, today)?;
+    let (id, prompt) = app.ledger.borrow_mut().ask_ai(at, text, year, app.today)?;
     let mut desk = app.chat.borrow_mut();
     let talk = desk.talk(year);
     talk.open = Some(id);
     talk.run = Some(Run::start(app.ai.clone(), prompt));
     drop(desk);
-    listen(app);
+    app.poll(&app.chat.borrow().pulse, 50, pulse);
     Ok(())
 }
 
-pub(crate) fn wire(app: &Rc<App>, window: &AppWindow) {
+pub fn wire(app: &Rc<App>, window: &AppWindow) {
     let data = window.global::<ChatData>();
     data.set_messages(app.chat.borrow().rows.clone().into());
     let a = app.clone();
     data.on_send(move |text| {
         let sent = send(&a, &text);
         a.chat.borrow_mut().talk(a.year.get()).failed = sent.err();
-        update(&a);
+        a.redraw(show);
     });
     let a = app.clone();
     data.on_stop(move || {
         stop(&a, a.year.get());
-        update(&a);
+        a.redraw(show);
     });
     let a = app.clone();
     data.on_start_new(move || open(&a, None));
@@ -296,6 +276,6 @@ pub(crate) fn wire(app: &Rc<App>, window: &AppWindow) {
             let renamed = a.ledger.borrow_mut().rename_chat(id, &title);
             a.chat.borrow_mut().talk(a.year.get()).failed = renamed.err();
         }
-        update(&a);
+        a.redraw(show);
     });
 }

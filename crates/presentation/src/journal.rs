@@ -1,8 +1,8 @@
 //! 仕訳の一覧と入力。
 use super::{App, day, list, split, sync, yen};
-use crate::ui::{AppWindow, Entry, JournalData, Leg, SplitData, Version};
+use crate::ui::{AppWindow, Auto, Entry, JournalData, Leg, SplitData, Version};
 use application::{
-    Action, AutoEntryView, AutoKind, EntryInput, EntryView, Filter, Found, LineInput, LineView, Result, Side, month_of,
+    Action, AutoEntryView, AutoKind, EntryInput, EntryView, Filter, Found, LineView, Result, Side, month_of,
 };
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::rc::Rc;
@@ -36,22 +36,26 @@ fn row(app: &App, e: &EntryView) -> Entry {
 }
 
 /// 自動の仕訳の種類に付ける印
-fn auto_mark(kind: AutoKind) -> i32 {
+fn auto_mark(kind: AutoKind) -> Auto {
     match kind {
-        AutoKind::Share => 1,
-        AutoKind::CarryOver => 2,
-        AutoKind::Opening => 3,
-        AutoKind::OpeningStock | AutoKind::ClosingStock => 4,
+        AutoKind::Share => Auto::Share,
+        AutoKind::CarryOver => Auto::CarryOver,
+        AutoKind::Opening => Auto::Opening,
+        AutoKind::OpeningStock | AutoKind::ClosingStock => Auto::Stock,
     }
 }
 
-/// 自動の仕訳は、番号をマイナスにして区別する
+/// 自動の仕訳の番号。人が入れた仕訳と区別するため、マイナスにする
+pub fn auto_no(i: usize) -> i32 {
+    -(i as i32) - 1
+}
+
 fn auto_row(app: &App, i: usize, e: &AutoEntryView) -> Entry {
     let (summary, auto) = (e.name(), auto_mark(e.kind));
     let note = e.share.map(|(total, ratio)| format!("{}円の{}%", yen(total), ratio.rest()));
     let total = e.lines.iter().filter(|l| l.side == Side::Debit).map(|l| l.amount).sum();
     Entry {
-        no: -(i as i32) - 1,
+        no: auto_no(i),
         date: day(&e.date),
         summary: summary.into(),
         partner: note.unwrap_or_default().into(),
@@ -66,7 +70,7 @@ fn auto_row(app: &App, i: usize, e: &AutoEntryView) -> Entry {
 /// 年末の自動の仕訳をたたんだ行
 fn auto_head(date: &str, count: usize) -> Entry {
     let summary = format!("自動の仕訳 {count}件").into();
-    Entry { no: i32::MIN, date: day(date), summary, auto: 5, ..Default::default() }
+    Entry { no: i32::MIN, date: day(date), summary, auto: Auto::Folded, ..Default::default() }
 }
 
 /// 一覧を、日付の新しい順に作る
@@ -99,9 +103,7 @@ pub fn show(app: &App, window: &AppWindow) -> Result<()> {
     let same = |a: &Entry, b: &Entry| {
         let legs = |m: &ModelRc<Leg>| m.iter().collect::<Vec<_>>();
         let plain = |e: &Entry| Entry { debits: ModelRc::default(), credits: ModelRc::default(), ..e.clone() };
-        legs(&a.debits) == legs(&b.debits)
-            && legs(&a.credits) == legs(&b.credits)
-            && format!("{:?}", plain(a)) == format!("{:?}", plain(b))
+        legs(&a.debits) == legs(&b.debits) && legs(&a.credits) == legs(&b.credits) && plain(a) == plain(b)
     };
     let was: Vec<Entry> = old.iter().collect();
     let rows = rows.into_iter().map(|r| was.iter().find(|o| same(o, &r)).cloned().unwrap_or(r)).collect();
@@ -140,7 +142,7 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
         let mut at = -1;
         // 絞り込みを外し、年末の自動の仕訳なら開いてから探す
         let folded =
-            a.books.borrow().now.auto.iter().enumerate().any(|(i, e)| -(i as i32) - 1 == no && e.kind.at_year_end());
+            a.books.borrow().now.auto.iter().enumerate().any(|(i, e)| auto_no(i) == no && e.kind.at_year_end());
         a.with(|window| {
             let data = window.global::<JournalData>();
             data.set_query("".into());
@@ -159,8 +161,8 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
             // 一覧の中身を書き換えないように、写しを直してもらう
             let copy = |legs: &ModelRc<Leg>| list(legs.iter().collect::<Vec<_>>());
             if e.no == 0 {
-                if a.year.get() == a.today.year {
-                    e.date = format!("{}/{}", a.today.month, a.today.day).into();
+                if a.year.get() == a.today.year() {
+                    e.date = format!("{}/{}", a.today.month(), a.today.day()).into();
                 }
                 let blank = |account| list([Leg { account, amount: "".into() }]);
                 split::put(window, blank(-1), blank(a.index_of("普通預金")));
@@ -178,8 +180,6 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
             data.set_error(error.into());
             data.set_notice("".into());
             data.set_can_undo(false);
-            window.global::<SplitData>().set_dirty(false);
-            window.global::<SplitData>().set_amount_first(false);
         });
     });
     let a = app.clone();
@@ -242,8 +242,7 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
 /// 開いている仕訳を閉じ、直前にしたことの知らせも消す
 pub fn leave(app: &App) {
     app.with(|window| {
-        window.set_selected(-1);
-        window.set_adding(false);
+        window.global::<JournalData>().invoke_close();
         window.global::<SplitData>().set_dirty(false);
         let data = window.global::<JournalData>();
         data.set_can_undo(false);
@@ -252,15 +251,12 @@ pub fn leave(app: &App) {
 }
 
 fn save(app: &App, window: &AppWindow, e: &Entry) -> Result<&'static str> {
-    let data = window.global::<SplitData>();
-    let side = |legs: ModelRc<Leg>, side| {
-        let line = |l: Leg| LineInput { side, account_id: app.account_id(l.account), amount: l.amount.into() };
-        legs.iter().map(line).collect::<Vec<_>>()
+    let input = EntryInput {
+        date: (&e.date).into(),
+        summary: (&e.summary).into(),
+        partner: (&e.partner).into(),
+        lines: split::lines(app, window),
     };
-    let mut lines = side(data.get_debits(), Side::Debit);
-    lines.extend(side(data.get_credits(), Side::Credit));
-    let input =
-        EntryInput { date: (&e.date).into(), summary: (&e.summary).into(), partner: (&e.partner).into(), lines };
     let (mut ledger, year) = (app.ledger.borrow_mut(), app.year.get());
     if e.no == 0 {
         app.journal.borrow_mut().entered = ledger.register(year, &input)?;

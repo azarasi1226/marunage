@@ -2,12 +2,13 @@
 import { ScrollView, Spinner } from "std-widgets.slint";
 import { AccountData, AccountSelect } from "accounts.slint";
 import { AiData } from "ai.slint";
-import { Data } from "data.slint";
-import { Button, Center, Label, Row, Sub, Tag, Theme } from "parts.slint";
+import { Button, Center, Label, Row, Sub, Theme } from "parts.slint";
 import { YearData } from "year.slint";
 
+// ready=これから仕分ける same=同じファイルを取り込み済み reading=読んでいる failed=読めない other-year=ほかの年の分だけ waiting=読む順番を待っている
+export enum FileState { ready, same, reading, failed, other-year, waiting }
 // 明細か領収書のファイル。size=明細の件数か、領収書の金額 days=期間か日付 note=店の名前や、読めなかった理由など warn=ほかの年の分は取り込まないことの知らせ account=どの口座か。accounts の番号 receipt=領収書か
-export struct File { id: int, name: string, size: string, days: string, note: string, warn: string, state: int, account: int, receipt: bool } // 0=これから仕分ける 1=同じファイル 2=読んでいる 3=読めない 4=ほかの年の分だけ 5=読む順番を待っている
+export struct File { id: int, name: string, size: string, days: string, note: string, warn: string, state: FileState, account: int, receipt: bool }
 
 export global SourceData {
     // これから仕分けるファイル。仕分けたら消える
@@ -24,10 +25,25 @@ export global SourceData {
     callback stop-sorting();
 }
 
+// ファイルの状態。押すものではない
+component Tag inherits Rectangle {
+    in property <string> text;
+    in property <color> ink: Theme.sub;
+    in property <color> fill: Theme.panel;
+    background: fill;
+    border-radius: 4px;
+    height: 24px;
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        Text { text: root.text; color: root.ink; font-size: 13px; vertical-alignment: center; horizontal-alignment: center; }
+    }
+}
+
 component FileRow inherits Row {
     in property <File> file;
-    property <bool> waiting: file.state == 0;
-    property <bool> failed: file.state == 1 || file.state == 3 || file.state == 4;
+    property <bool> ready: file.state == FileState.ready;
+    property <bool> failed: file.state == FileState.same || file.state == FileState.failed || file.state == FileState.other-year;
     height: file.note != "" && file.warn != "" ? 72px : 52px;
     VerticalLayout {
         horizontal-stretch: 1;
@@ -41,28 +57,28 @@ component FileRow inherits Row {
     Label { text: root.file.days; width: 180px; }
     Center {
         width: 170px;
-        if root.waiting && !YearData.closed && !SourceData.sorting && !Data.complete: AccountSelect {
+        if root.ready && !YearData.closed && !SourceData.sorting: AccountSelect {
             account: root.file.account;
             hint: "選ぶ";
             scope: 3;
             chosen(i) => { SourceData.choose-wallet(root.file.id, i); }
         }
         // 仕分けられないときは、代わりにその印を出す
-        if !root.waiting && root.file.state != 4: HorizontalLayout {
+        if !root.ready && root.file.state != FileState.other-year: HorizontalLayout {
             alignment: start;
             spacing: 8px;
-            if root.file.state == 2: Spinner { width: 20px; height: 20px; indeterminate: true; }
+            if root.file.state == FileState.reading: Spinner { width: 20px; height: 20px; indeterminate: true; }
             Tag {
-                text: ["", "取り込み済み", "読んでいます", "読めません", "", "待っています"][root.file.state];
-                ink: root.file.state == 3 ? Theme.remove : Theme.sub;
-                fill: root.file.state == 3 ? Theme.remove-bg : Theme.panel;
+                text: root.file.state == FileState.same ? "取り込み済み" : root.file.state == FileState.reading ? "読んでいます" : root.file.state == FileState.failed ? "読めません" : "待っています";
+                ink: root.file.state == FileState.failed ? Theme.remove : Theme.sub;
+                fill: root.file.state == FileState.failed ? Theme.remove-bg : Theme.panel;
             }
         }
-        if root.waiting && SourceData.sorting && !Data.complete: Label { text: root.file.account >= 0 ? AccountData.accounts[root.file.account].name : "選ぶ"; min-width: 0px; }
+        if root.ready && SourceData.sorting: Label { text: root.file.account >= 0 ? AccountData.accounts[root.file.account].name : "選ぶ"; min-width: 0px; }
     }
     Center {
         width: 28px;
-        if (root.waiting || root.failed) && !SourceData.sorting && !Data.complete: Rectangle {
+        if (root.ready || root.failed) && !SourceData.sorting: Rectangle {
             width: 28px;
             height: 28px;
             border-radius: 5px;
@@ -176,8 +192,8 @@ export component SourcePage inherits VerticalLayout {
             Text { text: SourceData.error; color: Theme.remove; vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap; }
             if SourceData.sorting: Spinner { width: 24px; indeterminate: true; }
             if SourceData.sorting: Label { text: "仕分けています"; }
-            if SourceData.sorting && !Data.complete: Button { text: "やめる"; clicked => { SourceData.stop-sorting(); } }
-            if SourceData.papers.length + SourceData.files.length > 0 && (!SourceData.sorting || Data.complete): Button { text: "AIに仕分けてもらう"; primary: true; enabled: SourceData.can-sort && !YearData.closed && AiData.connected && !SourceData.sorting; clicked => { SourceData.sort-files(); } }
+            if SourceData.sorting: Button { text: "やめる"; clicked => { SourceData.stop-sorting(); } }
+            if SourceData.papers.length + SourceData.files.length > 0 && !SourceData.sorting: Button { text: "AIに仕分けてもらう"; primary: true; enabled: SourceData.can-sort && !YearData.closed && AiData.connected; clicked => { SourceData.sort-files(); } }
         }
     }
 }

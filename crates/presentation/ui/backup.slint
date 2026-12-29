@@ -1,6 +1,5 @@
 // 設定の「バックアップ」
-import { AutoTag, Button, Center, Label, Row, Sub, Theme } from "parts.slint";
-import { Dialog } from "year.slint";
+import { AutoTag, Button, Center, Dialog, DialogButtons, Label, Row, Sub, Theme } from "parts.slint";
 
 // 保存してあるバックアップ
 export struct Backup { made: string, auto: bool }
@@ -20,8 +19,10 @@ export global BackupData {
 export component RestoreDialog inherits Dialog {
     title: BackupData.backups[BackupData.restoring].made + "の帳簿に戻す";
     text: "このあとに入れた仕訳や設定はなくなります。いまの帳簿は、戻す前に保存しておきます。";
-    Button { text: "やめる"; clicked => { BackupData.restoring = -1; } }
-    Button { text: "戻す"; primary: true; clicked => { BackupData.restore(BackupData.restoring); BackupData.restoring = -1; } }
+    DialogButtons {
+        Button { text: "やめる"; clicked => { BackupData.restoring = -1; } }
+        Button { text: "戻す"; primary: true; clicked => { BackupData.restore(BackupData.restoring); BackupData.restoring = -1; } }
+    }
 }
 
 export component BackupSettings inherits VerticalLayout {

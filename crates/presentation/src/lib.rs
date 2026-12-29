@@ -1,13 +1,14 @@
 //! 画面(Slint)。入力を渡して機能を呼び、返ってきたものを表示するだけ。
 //! 決まりや計算をここに書かない。
-use application::{Account, Ai, Ledger, Place, Printer, Result, SourceFiles, format_yen, is_closed};
-use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
+use application::{Account, Ai, Date, Ledger, Place, Printer, Result, SourceFiles, format_yen, is_closed};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel, Weak};
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
     sync::Arc,
+    time::Duration,
 };
-use ui::{AppWindow, BooksData, Data, ReviewData};
+use ui::{AppWindow, Data, Page, ReviewData};
 
 mod accounts;
 mod ai;
@@ -30,19 +31,13 @@ pub mod ui {
     slint::include_modules!();
 }
 
-pub struct Today {
-    pub year: u16,
-    pub month: u8,
-    pub day: u8,
-}
-
 /// どの画面でも使うものと、画面ごとの持ち物
 struct App {
     window: Weak<AppWindow>,
     ledger: RefCell<Ledger>,
     ai: Arc<dyn Ai>,
     files: Arc<dyn SourceFiles>,
-    today: Today,
+    today: Date,
     year: Cell<u16>,
     /// 画面では、科目をこの並びの番号で指す
     accounts: RefCell<Vec<Account>>,
@@ -69,14 +64,12 @@ pub fn run(
     ai: Arc<dyn Ai>,
     files: Arc<dyn SourceFiles>,
     printer: Arc<dyn Printer>,
-    today: Today,
+    today: Date,
 ) -> std::result::Result<(), Box<dyn std::error::Error>> {
     let window = AppWindow::new()?;
-    window.set_page(1);
-    window.set_chat(false);
     // 申告が終わるころまでは、前の年から始める
-    let last = today.year - 1;
-    let year = if today.month <= 3 && ledger.start_year()?.is_some_and(|y| y <= last) { last } else { today.year };
+    let last = today.year() - 1;
+    let year = if today.month() <= 3 && ledger.start_year()?.is_some_and(|y| y <= last) { last } else { today.year() };
     let app = Rc::new(App {
         window: window.as_weak(),
         places: ledger.places()?,
@@ -124,12 +117,12 @@ pub fn run(
     });
     app.load(true)?;
     // 承認待ちがなければ、仕訳から始める
-    window.set_page(i32::from(window.global::<ReviewData>().get_waiting() == 0));
-    window.global::<BooksData>().set_ledger(app.index_of("普通預金"));
+    let waiting = window.global::<ReviewData>().get_waiting() > 0;
+    window.set_page(if waiting { Page::Review } else { Page::Journal });
     // AIが案を出したら、開いたままの画面にも出す
-    let watcher = slint::Timer::default();
+    let watcher = Timer::default();
     let a = app.clone();
-    watcher.start(slint::TimerMode::Repeated, std::time::Duration::from_secs(1), move || {
+    watcher.start(TimerMode::Repeated, Duration::from_secs(1), move || {
         let now = a.ledger.borrow().outside_changes();
         if now.is_ok_and(|n| n != a.outside.get()) {
             a.refresh();
@@ -186,6 +179,33 @@ impl App {
         let data = window.global::<Data>();
         data.set_version(data.get_version() + 1);
         result
+    }
+
+    /// 1つの画面だけを描き直す
+    fn redraw(&self, show: fn(&App, &AppWindow) -> Result<()>) {
+        self.with(|window| {
+            if let Err(e) = show(self, window) {
+                self.fault(e);
+            }
+        });
+    }
+
+    /// 別のスレッドから届くものを、くり返し見に行く。止めるのは `timer.stop()`
+    fn poll(self: &Rc<Self>, timer: &Timer, every: u64, look: fn(&App)) {
+        let app = Rc::downgrade(self);
+        timer.start(TimerMode::Repeated, Duration::from_millis(every), move || {
+            if let Some(app) = app.upgrade() {
+                look(&app);
+            }
+        });
+    }
+
+    /// 今の年でなければ、年も出す
+    fn date(&self, date: &str) -> SharedString {
+        match date.split_once('-') {
+            Some((year, _)) if year != self.year.get().to_string() => format!("{year}/{}", day(date)).into(),
+            _ => day(date),
+        }
     }
 
     /// いまの年を締めたか

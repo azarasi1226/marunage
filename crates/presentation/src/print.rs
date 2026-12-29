@@ -1,8 +1,8 @@
 //! PDFにする前に、紙面を見て、入れる表を選ぶところ。
 use super::{App, list, year};
 use crate::ui::{AppWindow, PrintData, Sheet as Row, YearData};
-use application::{Date, Error, Pages, Printer, Printout, Result, Sheet};
-use slint::{ComponentHandle, Image, Rgba8Pixel, SharedPixelBuffer, Timer, TimerMode};
+use application::{Error, Pages, Printer, Printout, Result, Sheet};
+use slint::{ComponentHandle, Image, Rgba8Pixel, SharedPixelBuffer, Timer};
 use std::{
     path::PathBuf,
     rc::Rc,
@@ -11,7 +11,6 @@ use std::{
         mpsc::{Receiver, TryRecvError, channel},
     },
     thread,
-    time::Duration,
 };
 
 type Made = Result<Box<dyn Pages>>;
@@ -58,8 +57,7 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
     });
     let a = app.clone();
     data.on_print(move || {
-        let made = Date::new(a.today.year, a.today.month, a.today.day);
-        let printout = made.and_then(|made| a.ledger.borrow().printout(a.year.get(), made));
+        let printout = a.ledger.borrow().printout(a.year.get(), a.today);
         a.with(|window| match printout {
             Ok(printout) => {
                 let mut desk = a.print.borrow_mut();
@@ -113,12 +111,7 @@ fn arrange(app: &Rc<App>) {
         let printer = desk.printer.clone();
         thread::spawn(move || to.send(printer.print(&printout, &chosen)));
         desk.from = Some(from);
-        let a = Rc::downgrade(app);
-        desk.pulse.start(TimerMode::Repeated, Duration::from_millis(30), move || {
-            if let Some(app) = a.upgrade() {
-                take(&app);
-            }
-        });
+        app.poll(&desk.pulse, 30, take);
     }
     drop(desk);
     note(app, Ok(String::new()));

@@ -1,5 +1,5 @@
 //! 承認待ちのカードの並べ方。同じものを束ね、開いた束と直しているカードの場所を取る。
-use crate::ui::{AppWindow, Bundle, Card, CardSide, Group, Place, ReviewData};
+use crate::ui::{AppWindow, Bundle, Card, CardSide, Group, Need, Place, ReviewData};
 use crate::{list, yen};
 use slint::{ComponentHandle, Model, ModelRc};
 
@@ -75,7 +75,8 @@ fn height(card: &Card, many: bool, inside: bool) -> f32 {
     let days = if many { 32.0 } else { 0.0 };
     let partner = if card.partner.is_empty() { 0.0 } else { 22.0 };
     let twin = if card.twin.is_empty() { 0.0 } else { 24.0 };
-    let buttons = if card.kind == 3 || [2, 5, 6].contains(&card.need) { 42.0 } else { 0.0 };
+    let buttons =
+        if card.kind == 3 || [Need::Twin, Need::Stale, Need::Private].contains(&card.need) { 42.0 } else { 0.0 };
     days + partner + twin + buttons + if inside { 92.0 } else { 136.0 + body }
 }
 
@@ -116,7 +117,7 @@ pub fn bundle(name: &str, reason: &str, simple: bool, mut cards: Vec<Card>, amou
     }
     let [debit, credit] = [&face.debit, &face.credit].map(|s| format!("{}<{}", s.names, s.before));
     Bundle {
-        key: format!("{} {} {} {name} {debit} {credit}", face.kind, face.need, face.alert).into(),
+        key: format!("{} {:?} {} {name} {debit} {credit}", face.kind, face.need, face.alert).into(),
         count: cards.len() as i32,
         picked: cards.iter().filter(|c| c.checked).count() as i32,
         reason: reason.into(),

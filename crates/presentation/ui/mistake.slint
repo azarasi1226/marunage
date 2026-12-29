@@ -1,7 +1,6 @@
 // ミスかもしれないものを見つける。表記ゆれ、二重登録、抜け漏れ
 import { ScrollView } from "std-widgets.slint";
 import { Bar, Button, Center, Count, Label, Line, Row, Sub, Tabs, Theme } from "parts.slint";
-import { ReviewData } from "review.slint";
 import { YearData } from "year.slint";
 
 // 決まって来るもの。months は 1=済み 2=承認待ち 3=抜け 4=来ない月 5=なくてよいと決めた月。dates=いつもの日 steady=金額がいつも同じか
@@ -33,8 +32,10 @@ export global MistakeData {
     callback undo();
     // 抜けの操作。行と月で指す
     callback enter-month(int, int); // 仕訳の入力欄に、金額のほかを入れておく
+    in-out property <length> place; // 仕訳の画面に移る前に見ていたところ
     callback month-entered(); // その欄で登録した
     callback skip-month(int, int);
+    callback open-draft(int, int); // 承認待ちの月の下書きを開く
     callback hide-rule(int); // 行ごと出さない
     callback resume-month(int, int); // なくてよいと決めた月を、抜けに戻す
 }
@@ -81,8 +82,8 @@ component Heading inherits HorizontalLayout {
     if root.count > 0: Count { value: root.count; small: true; }
 }
 
-// もう知らせないもののうち、1種類
-component Kept inherits VerticalLayout {
+// 除外済みのもののうち、1種類
+component KeptList inherits VerticalLayout {
     in property <string> text;
     in property <int> kind;
     in property <bool> first;
@@ -108,7 +109,6 @@ export component MistakePage inherits VerticalLayout {
     property <int> picked: -1;
     property <int> month;
     callback enter(int, int); // 行と月。仕訳の画面の入力欄に移る
-    in-out property <length> place; // 移る前に見ていたところ
     property <bool> any: MistakeData.rules.length + MistakeData.typos.length + MistakeData.doubles.length > 0;
     property <int> tab;
     // 1か月の幅。名前の分を残して、画面の広さに合わせる
@@ -140,14 +140,14 @@ export component MistakePage inherits VerticalLayout {
         // 仕訳を入れて戻ったら、前に見ていたところから
         back := Timer {
             interval: 20ms;
-            running: root.place < 0px;
-            triggered => { scroll.content-y = max(root.place, min(0px, scroll.height - scroll.content-height)); root.place = 0px; }
+            running: MistakeData.place < 0px;
+            triggered => { scroll.content-y = max(MistakeData.place, min(0px, scroll.height - scroll.content-height)); MistakeData.place = 0px; }
         }
         VerticalLayout {
             alignment: start;
-            if root.list && MistakeData.kept-counts[0] > 0: Kept { text: "表記ゆれ"; kind: 0; first: true; }
-            if root.list && MistakeData.kept-counts[1] > 0: Kept { text: "二重登録"; kind: 1; first: MistakeData.kept-counts[0] == 0; }
-            if root.list && MistakeData.kept-counts[2] > 0: Kept { text: "抜け漏れ"; kind: 2; first: MistakeData.kept-counts[0] + MistakeData.kept-counts[1] == 0; }
+            if root.list && MistakeData.kept-counts[0] > 0: KeptList { text: "表記ゆれ"; kind: 0; first: true; }
+            if root.list && MistakeData.kept-counts[1] > 0: KeptList { text: "二重登録"; kind: 1; first: MistakeData.kept-counts[0] == 0; }
+            if root.list && MistakeData.kept-counts[2] > 0: KeptList { text: "抜け漏れ"; kind: 2; first: MistakeData.kept-counts[0] + MistakeData.kept-counts[1] == 0; }
             if !root.list && MistakeData.typos.length > 0: VerticalLayout {
                 padding: 20px;
                 padding-bottom: 0px;
@@ -275,7 +275,7 @@ export component MistakePage inherits VerticalLayout {
                                                 mouse-cursor: pointer;
                                                 changed has-hover => { over += self.has-hover ? 1 : -1; }
                                                 clicked => {
-                                                    if s == 2 { ReviewData.open-draft(i, m); } else { root.pick(i, m); }
+                                                    if s == 2 { MistakeData.open-draft(i, m); } else { root.pick(i, m); }
                                                 }
                                             }
                                         }
@@ -304,7 +304,7 @@ export component MistakePage inherits VerticalLayout {
                                         padding-bottom: 10px;
                                         spacing: 6px;
                                         if root.month < 0: Center { Button { text: "この行を出さない"; clicked => { root.picked = -1; MistakeData.hide-rule(i); } } }
-                                        if root.month >= 0: Center { Button { text: "仕訳を入れる"; primary: true; init => { self.focus(); } clicked => { root.place = scroll.content-y; root.enter(i, root.month); } } }
+                                        if root.month >= 0: Center { Button { text: "仕訳を入れる"; primary: true; init => { self.focus(); } clicked => { MistakeData.place = scroll.content-y; root.enter(i, root.month); } } }
                                         if root.month >= 0 && !form.excused: Center { Quiet { width: 92px; text: "この月はなし"; clicked => { root.picked = -1; MistakeData.skip-month(i, root.month); } } }
                                         if form.excused: Center { Quiet { width: 92px; text: "抜けに戻す"; clicked => { root.picked = -1; MistakeData.resume-month(i, root.month); } } }
                                         Rectangle { horizontal-stretch: 1; }
@@ -338,6 +338,6 @@ export component MistakePage inherits VerticalLayout {
             Label { text: MistakeData.notice; color: Theme.accent; horizontal-alignment: right; horizontal-stretch: 1; min-width: 0px; }
             if MistakeData.can-undo: Center { Button { text: "元に戻す"; clicked => { root.picked = -1; MistakeData.undo(); } } }
         }
-        Rectangle { y: 0; height: 1px; background: Theme.line; }
+        Line { y: 0; }
     }
 }

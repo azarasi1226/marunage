@@ -1,15 +1,14 @@
 //! 抜け漏れ。
 use super::{App, Deed, day, list, tell, yen};
-use crate::split;
 use crate::ui::{AppWindow, Entry, JournalData, Leg, MistakeData, Rule, SplitData};
-use application::{Date, Ledger, Month, MonthState, Recurring, RecurringView, Recurrings, Result};
+use crate::{review, split};
+use application::{Ledger, Month, MonthState, Recurring, RecurringView, Recurrings, Result};
 use slint::{ComponentHandle, SharedString};
 use std::{cell::RefCell, cmp::Ordering, rc::Rc};
 
 /// その年の、決まって来るものと抜け
 pub fn find(app: &App, ledger: &Ledger, year: u16) -> Result<Recurrings> {
-    let t = &app.today;
-    ledger.recurrings(year, Date::new(t.year, t.month, t.day)?)
+    ledger.recurrings(year, app.today)
 }
 
 fn row(r: &RecurringView) -> Rule {
@@ -33,10 +32,10 @@ fn row(r: &RecurringView) -> Rule {
 pub fn show(app: &App, window: &AppWindow, all: &Recurrings) {
     let data = window.global::<MistakeData>();
     data.set_missing(all.missing as i32);
-    let t = &app.today;
-    data.set_begun_months(match app.year.get().cmp(&t.year) {
+    let today = app.today;
+    data.set_begun_months(match app.year.get().cmp(&today.year()) {
         Ordering::Less => 12,
-        Ordering::Equal => t.month.into(),
+        Ordering::Equal => today.month().into(),
         Ordering::Greater => 0,
     });
     data.set_rules(list(all.items.iter().map(row)));
@@ -76,6 +75,13 @@ fn prepare(app: &App, item: &Recurring, month: Month) -> Result<()> {
 
 pub fn wire(app: &Rc<App>, window: &AppWindow) {
     let data = window.global::<MistakeData>();
+    let a = app.clone();
+    data.on_open_draft(move |row, month| {
+        let find = || a.mistake.borrow().recurrings.items.get(row as usize)?.months.get(month as usize)?.draft;
+        if let Some(id) = find() {
+            review::open_draft(&a, id);
+        }
+    });
     // 仕訳の画面で入れてもらっているもの
     let going = Rc::new(RefCell::new(None));
     let (a, go) = (app.clone(), going.clone());

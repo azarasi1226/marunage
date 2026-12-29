@@ -1,5 +1,5 @@
 //! 帳簿と決算書。
-use super::{App, day, list, yen};
+use super::{App, day, journal, list, yen};
 use crate::ui::{AppWindow, BooksData, Figure, Holding, Part, Posting};
 use application::{Books, Item, Result, Section, month_of};
 use slint::{ComponentHandle, SharedString};
@@ -49,6 +49,7 @@ pub fn show(app: &App, window: &AppWindow) -> Result<()> {
     let data = window.global::<BooksData>();
     let books = &app.books.borrow().now;
     let p = books.profit_statement(&app.places);
+    data.set_ledger(app.index_of("普通預金"));
     data.set_sales(figure("売上", p.sales.amount));
     data.set_cost(figure("経費", p.costs.amount));
     let cost = |i: &Item| Figure { formal: formal(i, &i.name), ..figure(&i.name, i.amount) };
@@ -114,7 +115,7 @@ fn postings(app: &App, account: i32, month: i32) -> Vec<Posting> {
     list.extend(rows.into_iter().filter(|p| month == 0 || in_month(p) == month).map(|p| {
         let more = if p.others.len() > 1 { "ほか" } else { "" };
         Posting {
-            no: p.no.map_or_else(|| -(p.auto.unwrap_or(0) as i32) - 1, |no| no as i32),
+            no: p.no.map_or_else(|| journal::auto_no(p.auto.unwrap_or(0)), |no| no as i32),
             date: day(&p.date),
             summary: p.summary.into(),
             other: format!("{}{more}", p.others.first().map_or("", |s| s)).into(),

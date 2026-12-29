@@ -1,9 +1,9 @@
 //! 明細と領収書の取り込み。AIは別のスレッドで動かす。読むのは同時に、仕分けは1つずつ。
 use super::{App, list, review, yen};
-use crate::ui::{AiData, AppWindow, File, ReviewData, SourceData, YearData};
-use application::{Ai, Date, Error, Result, Sorted, Source, SourceKind, SourceView};
+use crate::ui::{AiData, AppWindow, File, FileState, Page, ReviewData, SourceData, YearData};
+use application::{Ai, Error, Result, Sorted, Source, SourceKind, SourceView};
 use slint::winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent};
-use slint::{ComponentHandle, Timer, TimerMode};
+use slint::{ComponentHandle, Timer};
 use std::{
     cell::RefCell,
     collections::VecDeque,
@@ -17,12 +17,6 @@ use std::{
     thread::{self, JoinHandle},
     time::Duration,
 };
-
-const SAME: i32 = 1;
-const READING: i32 = 2;
-const FAILED: i32 = 3;
-const OTHER: i32 = 4;
-const WAITING: i32 = 5;
 
 /// 同時に読むファイルの数。1つごとにAIのプログラムが動くので、増やすとメモリーを使う
 const AT_ONCE: usize = 5;
@@ -48,14 +42,14 @@ struct Passing {
     /// 取り込む年
     year: u16,
     receipt: bool,
-    state: i32,
+    state: FileState,
     note: String,
 }
 
 impl Passing {
     /// 読み終わっていない
     fn busy(&self) -> bool {
-        matches!(self.state, WAITING | READING)
+        matches!(self.state, FileState::Waiting | FileState::Reading)
     }
 }
 
@@ -100,9 +94,9 @@ impl Desk {
             let _ = to.send(job(&*ai, &flag));
         });
         if let Task::Read(path, year) = &task {
-            let waiting = |p: &&mut Passing| p.path == *path && p.year == *year && p.state == WAITING;
+            let waiting = |p: &&mut Passing| p.path == *path && p.year == *year && p.state == FileState::Waiting;
             if let Some(p) = self.passing.iter_mut().find(waiting) {
-                p.state = READING;
+                p.state = FileState::Reading;
             }
         }
         self.runs.push(Run { task, stop, from, thread });
@@ -116,10 +110,10 @@ impl Desk {
             Ok(()) | Err(Error::Stopped) => {
                 self.passing.remove(at);
             }
-            Err(Error::SameFile) => self.passing[at].state = SAME,
+            Err(Error::SameFile) => self.passing[at].state = FileState::Same,
             Err(e) => {
                 let other = matches!(e, Error::OtherYear(_) | Error::WaitingIn(_) | Error::Closed(_));
-                self.passing[at].state = if other { OTHER } else { FAILED };
+                self.passing[at].state = if other { FileState::OtherYear } else { FileState::Failed };
                 self.passing[at].note = e.to_string();
             }
         }
@@ -139,8 +133,8 @@ pub fn show(app: &App, window: &AppWindow) -> Result<()> {
     let passing = of_year.map(|(i, p)| File {
         id: passing_id(i),
         name: p.path.file_name().unwrap_or_default().to_string_lossy().as_ref().into(),
-        note: if p.state == OTHER { "".into() } else { (&p.note).into() },
-        warn: if p.state == OTHER { (&p.note).into() } else { "".into() },
+        note: if p.state == FileState::OtherYear { "".into() } else { (&p.note).into() },
+        warn: if p.state == FileState::OtherYear { (&p.note).into() } else { "".into() },
         state: p.state,
         receipt: p.receipt,
         account: -1,
@@ -156,7 +150,7 @@ pub fn show(app: &App, window: &AppWindow) -> Result<()> {
             _ => left_out(s).into(),
         },
         warn: others(s).into(),
-        state: 0,
+        state: FileState::Ready,
         receipt: s.kind == SourceKind::Receipt,
         account: app.index(s.account_id),
     });
@@ -198,16 +192,11 @@ fn size(s: &SourceView) -> String {
 }
 
 fn days(app: &App, s: &SourceView) -> String {
-    let day = |d: &str| review::date(app, d);
+    let day = |d: &str| app.date(d);
     match s.kind {
         SourceKind::Receipt if s.count > 1 => format!("{}枚", s.count),
         _ if s.from.is_empty() => "不明".into(),
         _ if s.from == s.to => day(&s.from).into(),
-        // 年をまたぐときは、両方に年を付ける
-        _ if s.from[..4] != s.to[..4] => {
-            let full = |d: &str| format!("{}/{}", &d[..4], super::day(d));
-            format!("{}〜{}", full(&s.from), full(&s.to))
-        }
         _ => format!("{}〜{}", day(&s.from), day(&s.to)),
     }
 }
@@ -217,23 +206,14 @@ fn ready(s: &SourceView) -> bool {
     s.account_id != 0
 }
 
-fn update(app: &App) {
-    app.with(|window| {
-        if let Err(e) = show(app, window) {
-            app.fault(e);
-        }
-    });
-}
-
 /// 次の1つを始める。始められないものは理由を残して、その次へ進む
 fn next(app: &App) {
-    let Ok(today) = Date::new(app.today.year, app.today.month, app.today.day) else { return };
     loop {
         let Some(task) = app.source.borrow_mut().next() else { break };
         match task {
             Task::Read(path, year) => {
                 let file = app.files.open(&path);
-                let job = file.and_then(|file| app.ledger.borrow_mut().start_reading(file, year, today));
+                let job = file.and_then(|file| app.ledger.borrow_mut().start_reading(file, year, app.today));
                 let mut desk = app.source.borrow_mut();
                 match job {
                     Ok(Some(job)) => {
@@ -243,7 +223,7 @@ fn next(app: &App) {
                 }
             }
             Task::Sort(ids) => {
-                let job = app.ledger.borrow().start_sorting(&ids, today);
+                let job = app.ledger.borrow().start_sorting(&ids, app.today);
                 let mut desk = app.source.borrow_mut();
                 match job {
                     Ok(job) => desk.start(app.ai.clone(), Task::Sort(ids), |ai, stop| Done::Sorted(job.run(ai, stop))),
@@ -283,7 +263,7 @@ fn pulse(app: &App) {
     drop(desk);
     // 待っていた人には、できた下書きを見せる。ほかの画面を見ていれば、動かさない
     app.with(|window| {
-        if let Some(set) = made.filter(|set| window.get_page() == 4 && review::has(app, *set)) {
+        if let Some(set) = made.filter(|set| window.get_page() == Page::Source && review::has(app, *set)) {
             window.global::<ReviewData>().invoke_open_set(set as i32);
         }
     });
@@ -313,14 +293,8 @@ fn end(app: &App, task: Task, done: Option<Done>) {
 
 fn listen(app: &Rc<App>) {
     next(app);
-    update(app);
-    let timer = app.source.borrow().pulse.clone();
-    let a = Rc::downgrade(app);
-    timer.start(TimerMode::Repeated, Duration::from_millis(100), move || {
-        if let Some(app) = a.upgrade() {
-            pulse(&app);
-        }
-    });
+    app.redraw(show);
+    app.poll(&app.source.borrow().pulse, 100, pulse);
 }
 
 /// 動いているAIを止め、終わるまで待つ
@@ -348,10 +322,16 @@ fn add(app: &Rc<App>, paths: Vec<PathBuf>, table: bool) {
     let mut desk = app.source.borrow_mut();
     desk.error.clear();
     // 読めなかったものは、入れ直すか、自分で外すまで残す
-    desk.passing.retain(|p| p.state != SAME && (p.busy() || !paths.contains(&p.path)));
+    desk.passing.retain(|p| p.state != FileState::Same && (p.busy() || !paths.contains(&p.path)));
     for path in paths {
         let receipt = !table && is_paper(&path);
-        desk.passing.push(Passing { path: path.clone(), year, receipt, state: WAITING, note: String::new() });
+        desk.passing.push(Passing {
+            path: path.clone(),
+            year,
+            receipt,
+            state: FileState::Waiting,
+            note: String::new(),
+        });
         desk.queue.push_back(Task::Read(path, year));
     }
     drop(desk);
@@ -371,7 +351,7 @@ fn take_drops(app: &Rc<App>, window: &AppWindow) {
             && !window.global::<YearData>().get_closed();
         match event {
             WindowEvent::HoveredFile(path) if open => {
-                window.set_page(4);
+                window.set_page(Page::Source);
                 // 写真とPDFは、領収書のことも明細のこともある
                 data.set_dropping(data.get_dropping() | if is_paper(path) { 3 } else { 2 });
             }
@@ -414,7 +394,7 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
         let sources = a.ledger.borrow().sources(a.year.get()).unwrap_or_default();
         let mut desk = a.source.borrow_mut();
         desk.error.clear();
-        desk.passing.retain(|p| p.state != SAME);
+        desk.passing.retain(|p| p.state != FileState::Same);
         // 一覧は新しい順なので、入れた順に戻す
         let (papers, books): (Vec<_>, Vec<_>) =
             sources.iter().rev().filter(|s| ready(s)).partition(|s| s.kind == SourceKind::Receipt);
@@ -428,13 +408,13 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
     let a = app.clone();
     data.on_stop_sorting(move || {
         stop(&a);
-        update(&a);
+        a.redraw(show);
     });
     let a = app.clone();
     data.on_choose_wallet(move |id, account| {
         let chosen = a.ledger.borrow_mut().choose_wallet(id.into(), a.account_id(account));
         a.source.borrow_mut().error = chosen.err().map(|e| e.to_string()).unwrap_or_default();
-        update(&a);
+        a.redraw(show);
     });
     let a = app.clone();
     data.on_remove_file(move |id| {
@@ -447,6 +427,6 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
             desk.error = removed.err().map(|e| e.to_string()).unwrap_or_default();
         }
         drop(desk);
-        update(&a);
+        a.redraw(show);
     });
 }

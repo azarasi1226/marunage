@@ -47,7 +47,8 @@ fn ledger(
     // 自動の行は、一覧に出していなくても元帳には載せる
     let at_first = || shares.iter().chain(&human);
     let shares = year.shares.clone();
-    let entered = move || shares.clone().into_iter().chain(entries.iter().filter(|e| e.auto == 0).collect::<Vec<_>>());
+    let entered =
+        move || shares.clone().into_iter().chain(entries.iter().filter(|e| e.auto == Auto::None).collect::<Vec<_>>());
     let accounts = window.global::<AccountData>().get_accounts();
     let find = |name: &str| accounts.iter().position(|a| a.kind >= 0 && a.name == name);
     // 借方の合計から貸方の合計を引いた額
@@ -163,15 +164,15 @@ pub fn wire(window: &AppWindow, selected: i32) -> impl Fn(i32) + use<> {
         e
     };
     let shares = [
-        auto(-1, "12/31", "地代家賃の私用分", "480,000円の65%", 1, "事業主貸 / 地代家賃", 312_000),
-        auto(-2, "12/31", "水道光熱費の私用分", "62,000円の65%", 1, "事業主貸 / 水道光熱費", 40_300),
+        auto(-1, "12/31", "地代家賃の私用分", "480,000円の65%", Auto::Share, "事業主貸 / 地代家賃", 312_000),
+        auto(-2, "12/31", "水道光熱費の私用分", "62,000円の65%", Auto::Share, "事業主貸 / 水道光熱費", 40_300),
     ];
     let opening = auto(
         -3,
         "1/1",
         "前の年からの繰り越し",
         "",
-        2,
+        Auto::CarryOver,
         "普通預金 500000 + 商品 100000 + 車両運搬具 200000 / 未払金 30000 + 元入金 770000",
         0,
     );
@@ -181,14 +182,14 @@ pub fn wire(window: &AppWindow, selected: i32) -> impl Fn(i32) + use<> {
             "12/31",
             &format!("{name}の私用分"),
             &format!("{}円の65%", yen(all)),
-            1,
+            Auto::Share,
             &format!("事業主貸 / {name}"),
             all * 65 / 100,
         )
     };
     let next = {
         let shares = vec![share(-1, "地代家賃", 160_000), share(-2, "水道光熱費", 19_500)];
-        let opening = auto(-3, "1/1", "前の年からの繰り越し", "", 2, OPENING, 0);
+        let opening = auto(-3, "1/1", "前の年からの繰り越し", "", Auto::CarryOver, OPENING, 0);
         let human: Vec<_> = ENTRIES.iter().map(sample).collect();
         let all: Vec<_> = human.iter().chain(&shares).cloned().collect();
         Year { books: Books::sum(window, &opening, &all), human: RefCell::new(human), shares, opening }
@@ -226,13 +227,13 @@ pub fn wire(window: &AppWindow, selected: i32) -> impl Fn(i32) + use<> {
         let window = weak.unwrap();
         let data = window.global::<JournalData>();
         let year = &all[(window.global::<YearData>().get_year() - 2027) as usize];
-        let human: Vec<Entry> = list.iter().filter(|e| e.auto == 0).collect();
+        let human: Vec<Entry> = list.iter().filter(|e| e.auto == Auto::None).collect();
         // 年末の分はまとめてたたみ、年始の1行はいつも出す
         let head = Entry {
             no: i32::MIN,
             date: "12/31".into(),
             summary: format!("自動の仕訳 {}件", year.shares.len()).into(),
-            auto: 5,
+            auto: Auto::Folded,
             ..Default::default()
         };
         let first = if on { &year.shares[..] } else { &[] };
@@ -246,7 +247,7 @@ pub fn wire(window: &AppWindow, selected: i32) -> impl Fn(i32) + use<> {
         let window = weak.unwrap();
         let data = window.global::<JournalData>();
         *years[(window.global::<YearData>().get_year() - 2027) as usize].human.borrow_mut() =
-            list.iter().filter(|e| e.auto == 0).collect();
+            list.iter().filter(|e| e.auto == Auto::None).collect();
         window.global::<YearData>().set_year(year);
         let now = &years[(year - 2027) as usize];
         list.set_vec(now.human.borrow().clone());

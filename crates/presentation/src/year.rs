@@ -7,15 +7,15 @@ use std::rc::Rc;
 
 pub fn show(app: &App, window: &AppWindow) -> Result<()> {
     let data = window.global::<YearData>();
-    let (ledger, year, today) = (app.ledger.borrow(), app.year.get(), &app.today);
+    let (ledger, year, today) = (app.ledger.borrow(), app.year.get(), app.today);
     let next = ledger.next_to_close()?;
     let behind = next.filter(|y| app.books.borrow().now.provisional && *y < year).unwrap_or(0);
     data.set_behind(behind.into());
-    data.set_late((today.year, today.month, today.day) > (behind + 1, 3, 15));
+    data.set_late((today.year(), today.month(), today.day()) > (behind + 1, 3, 15));
     data.set_closed(app.closed()?);
-    data.set_closable(next == Some(year) && year < today.year);
-    let first = ledger.start_year()?.unwrap_or(today.year).min(today.year - 1);
-    data.set_newest(today.year.into());
+    data.set_closable(next == Some(year) && year < today.year());
+    let first = ledger.start_year()?.unwrap_or(today.year()).min(today.year() - 1);
+    data.set_newest(today.year().into());
     data.set_oldest(first.into());
     data.set_year(year.into());
     Ok(())
@@ -71,9 +71,9 @@ pub fn remains(app: &App, window: &AppWindow, year: u16) -> Result<()> {
     let data = window.global::<YearData>();
     data.set_changes(list(ledger.closing_changes(year)?.into_iter().map(row)));
     data.set_stock_missing(ledger.stock_missing(year)?);
-    data.set_last_missing(mistake::missing::find(app, &ledger, year)?.missing as i32);
-    data.set_last_doubles(ledger.mistakes(year)?.doubles.len() as i32);
-    data.set_last_waiting(ledger.pending_in(year)?.iter().map(|s| s.drafts.len() as i32).sum());
+    data.set_left_missing(mistake::missing::find(app, &ledger, year)?.missing as i32);
+    data.set_left_doubles(ledger.mistakes(year)?.doubles.len() as i32);
+    data.set_left_waiting(ledger.pending_in(year)?.iter().map(|s| s.drafts.len() as i32).sum());
     Ok(())
 }
 

@@ -1,6 +1,6 @@
 //! ミスチェックの見本。押した行を消すだけ
 use super::{
-    review::{Need, Review, spread},
+    review::{Review, spread},
     split::{Split, parse, show_split},
 };
 use presentation::ui::*;
@@ -223,7 +223,7 @@ fn wire_months(window: &AppWindow, review: &Rc<Review>) {
             let rule = weak.unwrap().global::<MistakeData>().get_rules().row_data(row as usize).unwrap();
             r.act(&|s| {
                 for o in &mut s.orders {
-                    o.drafts.retain(|d| d.need != Need::Month || !d.is(&rule.name, month));
+                    o.drafts.retain(|d| d.need != Need::Amount || !d.is(&rule.name, month));
                 }
                 // 本人が入れた金額なので、承認を待たずに帳簿へ入れる
                 if let Some(amount) = new {
@@ -311,7 +311,7 @@ pub fn count_missing(window: &AppWindow) {
     let count = data.get_rules().iter().filter(|r| r.months.iter().any(|m| m == 3)).count();
     data.set_missing(count as i32);
     if window.global::<YearData>().get_year() == 2027 {
-        window.global::<YearData>().set_last_missing(count as i32);
+        window.global::<YearData>().set_left_missing(count as i32);
     }
 }
 

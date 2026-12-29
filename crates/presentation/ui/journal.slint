@@ -2,15 +2,18 @@
 import { ListView } from "std-widgets.slint";
 import { AccountData, AccountSelect } from "accounts.slint";
 import { MistakeData } from "mistake.slint";
-import { AutoTag, Bar, Button, Center, Label, LineEdit, Row, Sub, Theme, Yen } from "parts.slint";
+import { AutoTag, Bar, Button, Center, Label, Line, LineEdit, Row, Sub, Theme, Yen } from "parts.slint";
+import { ReviewData } from "review.slint";
 import { MonthSelect } from "select.slint";
 import { Leg, SplitData, SplitEditor } from "split.slint";
 import { YearData } from "year.slint";
 
 // 仕訳の版。title=「1版 作成」など
 export struct Version { title: string, made: string, detail: string }
-// 仕訳。rev=見ている版 auto=自動で計算した行。0=人が入れた 1=家事按分 2=前の年からの繰り越し 3=使い始めの残高 4=年末の在庫 5=年末の自動の仕訳をたたんだ行
-export struct Entry { no: int, rev: int, date: string, summary: string, partner: string, debits: [Leg], credits: [Leg], accounts: string, amount: string, by: string, history: [Version], auto: int }
+// 自動で計算した行の種類。none=人が入れた share=家事按分 carry-over=前の年からの繰り越し opening=使い始めの残高 stock=年末の在庫 folded=年末の自動の仕訳をたたんだ行
+export enum Auto { none, share, carry-over, opening, stock, folded }
+// 仕訳。rev=見ている版 
+export struct Entry { no: int, rev: int, date: string, summary: string, partner: string, debits: [Leg], credits: [Leg], accounts: string, amount: string, by: string, history: [Version], auto: Auto }
 
 export global JournalData {
     in-out property <bool> blank; // 開始残高も仕訳も、まだ1件もないか
@@ -35,6 +38,23 @@ export global JournalData {
     // 年末の自動の仕訳を開いているか
     in-out property <bool> show-auto;
     callback switch-auto(bool);
+    // 開いている行と、新しい仕訳の入力欄
+    in-out property <int> selected: -1;
+    in-out property <bool> adding;
+    in-out property <bool> returning; // ミスチェックから来た。終わったら戻る
+    // 打ちかけの仕訳を消してしまわないか。消すなら、理由を出して false。承認待ちのカードを直している間は、欄をカードが使っている
+    public function can-leave() -> bool {
+        if (adding || selected >= 0) && SplitData.dirty && ReviewData.editing < 0 {
+            error = "先に保存するか、やめてください";
+            return false;
+        }
+        return true;
+    }
+    public function close() {
+        returning = false;
+        selected = -1;
+        adding = false;
+    }
     callback find-entry(int) -> int; // 仕訳の番号から一覧の行を探す。なければ -1
 }
 
@@ -65,7 +85,7 @@ component EntryForm inherits Rectangle {
     callback delete();
     // 新しい仕訳は、そのまま打ち始められるようにする
     init => { if root.fresh && !SplitData.amount-first { if JournalData.entry.date == "" { date.focus(); } else { summary.focus(); } } }
-    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+    Line { y: parent.height - 1px; }
     VerticalLayout {
         Rectangle {
             height: 56px;
@@ -116,8 +136,8 @@ component EntryForm inherits Rectangle {
 
 // 人が入れた仕訳ではないことの印。前の年を締めるまでの繰り越しは「仮」
 component AutoMark inherits AutoTag {
-    in property <int> kind;
-    text: root.kind == 2 && YearData.behind > 0 ? "仮" : "自動";
+    in property <Auto> kind;
+    text: root.kind == Auto.carry-over && YearData.behind > 0 ? "仮" : "自動";
 }
 
 // 年末の自動の仕訳を、まとめてたたんだ行。押すと下に開く
@@ -150,7 +170,7 @@ component AutoHead inherits Row {
 
 // 自動の行を開いたとき。金額は直せないので、もとの割合を変えに行く
 component AutoForm inherits Rectangle {
-    in property <int> kind;
+    in property <Auto> kind;
     callback open-shares();
     callback open-stock();
     callback open-start();
@@ -161,12 +181,12 @@ component AutoForm inherits Rectangle {
         padding-right: 16px;
         spacing: 12px;
         Label {
-            text: root.kind == 4 ? "年末の在庫を変えると、自動で変わります" : root.kind == 1 ? "仕訳や割合が変わると、金額も自動で変わります" : root.kind == 3 ? "使い始めの残高です" : YearData.behind > 0 ? YearData.behind + "年を締めるまでは、" + YearData.behind + "年を直すと変わります" : (YearData.year - 1) + "年を締めたときの残高です";
+            text: root.kind == Auto.stock ? "年末の在庫を変えると、自動で変わります" : root.kind == Auto.share ? "仕訳や割合が変わると、金額も自動で変わります" : root.kind == Auto.opening ? "使い始めの残高です" : YearData.behind > 0 ? YearData.behind + "年を締めるまでは、" + YearData.behind + "年を直すと変わります" : (YearData.year - 1) + "年を締めたときの残高です";
             horizontal-stretch: 1; min-width: 0px; }
-        if root.kind == 4: Center { Button { text: "在庫を直す"; clicked => { root.open-stock(); } } }
-        if root.kind == 1: Center { Button { text: "割合を変える"; clicked => { root.open-shares(); } } }
-        if root.kind == 2 && YearData.behind > 0: Center { Button { text: YearData.behind + "年を締める"; clicked => { YearData.ask-close(YearData.behind); } } }
-        if root.kind == 3: Center { Button { text: "開始残高を直す"; clicked => { root.open-start(); } } }
+        if root.kind == Auto.stock: Center { Button { text: "在庫を直す"; clicked => { root.open-stock(); } } }
+        if root.kind == Auto.share: Center { Button { text: "割合を変える"; clicked => { root.open-shares(); } } }
+        if root.kind == Auto.carry-over && YearData.behind > 0: Center { Button { text: YearData.behind + "年を締める"; clicked => { YearData.ask-close(YearData.behind); } } }
+        if root.kind == Auto.opening: Center { Button { text: "開始残高を直す"; clicked => { root.open-start(); } } }
     }
 }
 
@@ -174,74 +194,58 @@ export component JournalPage inherits VerticalLayout {
     callback open-shares();
     callback open-stock();
     callback open-start();
-    in-out property <bool> adding;
-    in-out property <bool> returning; // ミスチェックから来た。終わったら戻る
-    callback finished();
-    in-out property <int> selected: -1;
+    callback finished(); // ミスチェックに戻る
     in property <length> room; // この画面に使える幅。自分の幅から決めると、計算が一周してしまう
     // 借方と貸方の幅。摘要の分を残して、画面の広さに合わせる
     property <length> side: clamp(floor((root.room - 518px) / 2px) * 1px, 134px, 180px);
-    // 入力の途中なら、閉じずに知らせる
-    function can-leave() -> bool {
-        if (root.adding || root.selected >= 0) && SplitData.dirty {
-            JournalData.error = "先に保存するか、やめてください";
-            return false;
-        }
-        return true;
-    }
     function add() {
-        if root.can-leave() {
-            root.returning = false;
+        if JournalData.can-leave() {
+            JournalData.close();
             JournalData.open-entry({ no: 0 });
-            root.selected = -1;
-            root.adding = true;
+            JournalData.adding = true;
         }
     }
     function fold() {
-        if root.can-leave() {
-            root.returning = false;
-            root.selected = -1;
-            root.adding = false;
+        if JournalData.can-leave() {
+            JournalData.close();
             JournalData.switch-auto(!JournalData.show-auto);
         }
     }
     // 絞り込むと行の並びが変わるので、開いている行は閉じる
     function filter() {
-        if root.can-leave() {
-            root.returning = false;
-            root.selected = -1;
-            root.adding = false;
+        if JournalData.can-leave() {
+            JournalData.close();
             JournalData.filtered();
         }
     }
     function copy() {
         JournalData.copy-entry();
-        root.selected = -1;
-        root.adding = true;
+        JournalData.selected = -1;
+        JournalData.adding = true;
     }
     function toggle(i: int, e: Entry) {
-        if root.can-leave() {
-            root.returning = false;
-            root.adding = false;
-            root.selected = root.selected == i ? -1 : i;
+        if JournalData.can-leave() {
+            JournalData.returning = false;
+            JournalData.adding = false;
+            JournalData.selected = JournalData.selected == i ? -1 : i;
             JournalData.open-entry(e);
         }
     }
     // 保存と削除で行の並びが変わると行の部品は作り直されるので、ここで続きをする
     function save(i: int) {
         if JournalData.save-entry(i) {
-            root.selected = -1;
-            root.adding = false;
+            JournalData.selected = -1;
+            JournalData.adding = false;
             // Enterだけで、続けて次の仕訳を入れられるようにする
-            if root.returning { MistakeData.month-entered(); root.go-back(); } else if i < 0 { adder.focus(); }
+            if JournalData.returning { MistakeData.month-entered(); root.go-back(); } else if i < 0 { adder.focus(); }
         }
     }
     function go-back() {
-        root.adding = false;
-        if root.returning { root.returning = false; root.finished(); }
+        JournalData.adding = false;
+        if JournalData.returning { JournalData.returning = false; root.finished(); }
     }
     function delete(i: int) {
-        root.selected = -1;
+        JournalData.selected = -1;
         JournalData.delete-entry(i);
     }
     Bar {
@@ -253,20 +257,20 @@ export component JournalPage inherits VerticalLayout {
     VerticalLayout {
         padding: 20px;
         spacing: 14px;
-        if root.adding: EntryForm {
+        if JournalData.adding: EntryForm {
             fresh: true;
             save => { root.save(-1); }
             cancel => { root.go-back(); }
-            leave => { if root.can-leave() { root.go-back(); } }
+            leave => { if JournalData.can-leave() { root.go-back(); } }
         }
-        if JournalData.blank && !root.adding: Center {
+        if JournalData.blank && !JournalData.adding: Center {
             vertical-stretch: 1;
             spacing: 14px;
             Label { text: "はじめに、" + YearData.year + "年1月1日の残高を入れます"; horizontal-alignment: center; }
             HorizontalLayout { alignment: center; Button { text: "開始残高を入れる"; primary: true; clicked => { root.open-start(); } } }
             Sub { text: "この年に始めた事業で、残高がなければ、そのまま仕訳を入れられます"; horizontal-alignment: center; }
         }
-        if !JournalData.blank || root.adding: VerticalLayout {
+        if !JournalData.blank || JournalData.adding: VerticalLayout {
             vertical-stretch: 1;
             Row {
                 head: true;
@@ -285,16 +289,16 @@ export component JournalPage inherits VerticalLayout {
                 running: !placed;
                 triggered => {
                     placed = true;
-                    if root.selected * 57px > list.visible-height / 2 {
-                        list.content-y = list.visible-height / 3 - root.selected * 57px;
+                    if JournalData.selected * 57px > list.visible-height / 2 {
+                        list.content-y = list.visible-height / 3 - JournalData.selected * 57px;
                     }
                 }
             }
             list := ListView {
                 vertical-stretch: 1;
                 for e[i] in JournalData.entries: item := VerticalLayout {
-                    if e.auto == 5: AutoHead { entry: e; clicked => { root.fold(); } }
-                    if e.auto != 5 && (i != root.selected || e.auto > 0): Row {
+                    if e.auto == Auto.folded: AutoHead { entry: e; clicked => { root.fold(); } }
+                    if e.auto != Auto.folded && (i != JournalData.selected || e.auto != Auto.none): Row {
                         height: max(56px, max(e.debits.length, e.credits.length) * 22px + 16px);
                         plain: true;
                         gap: 16px;
@@ -308,18 +312,18 @@ export component JournalPage inherits VerticalLayout {
                             horizontal-stretch: 1;
                             min-width: 0px;
                             Label { text: e.summary; min-width: 0px; }
-                            if (e.partner != "" && e.partner != e.summary) || (e.auto > 0 && e.auto != 3): HorizontalLayout {
+                            if (e.partner != "" && e.partner != e.summary) || (e.auto != Auto.none && e.auto != Auto.opening): HorizontalLayout {
                                 spacing: 6px;
-                                if e.auto > 0 && e.auto != 3: AutoMark { kind: e.auto; }
+                                if e.auto != Auto.none && e.auto != Auto.opening: AutoMark { kind: e.auto; }
                                 Sub { text: e.partner; horizontal-stretch: 1; min-width: 0px; }
                             }
                         }
-                        Accounts { width: root.side; legs: e.debits; auto: e.auto > 0; }
-                        Accounts { width: root.side; legs: e.credits; auto: e.auto > 0; }
+                        Accounts { width: root.side; legs: e.debits; auto: e.auto != Auto.none; }
+                        Accounts { width: root.side; legs: e.credits; auto: e.auto != Auto.none; }
                         Yen { text: e.amount; width: 98px; }
                     }
-                    if i == root.selected && e.auto > 0: AutoForm { kind: e.auto; open-shares => { root.open-shares(); } open-stock => { root.open-stock(); } open-start => { root.open-start(); } }
-                    if i == root.selected && e.auto == 0: EntryForm {
+                    if i == JournalData.selected && e.auto != Auto.none: AutoForm { kind: e.auto; open-shares => { root.open-shares(); } open-stock => { root.open-stock(); } open-start => { root.open-start(); } }
+                    if i == JournalData.selected && e.auto == Auto.none: EntryForm {
                         property <bool> placed;
                         // 開いた行が下にはみ出したら、見える所まで送る
                         Timer {
@@ -333,8 +337,8 @@ export component JournalPage inherits VerticalLayout {
                             }
                         }
                         save => { root.save(i); }
-                        cancel => { root.selected = -1; }
-                        leave => { if root.can-leave() { root.selected = -1; } }
+                        cancel => { JournalData.selected = -1; }
+                        leave => { if JournalData.can-leave() { JournalData.selected = -1; } }
                         copy => { root.copy(); }
                         delete => { root.delete(i); }
                     }

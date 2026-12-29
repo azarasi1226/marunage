@@ -34,8 +34,6 @@ pub fn keep_screen(window: &AppWindow) -> Option<Timer> {
         window.set_page(window.get_page());
         window.set_tab(window.get_tab());
         window.set_chat(window.get_chat());
-        window.set_adding(window.get_adding());
-        window.set_selected(window.get_selected());
         window.set_theme(window.get_theme());
         let data = window.global::<Data>();
         data.set_complete(data.get_complete());
@@ -43,6 +41,8 @@ pub fn keep_screen(window: &AppWindow) -> Option<Timer> {
         ai.set_claude(ai.get_claude());
         ai.set_codex(ai.get_codex());
         let journal = window.global::<JournalData>();
+        journal.set_adding(journal.get_adding());
+        journal.set_selected(journal.get_selected());
         journal.set_show_auto(journal.get_show_auto());
         let year = window.global::<YearData>();
         year.set_closed(year.get_closed());

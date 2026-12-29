@@ -1,4 +1,5 @@
 //! 画面とMCPで、同じ帳簿を開く。
+use application::{Date, Result};
 use infrastructure::SqliteLedger;
 use std::path::{Path, PathBuf};
 
@@ -16,7 +17,12 @@ pub fn book() -> PathBuf {
     }
 }
 
-pub fn open_ledger(book: &Path) -> application::Result<SqliteLedger> {
+pub fn today() -> Result<Date> {
+    let now = jiff::ZonedDateTime::now();
+    Date::new(now.year() as u16, now.month() as u8, now.day() as u8)
+}
+
+pub fn open_ledger(book: &Path) -> Result<SqliteLedger> {
     let store = SqliteLedger::open(book)?;
     Ok(match dirs::document_dir() {
         Some(documents) if book.parent() == Some(&folder()) => {

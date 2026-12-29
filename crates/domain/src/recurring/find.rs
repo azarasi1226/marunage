@@ -1,4 +1,7 @@
-use super::{Happened, Recurring, RecurringKey, SLACK, YEARLY};
+use super::{
+    Happened, Recurring, RecurringKey,
+    found::{SLACK, YEARLY},
+};
 use crate::{Month, text::without_dates};
 use std::collections::{BTreeMap, BTreeSet};
 

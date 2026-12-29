@@ -1,6 +1,6 @@
 //! 番号。同じ整数でも、違うものの番号を取り違えないように、別の型にする。
 
-/// 番号の型を作る。1から始まる
+/// 番号の型を作る。1から始まる。型そのものは、集約のフォルダに置く
 macro_rules! id {
     ($(#[$doc:meta])* $name:ident) => {
         $(#[$doc])*
@@ -26,36 +26,28 @@ macro_rules! id {
     };
 }
 
-id!(
-    /// 科目の番号
-    AccountId
-);
-id!(
-    /// 仕訳の番号。使い回さない
-    EntryNo
-);
-id!(
-    /// 仕訳の版。直すたびに1つ増える
-    Rev
-);
-
-impl Rev {
-    pub const FIRST: Self = Self(1);
-
-    pub fn next(self) -> Self {
-        Self(self.0 + 1)
-    }
-}
+pub(crate) use id;
 
 /// テストで使う番号
 #[cfg(test)]
 pub(crate) mod sample {
-    use super::*;
+    use crate::{AccountId, EntryNo};
 
     pub fn account(n: i64) -> AccountId {
         AccountId::new(n).unwrap()
     }
     pub fn no(n: i64) -> EntryNo {
         EntryNo::new(n).unwrap()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::EntryNo;
+
+    #[test]
+    fn numbers_start_from_one() {
+        assert_eq!([0, -1].map(EntryNo::new), [None, None]);
+        assert_eq!(EntryNo::new(1).unwrap().get(), 1);
     }
 }

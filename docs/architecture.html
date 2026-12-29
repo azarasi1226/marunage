@@ -32,6 +32,8 @@
 │  │     ├─ draft/       下書き
 │  │     ├─ source/      明細と領収書
 │  │     ├─ chat/        チャット
+│  │     ├─ title.rs     題名
+│  │     ├─ reason.rs    理由
 │  │     ├─ date.rs      日付
 │  │     ├─ month.rs     月
 │  │     └─ amount.rs    金額
@@ -88,6 +90,8 @@
 <li>画面とMCPは機能を呼ぶだけ。計算、入力の読み取り、検査、SQLを書かない。</li>
 <li><code>Repository</code>(domain)は、保存と、直すための取り出しだけ。画面に出すための読み出しは<code>QueryService</code>(application)に、機能ごとに分けて書く。</li>
 <li>検査と計算は<code>domain</code>に書く。<code>application</code>には書かない。</li>
+<li><code>domain</code>は、まとまりごとにフォルダを分ける。本体は<code>aggregate.rs</code>、保存先への約束は<code>repository.rs</code>に書き、<code>mod.rs</code>は目次だけにする。</li>
+<li>決まりを持つ値は、テストと一緒に1つのファイルに書く。1つのまとまりの言葉はそのフォルダに(<code>entry/partner.rs</code>)、いくつかのまとまりで使うものは一番上に置く(<code>title.rs</code>)。たまたま同じ決まりは、共通にしない。</li>
 <li><code>application</code>は、まとまりごとにフォルダを分け、1つの機能を1つのファイルに書く。ファイル名は機能の名前と同じにする。</li>
 <li><code>presentation</code>は、画面ごとに見た目(<code>ui/ratio.slint</code>)と動き(<code>src/ratio.rs</code>)を同じ名前で1組にする。その画面のデータや途中の状態も、そこに置く。動きが大きい画面はフォルダにして、並べ方などを分ける(<code>src/review/layout.rs</code>)。どの画面でも使うものだけを<code>data.slint</code>、<code>parts.slint</code>、<code>lib.rs</code>に置く。</li>
 <li>機能は、使う<code>Repository</code>や<code>QueryService</code>だけを引数で受け取る関数にする。2つ以上使うときは、必要なものだけを並べて宣言する。全部入りの<code>Store</code>は渡さない。</li>

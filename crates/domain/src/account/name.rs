@@ -55,5 +55,7 @@ mod tests {
         for s in ["a b", "a/b", "a＋b", "a　b"] {
             assert_eq!(AccountName::new(s), Err(Error::BadName), "{s}");
         }
+        assert!(AccountName::new(&"あ".repeat(30)).is_ok());
+        assert_eq!(AccountName::new(&"あ".repeat(31)), Err(Error::TooLong("科目の名前", 30)));
     }
 }

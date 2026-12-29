@@ -1,4 +1,4 @@
-use super::{SourceItem, TEXT};
+use super::{SourceItem, item::TEXT};
 use crate::{
     Amount, Date,
     text::{cut, half_width},

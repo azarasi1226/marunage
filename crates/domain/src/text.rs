@@ -125,4 +125,18 @@ mod tests {
         assert_eq!(without_dates("第2ビル 家賃"), "第2ビル 家賃");
         assert_eq!(without_dates("6月分"), "");
     }
+
+    #[test]
+    fn hidden_characters_become_one_blank() {
+        assert_eq!(one_line(" 電気代\r\n\n6月分\t"), "電気代 6月分");
+        assert_eq!(one_line("a\u{202e}b\u{2028}"), "a b");
+        assert_eq!(one_line("\u{202e}\n"), "");
+    }
+
+    #[test]
+    fn long_text_is_cut_by_characters() {
+        assert_eq!(cut("電気代", 3), "電気代");
+        assert_eq!(cut("電気 代", 3), "電気");
+        assert_eq!(cut(&"あ".repeat(10_000_000), 100), "あ".repeat(100));
+    }
 }

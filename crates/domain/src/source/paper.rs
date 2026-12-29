@@ -1,4 +1,4 @@
-use super::{SourceItem, TEXT};
+use super::{SourceItem, item::TEXT};
 use crate::{Amount, Date, text::cut};
 
 /// 紙の明細から読んだもの

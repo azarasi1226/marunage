@@ -7,7 +7,7 @@ DOC = (ROOT / "docs/domain.html").read_text("utf-8")
 class Domain(unittest.TestCase):
     def test_names(self):
         code = set(re.findall(r"^pub (?:struct|enum|trait|type) (\w+)", SRC, re.M)) - {"Error", "Result"}
-        code |= set(re.findall(r"^(?:words|id)!\((?:\s*///.*\n)+\s*(\w+)", SRC, re.M))
+        code |= set(re.findall(r"^id!\((?:\s*///.*\n)+\s*(\w+)", SRC, re.M))
         for body in re.findall(r"^pub trait \w+ \{(.*?)^\}", SRC, re.M | re.S):
             code |= set(re.findall(r"^    fn (\w+)", body, re.M))
         table = re.findall(r"<code>(\w+)</code>", DOC)

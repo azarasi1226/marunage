@@ -1,6 +1,6 @@
 // ミスかもしれないものを見つける。表記ゆれ、二重登録、抜け漏れ
 import { ScrollView } from "std-widgets.slint";
-import { Theme, Label, Sub, Row, Line, Center, Button, LineEdit, Bar, Tabs } from "parts.slint";
+import { Count, Theme, Label, Sub, Row, Line, Center, Button, LineEdit, Bar, Tabs } from "parts.slint";
 import { Data } from "data.slint";
 
 // 摘要。違う文字だけに色を付ける
@@ -34,7 +34,7 @@ component Quiet inherits Rectangle {
     area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
-// 見出しと、その件数
+// 見出しと、まだ直していない数
 component Heading inherits HorizontalLayout {
     in property <string> text;
     in property <int> count;
@@ -42,7 +42,7 @@ component Heading inherits HorizontalLayout {
     spacing: 8px;
     alignment: start;
     Label { text: root.text; font-weight: 700; }
-    if root.count > 0: Sub { text: root.count; }
+    if root.count > 0: Count { value: root.count; small: true; }
 }
 
 // もう知らせないもののうち、1種類
@@ -53,7 +53,7 @@ component Kept inherits VerticalLayout {
     padding: 20px;
     padding-top: first ? 20px : 52px;
     padding-bottom: 0px;
-    Heading { text: root.text; count: Data.kept-counts[root.kind]; }
+    Heading { text: root.text; }
     Line { }
     for k[i] in Data.kept: VerticalLayout {
         if k.kind == root.kind: Row {
@@ -91,7 +91,7 @@ export component MissingPage inherits VerticalLayout {
     }
     if root.kept > 0: Bar {
         side: 8px;
-        Tabs { names: ["要確認 " + (Data.typos.length + Data.doubles.length + Data.missing), "除外済み " + root.kept]; current <=> root.tab; }
+        Tabs { names: ["要確認", "除外済み " + root.kept]; counts: [Data.typos.length + Data.doubles.length + Data.missing]; current <=> root.tab; }
     }
     if !root.any && !root.list: Center {
         vertical-stretch: 1;

@@ -1,5 +1,5 @@
 import { PrintView } from "print.slint";
-import { Theme, Line, Center, Button, RenameOutside } from "parts.slint";
+import { Count, Theme, Line, Center, Button, RenameOutside } from "parts.slint";
 import { Data } from "data.slint";
 import { ReviewPage } from "review.slint";
 import { JournalPage } from "journal.slint";
@@ -59,16 +59,7 @@ component NavItem inherits Rectangle {
                 Text { text: "AI"; color: Theme.accent; font-size: 12px; font-weight: 700; }
             }
         }
-        if root.count > 0 && !root.needs-ai: VerticalLayout {
-            alignment: center;
-            Rectangle {
-                width: max(26px, number.preferred-width + 14px);
-                height: 22px;
-                border-radius: 11px;
-                background: Theme.accent;
-                number := Text { text: root.count; color: Theme.page; font-size: 13px; font-weight: 700; }
-            }
-        }
+        if root.count > 0 && !root.needs-ai: Count { value: root.count; }
     }
     area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }

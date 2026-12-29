@@ -119,6 +119,20 @@ export component LineEdit inherits Rectangle {
     if edit.has-focus: Rectangle { x: 4px; y: parent.height - 2px; width: parent.width - 8px; height: 2px; border-radius: 1px; background: Theme.accent; }
 }
 
+// まだやることの数。終わったものの数には使わない
+export component Count inherits VerticalLayout {
+    in property <int> value;
+    in property <bool> small;
+    alignment: center;
+    Rectangle {
+        width: max(small ? 22px : 26px, number.preferred-width + (small ? 12px : 14px));
+        height: small ? 18px : 22px;
+        border-radius: self.height / 2;
+        background: Theme.accent;
+        number := Text { text: root.value; color: Theme.page; font-size: small ? 12px : 13px; font-weight: 700; }
+    }
+}
+
 // 押すボタン。その場面でいちばん使うものを primary にする
 export component Button inherits Rectangle {
     in property <string> text;
@@ -213,6 +227,7 @@ export component Row inherits Rectangle {
 
 export component Tabs inherits HorizontalLayout {
     in property <[string]> names;
+    in property <[int]> counts; // まだやることの数。0なら出さない
     in property <[int]> ids; // 並びの番号と current が違うときだけ、それぞれの番号を入れる
     in-out property <int> current;
     horizontal-stretch: 1;
@@ -224,7 +239,9 @@ export component Tabs inherits HorizontalLayout {
         HorizontalLayout {
             padding-left: 14px;
             padding-right: 14px;
+            spacing: 8px;
             Text { text: name; font-weight: id == root.current ? 700 : 400; color: id == root.current ? Theme.accent : Theme.ink; vertical-alignment: center; }
+            if i < root.counts.length && root.counts[i] > 0: Count { value: root.counts[i]; small: true; }
         }
         Rectangle { y: parent.height - 3px; height: 3px; background: id == root.current ? Theme.accent : transparent; }
         area := TouchArea { mouse-cursor: pointer; clicked => { root.current = id; } }

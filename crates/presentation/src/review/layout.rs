@@ -63,7 +63,7 @@ fn lines(side: &CardSide) -> usize {
 }
 
 /// カードの高さ。束の中のカードは、科目を出さない
-fn height(card: &Card, inside: bool) -> f32 {
+fn height(card: &Card, many: bool, inside: bool) -> f32 {
     let sides = [&card.debit, &card.credit];
     let body = if sides.iter().any(|s| !s.before.is_empty()) {
         56.0
@@ -72,10 +72,10 @@ fn height(card: &Card, inside: bool) -> f32 {
     } else {
         sides.iter().map(|s| lines(s)).max().unwrap_or(1) as f32 * 20.0
     };
-    let note = if card.note.is_empty() { 0.0 } else { 32.0 };
+    let days = if many { 32.0 } else { 0.0 };
     let twin = if card.twin.is_empty() { 0.0 } else { 24.0 };
     let buttons = if card.kind == 3 || [2, 5, 6].contains(&card.need) { 42.0 } else { 0.0 };
-    note + twin + buttons + if inside { 92.0 } else { 136.0 + body }
+    days + twin + buttons + if inside { 92.0 } else { 136.0 + body }
 }
 
 /// 束の表に出すカード。1件だけなら、そのカードのまま
@@ -89,19 +89,12 @@ fn face(name: &str, cards: &[Card], amounts: &[i64]) -> Card {
         (Some(from), Some(to)) if from != to => format!("{from}〜{to}"),
         (from, _) => from.copied().unwrap_or_default().into(),
     };
-    let known = || amounts.iter().copied().filter(|n| *n != 0);
-    let note = match (known().min(), known().max()) {
-        (Some(low), Some(high)) if low != high => format!("1件 {}〜{}円", yen(low), yen(high)),
-        (Some(same), _) => format!("1件 {}円", yen(same)),
-        _ => String::new(),
-    };
     let total: i64 = amounts.iter().sum();
     let side = |s: CardSide| CardSide { amounts: "".into(), ..s };
     Card {
         name: name.into(),
         date: date.into(),
         amount: if total == 0 { "金額が不明".into() } else { format!("{}円", yen(total)).into() },
-        note: note.into(),
         twin: "".into(),
         paper: false,
         checked: cards.iter().all(|c| c.checked),
@@ -140,7 +133,7 @@ fn arrange_groups(data: &ReviewData, groups: Vec<Group>) -> Vec<Group> {
         if card.id == editing {
             Item { span: 2, height: editor }
         } else {
-            Item { span: 1, height: height(card, inside) }
+            Item { span: 1, height: height(card, false, inside) }
         }
     };
     let is_open = |b: &Bundle| b.count > 1 && b.key == open;
@@ -160,7 +153,7 @@ fn arrange_groups(data: &ReviewData, groups: Vec<Group>) -> Vec<Group> {
                 items.push(if b.count == 1 {
                     item(&b.face, false)
                 } else {
-                    Item { span: 1, height: height(&b.face, false) }
+                    Item { span: 1, height: height(&b.face, true, false) }
                 });
                 continue;
             }

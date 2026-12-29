@@ -19,7 +19,6 @@ export struct Card {
     twin: string, // 二重かもしれない、帳簿にある仕訳
     paper: bool, // もとの領収書を開けるか
     name: string, date: string, amount: string, // 束の表なら、期間と合計
-    note: string, // 束の表に出す、1件の金額の幅
     debit: CardSide, credit: CardSide,
     checked: bool,
     place: Place, // 開いた束の中での場所
@@ -265,12 +264,7 @@ component CardView inherits Rectangle {
                 // 科目が分からないことは、選ぶ欄で分かる
                 if !root.ready && root.card.need != 1: Text { text: root.card.alert; color: root.ink; font-weight: 700; font-size: 14px; vertical-alignment: center; }
             }
-            if root.many: HorizontalLayout {
-                height: 28px;
-                spacing: 16px;
-                Sub { text: root.card.date; font-size: 14px; vertical-alignment: top; min-width: self.preferred-width; }
-                Sub { text: root.card.note; font-size: 14px; vertical-alignment: top; horizontal-stretch: 1; min-width: 0px; }
-            }
+            if root.many: Sub { height: 28px; text: root.card.date; font-size: 14px; vertical-alignment: top; min-width: 0px; }
             if root.card.twin != "": Text { height: 20px; text: "帳簿: " + root.card.twin; color: root.ink; font-size: 13px; overflow: elide; min-width: 0px; }
             if !root.inside: HorizontalLayout {
                 spacing: 12px;

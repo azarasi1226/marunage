@@ -57,7 +57,6 @@ impl Draft {
             } else {
                 format!("{}円", yen(self.split.total())).into()
             },
-            note: "".into(),
             debit: card_side(&self.split.debits, before.as_ref().map(|b| &b.debits[..])),
             credit: card_side(&self.split.credits, before.as_ref().map(|b| &b.credits[..])),
             checked: self.checked,

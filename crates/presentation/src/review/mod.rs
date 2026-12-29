@@ -117,7 +117,6 @@ impl Desk {
             name: d.name().into(),
             date: date(app, &d.date()),
             amount: amount(d).into(),
-            note: "".into(),
             debit: sides(d, Side::Debit),
             credit: sides(d, Side::Credit),
             checked: self.checked(d),

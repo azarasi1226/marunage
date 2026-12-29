@@ -55,6 +55,12 @@ fn auto_row(app: &App, i: usize, e: &AutoEntryView) -> Entry {
     }
 }
 
+/// 年末の自動の仕訳をたたんだ行
+fn auto_head(date: &str, count: usize) -> Entry {
+    let summary = format!("自動の仕訳 {count}件").into();
+    Entry { no: i32::MIN, date: day(date), summary, auto: 5, ..Default::default() }
+}
+
 /// 一覧を、日付の新しい順に作る
 pub fn show(app: &App, data: &Data) -> Result<()> {
     let month = u8::try_from(data.get_month()).ok().filter(|m| *m > 0);
@@ -63,19 +69,20 @@ pub fn show(app: &App, data: &Data) -> Result<()> {
     let Found { entries, mut months } = app.ledger.borrow().find_entries(app.year.get(), &filter)?;
     let auto = app.auto.borrow();
     let hit = |e: &AutoEntryView| {
-        data.get_show_auto()
-            && filter.text.trim().is_empty()
+        filter.text.trim().is_empty()
+            && month.is_none_or(|m| month_of(&e.date) == Some(m))
             && account_id.is_none_or(|id| e.lines.iter().any(|l| l.account_id == id))
     };
-    let mut shown: Vec<_> = auto.iter().enumerate().filter(|(_, e)| hit(e)).collect();
-    months.extend(shown.iter().filter_map(|(_, e)| month_of(&e.date)));
+    let shown = auto.iter().enumerate().filter(|(_, e)| hit(e));
     // 選んでいる月は、仕訳がなくなっても選べるままにする
     months.extend(month);
     data.set_months(list(months.into_iter().map(i32::from)));
-    shown.retain(|(_, e)| month.is_none_or(|m| month_of(&e.date) == Some(m)));
-    let (last, first): (Vec<_>, Vec<_>) = shown.into_iter().partition(|(_, e)| e.kind.at_year_end());
-    let rows = last.into_iter().map(|(i, e)| auto_row(app, i, e));
-    let rows = rows.chain(entries.iter().rev().map(|e| row(app, e)));
+    let (last, first): (Vec<_>, Vec<_>) = shown.partition(|(_, e)| e.kind.at_year_end());
+    // 年末の分は、2件以上ならまとめてたたむ
+    let head = last.first().filter(|_| last.len() > 1).map(|(_, e)| auto_head(&e.date, last.len()));
+    let open = head.is_none() || data.get_show_auto();
+    let last = last.into_iter().filter(|_| open).map(|(i, e)| auto_row(app, i, e));
+    let rows = head.into_iter().chain(last).chain(entries.iter().rev().map(|e| row(app, e)));
     let rows: Vec<_> = rows.chain(first.into_iter().map(|(i, e)| auto_row(app, i, e))).collect();
     let old = data.get_entries();
     // 中の一覧(借方と貸方)は作り直すたびに別物になるので、中身が同じ行は前のものを残す
@@ -120,12 +127,13 @@ pub fn wire(app: &Rc<App>, data: &Data) {
     let a = app.clone();
     data.on_find_entry(move |no| {
         let mut at = -1;
-        // 絞り込みを外し、自動の仕訳なら出してから探す
+        // 絞り込みを外し、年末の自動の仕訳なら開いてから探す
+        let folded = a.auto.borrow().iter().enumerate().any(|(i, e)| -(i as i32) - 1 == no && e.kind.at_year_end());
         a.with(|_, data| {
             data.set_query("".into());
             data.set_month(0);
             data.set_filter(-1);
-            data.set_show_auto(data.get_show_auto() || no < 0);
+            data.set_show_auto(data.get_show_auto() || folded);
             a.refresh();
             at = data.get_entries().iter().position(|e| e.no == no).map_or(-1, |i| i as i32);
         });

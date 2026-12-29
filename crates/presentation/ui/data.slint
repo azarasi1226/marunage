@@ -31,7 +31,7 @@ export struct Account { name: string, note: string, reading: string, kind: int, 
 export struct AccountGroup { kind: int, ids: [int], addable: bool, wide: bool }
 // 借方か貸方の1行。account は accounts の番号。まだ選んでいなければ -1
 export struct Leg { account: int, amount: string }
-// 仕訳。rev=見ている版 auto=自動で計算した行。0=人が入れた 1=家事按分 2=前の年からの繰り越し 3=使い始めの残高
+// 仕訳。rev=見ている版 auto=自動で計算した行。0=人が入れた 1=家事按分 2=前の年からの繰り越し 3=使い始めの残高 4=年末の在庫 5=年末の自動の仕訳をたたんだ行
 export struct Entry { no: int, rev: int, date: string, summary: string, partner: string, debits: [Leg], credits: [Leg], accounts: string, amount: string, by: string, history: [Version], auto: int }
 // 決まって来るもの。months は 1=済み 2=承認待ち 3=抜け 4=来ない月 5=なくてよいと決めた月。dates=いつもの日 steady=金額がいつも同じか
 export struct Rule { name: string, accounts: string, amount: string, steady: bool, months: [int], dates: [string] }
@@ -184,7 +184,7 @@ export global Data {
     in-out property <[int]> months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]; // 選べる月
     in-out property <int> filter: -1;
     callback filtered();
-    // 自動の行を一覧に混ぜるか
+    // 年末の自動の仕訳を開いているか
     in-out property <bool> show-auto;
     callback switch-auto(bool);
 

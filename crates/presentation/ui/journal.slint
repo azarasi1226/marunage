@@ -89,22 +89,32 @@ component AutoMark inherits AutoTag {
     text: root.kind == 2 && Data.behind > 0 ? "仮" : "自動";
 }
 
-// 自動の行を一覧に混ぜる印。行に付く印と同じ形にする
-component AutoSwitch inherits Rectangle {
-    in property <bool> on;
-    callback clicked();
-    width: 50px;
-    height: 32px;
-    border-radius: 4px;
-    background: on ? Theme.accent-bg : area.has-hover ? Theme.line : transparent;
+// 年末の自動の仕訳を、まとめてたたんだ行。押すと下に開く
+component AutoHead inherits Row {
+    in property <Entry> entry;
+    height: 44px;
+    plain: true;
+    gap: 16px;
+    clickable: true;
     accessible-role: button;
-    accessible-label: "自動の仕訳も出す";
-    accessible-checkable: true;
-    accessible-checked: on;
+    accessible-label: root.entry.summary;
+    accessible-expandable: true;
+    accessible-expanded: Data.show-auto;
     accessible-action-default => { root.clicked(); }
-    Tooltip { text: @markdown("自動の仕訳も出す"); }
-    AutoTag { text: "自動"; opacity: root.on || area.has-hover ? 1 : 0.55; }
-    area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    Sub { text: root.entry.date; width: 44px; }
+    Sub { text: root.entry.summary; }
+    Center {
+        Path {
+            width: 18px;
+            height: 18px;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            commands: Data.show-auto ? "M 6 14.5 L 12 8.5 L 18 14.5" : "M 6 9.5 L 12 15.5 L 18 9.5";
+            stroke: Theme.sub;
+            stroke-width: 1.8px;
+        }
+    }
+    Rectangle { horizontal-stretch: 1; }
 }
 
 // 自動の行を開いたとき。金額は直せないので、もとの割合を変えに行く
@@ -153,6 +163,14 @@ export component JournalPage inherits VerticalLayout {
             root.adding = true;
         }
     }
+    function fold() {
+        if root.can-leave() {
+            root.returning = false;
+            root.selected = -1;
+            root.adding = false;
+            Data.switch-auto(!Data.show-auto);
+        }
+    }
     // 絞り込むと行の並びが変わるので、開いている行は閉じる
     function filter() {
         if root.can-leave() {
@@ -196,13 +214,6 @@ export component JournalPage inherits VerticalLayout {
         Center { horizontal-stretch: 1; LineEdit { placeholder-text: "摘要、取引先、金額で検索"; text <=> Data.query; edited => { root.filter(); } } }
         Center { MonthSelect { month: Data.month; months: Data.months; chosen(m) => { Data.month = m; root.filter(); } } }
         Center { AccountSelect { width: 140px; all: true; hint: "すべての科目"; extra: "すべての科目"; account: Data.filter; chosen(id) => { Data.filter = id; root.filter(); } } }
-        Center { AutoSwitch { on: Data.show-auto; clicked => {
-            if root.can-leave() {
-                root.selected = -1;
-                root.adding = false;
-                Data.switch-auto(!Data.show-auto);
-            }
-        } } }
         Center { adder := Button { text: "仕訳を入れる"; primary: true; enabled: !Data.closed; clicked => { root.add(); } } }
     }
     VerticalLayout {
@@ -248,7 +259,8 @@ export component JournalPage inherits VerticalLayout {
             list := ListView {
                 vertical-stretch: 1;
                 for e[i] in Data.entries: item := VerticalLayout {
-                    if i != root.selected || e.auto > 0: Row {
+                    if e.auto == 5: AutoHead { entry: e; clicked => { root.fold(); } }
+                    if e.auto != 5 && (i != root.selected || e.auto > 0): Row {
                         height: max(56px, max(e.debits.length, e.credits.length) * 22px + 16px);
                         plain: true;
                         gap: 16px;

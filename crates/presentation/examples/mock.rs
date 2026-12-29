@@ -1300,10 +1300,20 @@ fn journal(window: &AppWindow, selected: i32) -> impl Fn(i32) + use<> {
         let data = window.global::<Data>();
         let year = &all[(data.get_year() - 2027) as usize];
         let human: Vec<Entry> = list.iter().filter(|e| e.auto == 0).collect();
-        let (first, last) = if on { (&year.shares[..], Some(year.opening.clone())) } else { (&[][..], None) };
-        list.set_vec(first.iter().cloned().chain(human).chain(last).collect::<Vec<_>>());
+        // 年末の分はまとめてたたみ、年始の1行はいつも出す
+        let head = Entry {
+            no: i32::MIN,
+            date: "12/31".into(),
+            summary: format!("自動の仕訳 {}件", year.shares.len()).into(),
+            auto: 5,
+            ..Default::default()
+        };
+        let first = if on { &year.shares[..] } else { &[] };
+        let rows = [head].into_iter().chain(first.iter().cloned()).chain(human).chain([year.opening.clone()]);
+        list.set_vec(rows.collect::<Vec<_>>());
         data.set_show_auto(on);
     });
+    data.invoke_switch_auto(false);
     let (weak, list) = (window.as_weak(), entries.clone());
     let turn = move |year: i32| {
         let window = weak.unwrap();

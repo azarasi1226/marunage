@@ -130,14 +130,19 @@ impl NewDraft {
 
 /// 保存する下書きのまとまり。題名と、1件以上の案が要る
 pub struct NewDraftSet {
+    year: u16,
     title: String,
     drafts: Vec<NewDraft>,
 }
 
 impl NewDraftSet {
-    pub fn new(title: &str, drafts: Vec<NewDraft>) -> Result<Self> {
+    /// `year` は、日付の決まっていない案を、どの年の分とするか
+    pub fn new(year: u16, title: &str, drafts: Vec<NewDraft>) -> Result<Self> {
         let title = read_title(title)?;
-        if drafts.is_empty() { Err(Error::Empty) } else { Ok(Self { title, drafts }) }
+        if drafts.is_empty() { Err(Error::Empty) } else { Ok(Self { year, title, drafts }) }
+    }
+    pub fn year(&self) -> u16 {
+        self.year
     }
     pub fn title(&self) -> &str {
         &self.title
@@ -169,8 +174,6 @@ pub struct Draft {
     pub twin: Option<i64>,
     /// 事業主貸と事業主借だけの案。個人の口座の、私用の支払いなど
     pub private: bool,
-    /// 締めた年の案なら、その年
-    pub closed: Option<u16>,
 }
 
 impl Draft {
@@ -187,9 +190,6 @@ impl Draft {
     fn revision(&self) -> Result<Revision> {
         if self.outdated {
             return Err(Error::Conflict);
-        }
-        if let Some(year) = self.closed {
-            return Err(Error::Closed(year));
         }
         if self.private {
             return Err(Error::Private);

@@ -55,8 +55,14 @@ pub enum Error {
     NothingAsked,
     /// 日付と金額のそろった行が、1つもなかった
     NotStatement,
-    /// 締めた年か、使い始めより前の行しかなかった
+    /// 使い始めより前の行しかなかった
     OldRows,
+    /// ほかの年の行しかない
+    OtherYear(u16),
+    /// 同じファイルを、ほかの年でまだ仕分けていない
+    WaitingIn(u16),
+    /// 締める年に、承認待ちが残っている
+    DraftsLeft(u16, usize),
     /// 写真に領収書がなかった
     NoReceipt,
     /// 読めない形式の写真
@@ -117,6 +123,13 @@ impl fmt::Display for Error {
             Self::BadBackup => write!(f, "このソフトのバックアップではないか、壊れています"),
             Self::NothingAsked => write!(f, "頼みたいことを入れてください"),
             Self::NotStatement => write!(f, "明細として読めませんでした"),
+            Self::OtherYear(year) => write!(f, "{year}年の分です。{year}年に切り替えて取り込んでください"),
+            Self::WaitingIn(year) => {
+                write!(f, "{year}年で、まだ仕分けていません。先に仕分けるか、一覧から外してください")
+            }
+            Self::DraftsLeft(year, n) => {
+                write!(f, "{year}年の承認待ちが{n}件残っています。先に承認か却下をしてください")
+            }
             Self::OldRows => write!(f, "使い始める前の行しかありません"),
             Self::NoReceipt => write!(f, "領収書も明細も見つかりませんでした"),
             Self::BadPhoto => write!(f, "この写真は開けません。JPGかPNGにして入れてください"),

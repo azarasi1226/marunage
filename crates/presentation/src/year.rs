@@ -1,5 +1,5 @@
 //! 年の切り替えと締め。
-use super::{App, journal, list, mistake, review, yen};
+use super::{App, journal, list, mistake, yen};
 use crate::ui::{AppWindow, Change, YearData};
 use application::Result;
 use slint::ComponentHandle;
@@ -73,7 +73,7 @@ pub fn remains(app: &App, window: &AppWindow, year: u16) -> Result<()> {
     data.set_stock_missing(ledger.stock_missing(year)?);
     data.set_last_missing(mistake::missing::find(app, &ledger, year)?.missing as i32);
     data.set_last_doubles(ledger.mistakes(year)?.doubles.len() as i32);
-    data.set_last_waiting(review::left(app, year) as i32);
+    data.set_last_waiting(ledger.pending_in(year)?.iter().map(|s| s.drafts.len() as i32).sum());
     Ok(())
 }
 

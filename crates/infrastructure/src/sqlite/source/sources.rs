@@ -1,31 +1,35 @@
 use super::{DONE, read_kind};
 use crate::sqlite::{SqliteLedger, closing::closed_through, storage};
-use application::{SourceView, SourcesQueryService};
+use application::{OtherRows, SourceView, SourcesQueryService};
 use domain::{Result, check_open};
 
 impl SourcesQueryService for SqliteLedger {
-    fn sources(&self) -> Result<Vec<SourceView>> {
+    fn sources(&self, year: u16) -> Result<Vec<SourceView>> {
         let sql = format!(
             "SELECT s.id, s.file_name, ifnull(s.account_id, 0), s.unread, count(*), ifnull(min(i.date), ''), ifnull(max(i.date), ''),
                     ifnull(sum(abs(i.amount)), 0), s.kind,
-                    (SELECT i.description FROM source_items i WHERE i.source_id = s.id AND NOT {DONE} ORDER BY i.row_no LIMIT 1), s.bill, s.old, s.doubt
+                    (SELECT i.description FROM source_items i WHERE i.source_id = s.id AND NOT {DONE} AND (i.date IS NULL OR substr(i.date, 1, 4) = ?1 || '') ORDER BY i.row_no LIMIT 1), s.bill, s.old, s.doubt
                FROM sources s JOIN source_items i ON i.source_id = s.id
-              WHERE s.sorted_at IS NULL AND NOT {DONE} GROUP BY s.id ORDER BY s.id DESC"
+              WHERE s.sorted_at IS NULL AND s.year = ?1 AND NOT {DONE} AND (i.date IS NULL OR substr(i.date, 1, 4) = ?1 || '') GROUP BY s.id ORDER BY s.id DESC"
         );
         let years = format!(
             "SELECT CAST(strftime('%Y', i.date) AS INTEGER) y, count(*) FROM source_items i
-              WHERE i.source_id = ? AND i.date IS NOT NULL AND NOT {DONE} GROUP BY y ORDER BY y"
+              WHERE i.source_id = ?1 AND i.date IS NOT NULL AND NOT {DONE} GROUP BY y HAVING y <> ?2 ORDER BY y"
         );
         let through = closed_through(&self.db)?;
         let read = || -> rusqlite::Result<Vec<_>> {
             let mut years = self.db.prepare_cached(&years)?;
-            let mut closed = |id: i64| -> rusqlite::Result<Vec<(u16, usize)>> {
-                let all = years.query_map([id], |r| Ok((r.get(0)?, r.get::<_, i64>(1)? as usize)))?;
-                all.filter(|r| r.as_ref().map_or(true, |(y, _)| check_open(through, *y).is_err())).collect()
+            let mut others = |id: i64| -> rusqlite::Result<Vec<OtherRows>> {
+                let row = |r: &rusqlite::Row| {
+                    let year = r.get(0)?;
+                    let closed = check_open(through, year).is_err();
+                    Ok(OtherRows { year, count: r.get::<_, i64>(1)? as usize, closed })
+                };
+                years.query_map((id, year), row)?.collect()
             };
             self.db
                 .prepare_cached(&sql)?
-                .query_map([], |r| {
+                .query_map([year], |r| {
                     Ok(SourceView {
                         id: r.get(0)?,
                         name: r.get(1)?,
@@ -39,7 +43,7 @@ impl SourcesQueryService for SqliteLedger {
                         text: r.get(9)?,
                         old: r.get::<_, i64>(11)? as usize,
                         doubt: r.get(12)?,
-                        closed: closed(r.get(0)?)?,
+                        others: others(r.get(0)?)?,
                     })
                 })?
                 .collect()

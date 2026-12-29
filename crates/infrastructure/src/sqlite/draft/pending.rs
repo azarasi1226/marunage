@@ -1,4 +1,4 @@
-use super::read_draft;
+use super::{YEAR, read_draft};
 use crate::sqlite::{
     SqliteLedger,
     entry::{COLUMNS, views},
@@ -29,10 +29,16 @@ impl PendingQueryService for SqliteLedger {
         let names: HashMap<i64, String> = self.accounts()?.into_iter().map(|a| (a.id, a.name.to_string())).collect();
         for set in &mut sets {
             let ids = tx
-                .prepare_cached("SELECT id FROM drafts WHERE change_set_id=? AND status='pending' ORDER BY id")
-                .and_then(|mut st| st.query_map([set.id], |r| r.get(0))?.collect::<rusqlite::Result<Vec<i64>>>())
+                .prepare_cached(&format!(
+                    "SELECT d.id, {YEAR} FROM drafts d JOIN change_sets s ON s.id = d.change_set_id
+                      WHERE s.id=? AND d.status='pending' ORDER BY d.id"
+                ))
+                .and_then(|mut st| {
+                    st.query_map([set.id], |r| Ok((r.get(0)?, r.get(1)?)))?
+                        .collect::<rusqlite::Result<Vec<(i64, u16)>>>()
+                })
                 .map_err(storage)?;
-            for id in ids {
+            for (id, year) in ids {
                 if let Some(draft) = read_draft(&tx, id)? {
                     let mut before = before(&tx, draft.target).map_err(storage)?;
                     let mut twin = twin(&tx, draft.twin).map_err(storage)?;
@@ -56,7 +62,14 @@ impl PendingQueryService for SqliteLedger {
                         (None, Some(before)) => before.lines.clone(),
                         _ => vec![],
                     };
-                    set.drafts.push(DraftView { paper: paper(&tx, id).map_err(storage)?, draft, before, twin, lines });
+                    set.drafts.push(DraftView {
+                        year,
+                        paper: paper(&tx, id).map_err(storage)?,
+                        draft,
+                        before,
+                        twin,
+                        lines,
+                    });
                 }
             }
         }

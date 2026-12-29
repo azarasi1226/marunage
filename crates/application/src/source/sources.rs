@@ -21,22 +21,25 @@ pub struct SourceView {
     pub old: usize,
     /// 紙の明細で、残高か合計と合わないところがあるか
     pub doubt: bool,
-    /// 締めているので取り込めない年と、その行の数。古い順
-    pub closed: Vec<(u16, usize)>,
+    /// ほかの年の行なので、取り込まないもの。古い順
+    pub others: Vec<OtherRows>,
 }
 
-impl SourceView {
-    /// 締めているので取り込めない行の数
-    pub fn shut(&self) -> usize {
-        self.closed.iter().map(|(_, n)| n).sum()
-    }
+/// 取り込む年とは違う年の行
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OtherRows {
+    pub year: u16,
+    pub count: usize,
+    /// 締めた年か
+    pub closed: bool,
 }
 
 pub trait SourcesQueryService {
-    fn sources(&self) -> Result<Vec<SourceView>>;
+    fn sources(&self, year: u16) -> Result<Vec<SourceView>>;
 }
 
-/// これから仕分けるファイル。新しい順。仕分けたものは、承認待ちで見る
-pub fn sources(query: &dyn SourcesQueryService) -> Result<Vec<SourceView>> {
-    query.sources()
+/// その年に取り込む、これから仕分けるファイル。新しい順。件数や期間は、その年の行だけで数える。
+/// 仕分けたものは、承認待ちで見る
+pub fn sources(query: &dyn SourcesQueryService, year: u16) -> Result<Vec<SourceView>> {
+    query.sources(year)
 }

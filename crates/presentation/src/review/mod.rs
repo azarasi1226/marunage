@@ -2,7 +2,7 @@
 pub mod layout;
 
 use super::{App, day, list, split, year, yen};
-use crate::ui::{AppWindow, Card, CardSide, DraftForm, Group, Leg, Place, Request, ReviewData, SplitData, YearData};
+use crate::ui::{AppWindow, Card, CardSide, DraftForm, Group, JournalData, Leg, Place, Request, ReviewData, SplitData};
 use application::{Action, Draft, DraftSet, DraftView, EntryInput, Error, LineInput, LineView, Result, Side};
 use layout::{arrange, bundle, put_groups, reveal, show_moved};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
@@ -29,7 +29,6 @@ fn need(d: &DraftView) -> (i32, String) {
     match d.draft.problem() {
         None => (0, String::new()),
         Some(Error::Conflict) => (5, "仕訳が変わっている".into()),
-        Some(Error::Closed(year)) => (5, format!("{year}年は締めています")),
         Some(Error::Private) => (6, "私用とみた".into()),
         Some(Error::Twin(_)) => (2, "二重かも".into()),
         Some(Error::NoAccount) => (if blank == 1 && d.lines.len() == 2 { 1 } else { 4 }, "科目が不明".into()),
@@ -187,15 +186,13 @@ pub(crate) fn date(app: &App, date: &str) -> SharedString {
     }
 }
 
-/// 締める年に残っている、承認待ちの数。日付が決まっていないものも数える
-pub(crate) fn left(app: &App, year: u16) -> usize {
-    let desk = app.review.borrow();
-    let hit = |d: &&DraftView| d.date().is_empty() || d.date().starts_with(&format!("{year}-"));
-    desk.sets.iter().flat_map(|s| &s.drafts).filter(hit).count()
+/// 今の年に、その依頼の下書きがあるか
+pub(crate) fn has(app: &App, set: i64) -> bool {
+    app.review.borrow().sets.iter().any(|s| s.id == set)
 }
 
 pub(crate) fn show(app: &App, window: &AppWindow) -> Result<()> {
-    let sets = app.ledger.borrow().pending()?;
+    let sets = app.ledger.borrow().pending_in(app.year.get())?;
     let mut desk = app.review.borrow_mut();
     let at = desk.sets.iter().position(|s| s.id == desk.current).unwrap_or(0);
     desk.sets = sets;
@@ -214,26 +211,24 @@ pub(crate) fn show(app: &App, window: &AppWindow) -> Result<()> {
     Ok(())
 }
 
-/// 開いている依頼の年に切り替える。年が混ざっていれば、件数の多い年にする
-pub(crate) fn follow(app: &App) {
+/// その依頼の下書きがある年に切り替える。書きかけの仕訳があれば、消さずに知らせて `false`
+fn turn(app: &App, set: i64) -> bool {
+    if has(app, set) {
+        return true;
+    }
+    let sets = app.ledger.borrow().pending().unwrap_or_default();
+    let Some(year) = sets.iter().find(|s| s.id == set).map(|s| s.drafts[0].year) else { return true };
+    let mut done = false;
     app.with(|window| {
-        let now = app.year.get();
-        let mut years: HashMap<u16, usize> = HashMap::new();
-        for d in app.review.borrow().drafts() {
-            if let Some(year) = d.date().get(..4).and_then(|y| y.parse().ok()) {
-                *years.entry(year).or_default() += 1;
-            }
-        }
-        // 同じ件数なら、今の年のまま
-        let most = years.into_iter().max_by_key(|(year, n)| (*n, *year == now, *year)).map_or(now, |(year, _)| year);
-        let data = window.global::<YearData>();
-        let known = (data.get_oldest()..=data.get_newest()).contains(&i32::from(most));
-        // 書きかけの仕訳があれば、消さないように切り替えない
-        let writing = window.global::<SplitData>().get_dirty() && (window.get_adding() || window.get_selected() >= 0);
-        if most != now && known && !writing && app.keep_typed() {
-            year::turn(app, most);
+        if window.global::<SplitData>().get_dirty() && (window.get_adding() || window.get_selected() >= 0) {
+            window.global::<JournalData>().set_error("先に保存するか、やめてください".into());
+            window.set_page(1);
+        } else if app.keep_typed() {
+            year::turn(app, year);
+            done = true;
         }
     });
+    done
 }
 
 fn render(app: &App, window: &AppWindow, desk: &Desk) {
@@ -262,13 +257,8 @@ fn render(app: &App, window: &AppWindow, desk: &Desk) {
 
 /// 下書きを変えて、描き直す。`f` はうまくいったときの知らせを返す
 fn act(app: &App, f: impl FnOnce(&mut application::Ledger, &Desk) -> Result<String>) {
-    let current = app.review.borrow().current;
     let done = f(&mut app.ledger.borrow_mut(), &app.review.borrow());
     app.refresh();
-    if app.review.borrow().current != current {
-        // 片付いて、隣の依頼が開いた
-        follow(app);
-    }
     let notice = done.unwrap_or_else(|e| e.to_string());
     app.with(|window| window.global::<ReviewData>().set_notice(notice.into()));
 }
@@ -317,11 +307,7 @@ pub(crate) fn wire(app: &Rc<App>, window: &AppWindow) {
             data.set_notice("".into());
             render(&a, window, &desk);
         });
-        drop(desk);
-        follow(&a);
     });
-    let a = app.clone();
-    data.on_enter(move || follow(&a));
     let a = app.clone();
     data.on_rename(move |i, title| {
         act(&a, |ledger, desk| {
@@ -414,9 +400,6 @@ pub(crate) fn wire(app: &Rc<App>, window: &AppWindow) {
         let has = |s: &&DraftSet| s.drafts.iter().any(|d| Some(d.draft.id) == id);
         let Some(set) = desk.sets.iter().find(has).map(|s| s.id) else { return };
         desk.current = set;
-        drop(desk);
-        follow(&a);
-        let desk = a.review.borrow();
         a.with(|window| {
             let data = window.global::<ReviewData>();
             data.set_notice("".into());
@@ -428,6 +411,9 @@ pub(crate) fn wire(app: &Rc<App>, window: &AppWindow) {
     });
     let a = app.clone();
     data.on_open_set(move |set| {
+        if !turn(&a, set.into()) {
+            return;
+        }
         a.review.borrow_mut().current = set.into();
         a.with(|window| {
             let data = window.global::<ReviewData>();
@@ -435,7 +421,6 @@ pub(crate) fn wire(app: &Rc<App>, window: &AppWindow) {
             render(&a, window, &a.review.borrow());
             window.set_page(0);
         });
-        follow(&a);
     });
     wire_editor(app, window);
 }
@@ -534,6 +519,16 @@ fn close_editor(app: &App) {
     });
 }
 
+/// 日付を直して、ほかの年の分になったことの知らせ
+fn moved(app: &App, id: i64) -> Option<String> {
+    if app.review.borrow().sets.iter().flat_map(|s| &s.drafts).any(|d| d.draft.id == id) {
+        return None;
+    }
+    let sets = app.ledger.borrow().pending().ok()?;
+    let year = sets.iter().flat_map(|s| &s.drafts).find(|d| d.draft.id == id)?.year;
+    Some(format!("{year}年の承認待ちに移しました"))
+}
+
 /// 直した内容を保存して閉じる。保存できなければ、理由を出して `false`
 fn store(app: &App) -> bool {
     let mut done = false;
@@ -549,7 +544,7 @@ fn store(app: &App) -> bool {
         close_editor(app);
         app.refresh();
         show_moved(window, id);
-        data.set_notice("1件を直しました".into());
+        data.set_notice(moved(app, id.into()).unwrap_or_else(|| "1件を直しました".into()).into());
     });
     done
 }

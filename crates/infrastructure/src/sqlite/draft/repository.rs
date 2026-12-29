@@ -1,6 +1,7 @@
-use super::read_draft;
+use super::{YEAR, read_draft};
 use crate::sqlite::{
     SqliteLedger,
+    closing::check_open,
     entry::{action_text, side_text, write_revision},
     storage,
 };
@@ -18,8 +19,11 @@ impl SqliteLedger {
 impl DraftRepository for SqliteLedger {
     fn add_drafts(&mut self, created_by: &str, new: &NewDraftSet) -> Result<i64> {
         let tx = self.begin()?;
-        tx.execute("INSERT INTO change_sets (title, created_by) VALUES (?,?)", [new.title(), created_by])
-            .map_err(storage)?;
+        tx.execute(
+            "INSERT INTO change_sets (title, created_by, year) VALUES (?,?,?)",
+            params![new.title(), created_by, new.year()],
+        )
+        .map_err(storage)?;
         let set = tx.last_insert_rowid();
         for d in new.drafts() {
             if let Some((no, rev)) = d.target() {
@@ -34,6 +38,15 @@ impl DraftRepository for SqliteLedger {
                 write_body(&tx, tx.last_insert_rowid(), body)?;
             }
         }
+        let years: Vec<u16> = tx
+            .prepare_cached(&format!(
+                "SELECT {YEAR} FROM drafts d JOIN change_sets s ON s.id = d.change_set_id WHERE s.id=?1
+                  UNION SELECT CAST(substr(c.date, 1, 4) AS INTEGER) FROM drafts d
+                          JOIN current_entries c ON c.entry_no = d.entry_no WHERE d.change_set_id=?1"
+            ))
+            .and_then(|mut st| st.query_map([set], |r| r.get(0))?.collect())
+            .map_err(storage)?;
+        years.into_iter().try_for_each(|year| check_open(&tx, year))?;
         // 明細から作ったなら、そのファイルを仕分け済みにする
         let sql = format!(
             "UPDATE sources SET sorted_at={NOW} WHERE id IN

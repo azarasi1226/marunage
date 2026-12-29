@@ -5,7 +5,7 @@ use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 
 fn read(db: &Connection, column: &str, key: impl rusqlite::ToSql) -> Result<Option<Source>> {
     let sql = format!(
-        "SELECT s.id, s.file_name, s.sha256, ifnull(s.account_id, 0), s.unread, s.kind, ifnull(s.path, ''), {STATE}, s.bill, s.old, s.doubt FROM sources s WHERE {column}=?"
+        "SELECT s.id, s.file_name, s.sha256, ifnull(s.account_id, 0), s.unread, s.kind, ifnull(s.path, ''), {STATE}, s.bill, s.old, s.doubt, s.year FROM sources s WHERE {column}=?"
     );
     let read = || {
         let source = db
@@ -22,6 +22,7 @@ fn read(db: &Connection, column: &str, key: impl rusqlite::ToSql) -> Result<Opti
                     state: read_state(r, 7, 8)?,
                     old: r.get::<_, i64>(10)? as usize,
                     doubt: r.get(11)?,
+                    year: r.get(12)?,
                 })
             })
             .optional()?;
@@ -63,16 +64,16 @@ impl SourceRepository for SqliteLedger {
         let tx = self.db.transaction_with_behavior(TransactionBehavior::Immediate).map_err(storage)?;
         if s.id != 0 {
             let waiting = s.state == SourceState::Waiting;
-            let sql = "UPDATE sources SET account_id=?, sorted_at=CASE WHEN ? THEN NULL ELSE sorted_at END WHERE id=?";
-            tx.execute(sql, params![account, waiting, s.id]).map_err(storage)?;
+            let sql = "UPDATE sources SET account_id=?, year=?, sorted_at=CASE WHEN ? THEN NULL ELSE sorted_at END WHERE id=?";
+            tx.execute(sql, params![account, s.year, waiting, s.id]).map_err(storage)?;
             tx.commit().map_err(storage)?;
             return Ok(s.id);
         }
         let kind = if s.kind == SourceKind::Receipt { "receipt" } else { "csv" };
         let path = Some(&s.path).filter(|p| !p.is_empty());
         tx.execute(
-            "INSERT INTO sources (kind, file_name, sha256, account_id, unread, path, bill, old, doubt) VALUES (?,?,?,?,?,?,?,?,?)",
-            params![kind, s.name, s.digest, account, s.unread as i64, path, s.kind == SourceKind::Bill, s.old as i64, s.doubt],
+            "INSERT INTO sources (kind, file_name, sha256, account_id, unread, path, bill, old, doubt, year) VALUES (?,?,?,?,?,?,?,?,?,?)",
+            params![kind, s.name, s.digest, account, s.unread as i64, path, s.kind == SourceKind::Bill, s.old as i64, s.doubt, s.year],
         )
         .map_err(storage)?;
         let id = tx.last_insert_rowid();

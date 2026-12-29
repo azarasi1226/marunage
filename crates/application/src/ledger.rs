@@ -165,14 +165,18 @@ impl Ledger {
         draft::pending(&*self.store)
     }
 
-    // 明細と領収書の取り込み
-
-    pub fn sources(&self) -> Result<Vec<SourceView>> {
-        source::sources(&*self.store)
+    pub fn pending_in(&self, year: u16) -> Result<Vec<DraftSet>> {
+        draft::pending_in(&*self.store, year)
     }
 
-    pub fn start_reading(&mut self, file: SourceFile, today: Date) -> Result<Option<ReadJob>> {
-        source::start_reading(&mut *self.store, file, today)
+    // 明細と領収書の取り込み
+
+    pub fn sources(&self, year: u16) -> Result<Vec<SourceView>> {
+        source::sources(&*self.store, year)
+    }
+
+    pub fn start_reading(&mut self, file: SourceFile, year: u16, today: Date) -> Result<Option<ReadJob>> {
+        source::start_reading(&mut *self.store, file, year, today)
     }
 
     pub fn save_read(&mut self, read: &Source) -> Result<i64> {

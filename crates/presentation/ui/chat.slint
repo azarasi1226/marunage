@@ -235,7 +235,6 @@ export component ChatEdge inherits Rectangle {
 export component ChatPanel inherits Rectangle {
     callback close();
     property <bool> renaming;
-    callback open-review();
     callback connect();
     background: Theme.side;
     VerticalLayout {
@@ -336,7 +335,7 @@ export component ChatPanel inherits Rectangle {
                     if m.kind != 0: Step {
                         message: m;
                         last: i == ChatData.messages.length - 1 ? !ChatData.working : ChatData.messages[i + 1].kind == 0;
-                        open-review => { ReviewData.open-set(m.set); root.open-review(); }
+                        open-review => { ReviewData.open-set(m.set); }
                     }
                 }
                 if ChatData.working: HorizontalLayout {

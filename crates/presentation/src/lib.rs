@@ -125,7 +125,6 @@ pub fn run(
     app.load(true)?;
     // 承認待ちがなければ、仕訳から始める
     window.set_page(i32::from(window.global::<ReviewData>().get_waiting() == 0));
-    review::follow(&app);
     window.global::<BooksData>().set_ledger(app.index_of("普通預金"));
     // AIが案を出したら、開いたままの画面にも出す
     let watcher = slint::Timer::default();

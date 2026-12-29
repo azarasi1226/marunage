@@ -306,22 +306,31 @@ fn reopening_opens_later_years_and_shows_what_changed() {
 }
 
 #[test]
-fn draft_for_a_closed_year_is_refused() {
+fn a_year_closes_after_its_drafts_are_decided() {
     let dir = std::env::temp_dir().join(format!("marunage-closing-{}", std::process::id()));
     let path = dir.join("ledger.db");
     let store = || Box::new(SqliteLedger::open(&path).unwrap());
     let (mut l, mut ai) = (Ledger::new(store()), application::Assistant::new(store(), "AI"));
     put(&mut l, 2027, "6/25", "普通預金 / 売上", 400_000);
     let e = l.entries(2027).unwrap().remove(0);
-    let proposal = application::Proposal::Delete { no: e.no, rev: e.rev };
-    ai.propose(2027, "消す", &[application::DraftInput { proposal, reason: "二重".into() }]).unwrap();
+    let input = |proposal| application::DraftInput { proposal, reason: "二重".into() };
+    let delete = [input(application::Proposal::Delete { no: e.no, rev: e.rev })];
+    // 日付のない案は、頼んだ年の分になる
+    let blank = EntryInput { date: "".into(), summary: "見本".into(), partner: "".into(), lines: vec![] };
+    ai.propose(2028, "2つの年", &[delete[0].clone(), input(application::Proposal::Create(blank))]).unwrap();
+    let count = |l: &Ledger, year| l.pending_in(year).unwrap().iter().map(|s| s.drafts.len()).sum::<usize>();
+    assert_eq!((count(&l, 2027), count(&l, 2028), l.pending().unwrap().len()), (1, 1, 1));
+
+    assert_eq!(l.close(2027), Err(Error::DraftsLeft(2027, 1)));
+    let id = l.pending_in(2027).unwrap()[0].drafts[0].draft.id;
+    l.reject(&[id]).unwrap();
     l.close(2027).unwrap();
-    let sets = l.pending().unwrap();
-    assert!(matches!(l.approve(&[&sets[0].drafts[0].draft]), Err(Error::Closed(2027))));
+    // 締めた年の案は、出すこともできない
+    assert_eq!(ai.propose(2027, "消す", &delete), Err(Error::Closed(2027)));
     assert_eq!((l.entries(2027).unwrap().len(), l.pending().unwrap().len()), (1, 1));
     l.reopen(2027).unwrap();
-    // 締めを外したので、読み直した下書きは承認できる
-    let sets = l.pending().unwrap();
+    ai.propose(2027, "消す", &delete).unwrap();
+    let sets = l.pending_in(2027).unwrap();
     l.approve(&[&sets[0].drafts[0].draft]).unwrap();
     drop((l, ai));
     std::fs::remove_dir_all(dir).unwrap();

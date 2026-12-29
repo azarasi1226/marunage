@@ -466,6 +466,7 @@ pub fn wire(window: &AppWindow, review: &Rc<Review>) {
     data.on_open_set(move |set| {
         // 見本の依頼は、どれも2027年の分
         weak.unwrap().global::<YearData>().invoke_switch_year(2027);
+        weak.unwrap().set_page(0);
         r.act(&|s| {
             s.current = s.orders.iter().position(|o| set == o.id).unwrap_or(s.current);
             String::new()

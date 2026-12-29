@@ -1,6 +1,6 @@
 //! 明細と領収書の取り込み。AIは別のスレッドで1つずつ動かす。
 use super::{App, list, review, yen};
-use crate::ui::{AiData, AppWindow, File, ReviewData, SourceData};
+use crate::ui::{AiData, AppWindow, File, ReviewData, SourceData, YearData};
 use application::{Ai, Date, Error, Result, Sorted, Source, SourceKind, SourceView};
 use slint::winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent};
 use slint::{ComponentHandle, Timer, TimerMode};
@@ -21,6 +21,7 @@ use std::{
 const SAME: i32 = 1;
 const READING: i32 = 2;
 const FAILED: i32 = 3;
+const OTHER: i32 = 4;
 
 /// 選べるファイル。HEICは読めないが、選べないと理由が分からないので並べる
 const PAPERS: [&str; 7] = ["jpg", "jpeg", "png", "webp", "pdf", "heic", "heif"];
@@ -40,13 +41,16 @@ pub struct Desk {
 
 struct Passing {
     path: PathBuf,
+    /// 取り込む年
+    year: u16,
     receipt: bool,
     state: i32,
     note: String,
 }
 
 enum Task {
-    Read(PathBuf),
+    /// ファイルと、取り込む年
+    Read(PathBuf, u16),
     Sort(Vec<i64>),
 }
 
@@ -78,8 +82,8 @@ impl Desk {
     }
 
     /// 読み終わった行を片付ける。取り込めなければ、理由を残す
-    fn finish(&mut self, path: &PathBuf, end: Result<()>) {
-        let at = self.passing.iter().position(|p| p.path == *path && p.state == READING);
+    fn finish(&mut self, path: &PathBuf, year: u16, end: Result<()>) {
+        let at = self.passing.iter().position(|p| p.path == *path && p.year == year && p.state == READING);
         let Some(at) = at else { return };
         match end {
             Ok(()) | Err(Error::Stopped) => {
@@ -87,7 +91,8 @@ impl Desk {
             }
             Err(Error::SameFile) => self.passing[at].state = SAME,
             Err(e) => {
-                self.passing[at].state = FAILED;
+                let other = matches!(e, Error::OtherYear(_) | Error::WaitingIn(_) | Error::Closed(_));
+                self.passing[at].state = if other { OTHER } else { FAILED };
                 self.passing[at].note = e.to_string();
             }
         }
@@ -101,12 +106,14 @@ fn passing_id(i: usize) -> i32 {
 
 pub fn show(app: &App, window: &AppWindow) -> Result<()> {
     let data = window.global::<SourceData>();
-    let sources = app.ledger.borrow().sources()?;
+    let sources = app.ledger.borrow().sources(app.year.get())?;
     let desk = app.source.borrow();
-    let passing = desk.passing.iter().enumerate().map(|(i, p)| File {
+    let of_year = desk.passing.iter().enumerate().filter(|(_, p)| p.year == app.year.get());
+    let passing = of_year.map(|(i, p)| File {
         id: passing_id(i),
         name: p.path.file_name().unwrap_or_default().to_string_lossy().as_ref().into(),
-        note: (&p.note).into(),
+        note: if p.state == OTHER { "".into() } else { (&p.note).into() },
+        warn: if p.state == OTHER { (&p.note).into() } else { "".into() },
         state: p.state,
         receipt: p.receipt,
         account: -1,
@@ -121,8 +128,7 @@ pub fn show(app: &App, window: &AppWindow) -> Result<()> {
             SourceKind::Receipt => (&s.text).into(),
             _ => left_out(s).into(),
         },
-        warn: shut(s).into(),
-        shut: s.shut() == s.count,
+        warn: others(s).into(),
         state: 0,
         receipt: s.kind == SourceKind::Receipt,
         account: app.index(s.account_id),
@@ -144,15 +150,20 @@ fn left_out(s: &SourceView) -> String {
     all.into_iter().flatten().chain(doubt).collect::<Vec<_>>().join("。")
 }
 
-/// 締めた年の分は取り込めないことの知らせ
-fn shut(s: &SourceView) -> String {
-    let years = s.closed.iter().map(|(y, _)| format!("{y}年")).collect::<Vec<_>>().join("と");
+/// ほかの年の分は取り込まないことの知らせ
+fn others(s: &SourceView) -> String {
     let unit = if s.kind == SourceKind::Receipt { "枚" } else { "件" };
-    match s.shut() {
-        0 => String::new(),
-        n if n == s.count => format!("{years}は締めているので、取り込めません"),
-        n => format!("{years}の{n}{unit}は、締めているので取り込めません"),
-    }
+    let say = |closed: bool| {
+        let rows: Vec<_> = s.others.iter().filter(|o| o.closed == closed).collect();
+        let all = rows.iter().map(|o| format!("{}年の{}{unit}", o.year, o.count)).collect::<Vec<_>>().join("と");
+        match &rows[..] {
+            [] => None,
+            _ if closed => Some(format!("{all}は、締めているので取り込めません")),
+            [one] => Some(format!("{all}は、{}年に切り替えて取り込んでください", one.year)),
+            _ => Some(format!("{all}は、その年に切り替えて取り込んでください")),
+        }
+    };
+    [say(true), say(false)].into_iter().flatten().collect::<Vec<_>>().join("。")
 }
 
 /// 明細は件数、領収書は金額
@@ -179,9 +190,9 @@ fn days(app: &App, s: &SourceView) -> String {
     }
 }
 
-/// 口座が決まっていて、取り込める行がある
+/// 口座が決まっている
 fn ready(s: &SourceView) -> bool {
-    s.account_id != 0 && s.shut() < s.count
+    s.account_id != 0
 }
 
 fn update(app: &App) {
@@ -198,15 +209,15 @@ fn next(app: &App) {
     while app.source.borrow().run.is_none() {
         let Some(task) = app.source.borrow_mut().queue.pop_front() else { break };
         match task {
-            Task::Read(path) => {
+            Task::Read(path, year) => {
                 let file = app.files.open(&path);
-                let job = file.and_then(|file| app.ledger.borrow_mut().start_reading(file, today));
+                let job = file.and_then(|file| app.ledger.borrow_mut().start_reading(file, year, today));
                 let mut desk = app.source.borrow_mut();
                 match job {
                     Ok(Some(job)) => {
-                        desk.start(app.ai.clone(), Task::Read(path), |ai, stop| Done::Read(job.run(ai, stop)))
+                        desk.start(app.ai.clone(), Task::Read(path, year), |ai, stop| Done::Read(job.run(ai, stop)))
                     }
-                    end => desk.finish(&path, end.map(|_| ())),
+                    end => desk.finish(&path, year, end.map(|_| ())),
                 }
             }
             Task::Sort(ids) => {
@@ -230,10 +241,10 @@ fn pulse(app: &App) {
     let Some(run) = app.source.borrow_mut().run.take() else { return };
     let broken = || Error::Ai("途中で止まりました。もう一度試してください".into());
     match run.task {
-        Task::Read(path) => {
+        Task::Read(path, year) => {
             let read = if let Some(Done::Read(read)) = done { read } else { Err(broken()) };
             let saved = read.and_then(|s| app.ledger.borrow_mut().save_read(&s));
-            app.source.borrow_mut().finish(&path, saved.map(|_| ()));
+            app.source.borrow_mut().finish(&path, year, saved.map(|_| ()));
         }
         Task::Sort(_) => {
             let sorted = if let Some(Done::Sorted(sorted)) = done { sorted } else { Err(broken()) };
@@ -257,7 +268,7 @@ fn pulse(app: &App) {
     drop(desk);
     // 待っていた人には、できた下書きを見せる。ほかの画面を見ていれば、動かさない
     app.with(|window| {
-        if let Some(set) = made.filter(|_| window.get_page() == 4) {
+        if let Some(set) = made.filter(|set| window.get_page() == 4 && review::has(app, *set)) {
             window.global::<ReviewData>().invoke_open_set(set as i32);
         }
     });
@@ -296,14 +307,15 @@ fn is_paper(path: &Path) -> bool {
 
 /// `table` なら、写真やPDFでも明細の一覧に出しておく。どちらなのかは、読むと決まる
 fn add(app: &Rc<App>, paths: Vec<PathBuf>, table: bool) {
+    let year = app.year.get();
     let mut desk = app.source.borrow_mut();
     desk.error.clear();
     // 読めなかったものは、入れ直すか、自分で外すまで残す
     desk.passing.retain(|p| p.state != SAME && (p.state == READING || !paths.contains(&p.path)));
     for path in paths {
         let receipt = !table && is_paper(&path);
-        desk.passing.push(Passing { path: path.clone(), receipt, state: READING, note: String::new() });
-        desk.queue.push_back(Task::Read(path));
+        desk.passing.push(Passing { path: path.clone(), year, receipt, state: READING, note: String::new() });
+        desk.queue.push_back(Task::Read(path, year));
     }
     drop(desk);
     listen(app);
@@ -317,7 +329,9 @@ fn take_drops(app: &Rc<App>, window: &AppWindow) {
         let Some(app) = a.upgrade() else { return EventResult::Propagate };
         let Some(window) = app.window.upgrade() else { return EventResult::Propagate };
         let data = window.global::<SourceData>();
-        let open = window.global::<AiData>().get_connected() && !data.get_sorting();
+        let open = window.global::<AiData>().get_connected()
+            && !data.get_sorting()
+            && !window.global::<YearData>().get_closed();
         match event {
             WindowEvent::HoveredFile(path) if open => {
                 window.set_page(4);
@@ -360,7 +374,7 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
     });
     let a = app.clone();
     data.on_sort_files(move || {
-        let sources = a.ledger.borrow().sources().unwrap_or_default();
+        let sources = a.ledger.borrow().sources(a.year.get()).unwrap_or_default();
         let mut desk = a.source.borrow_mut();
         desk.error.clear();
         desk.passing.retain(|p| p.state != SAME);

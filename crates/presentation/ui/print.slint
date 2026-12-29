@@ -210,5 +210,5 @@ export component PrintDialog inherits Dialog {
     year: YearData.behind;
     Button { text: "やめる"; clicked => { PrintData.printing = false; } }
     Button { text: "このままPDFにする"; clicked => { PrintData.printing = false; PrintData.print(); } }
-    Button { text: YearData.behind + "年を締めてからPDFにする"; primary: true; clicked => { PrintData.printing = false; YearData.close-year(YearData.behind); if Data.fault == "" { PrintData.print(); } } }
+    Button { text: YearData.behind + "年を締めてからPDFにする"; primary: true; enabled: YearData.last-waiting == 0; clicked => { PrintData.printing = false; YearData.close-year(YearData.behind); if Data.fault == "" { PrintData.print(); } } }
 }

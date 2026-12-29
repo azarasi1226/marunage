@@ -5,6 +5,8 @@ use domain::text::without_dates;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DraftView {
     pub draft: Draft,
+    /// どの年の分か。日付が決まっていなければ、取り込んだ年か、頼んだ年
+    pub year: u16,
     /// 変更前の仕訳。追加なら `None`
     pub before: Option<EntryView>,
     /// 二重かもしれない、帳簿にある仕訳
@@ -50,4 +52,12 @@ pub struct DraftSet {
     pub created_by: String,
     pub created_at: String,
     pub drafts: Vec<DraftView>,
+}
+
+impl DraftSet {
+    /// その年の下書きだけにする。1件もなければ `None`
+    pub fn of_year(mut self, year: u16) -> Option<Self> {
+        self.drafts.retain(|d| d.year == year);
+        Some(self).filter(|s| !s.drafts.is_empty())
+    }
 }

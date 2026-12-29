@@ -59,7 +59,7 @@ export component BehindStrip inherits Rectangle {
 component Leftover inherits VerticalLayout {
     in property <int> year;
     spacing: 12px;
-    if YearData.last-waiting > 0: Label { text: root.year + "年の承認待ちが" + YearData.last-waiting + "件残っています"; color: Theme.remove; font-weight: 700; }
+    if YearData.last-waiting > 0: Label { text: root.year + "年の承認待ちが" + YearData.last-waiting + "件残っています。先に承認か却下をしてください"; color: Theme.remove; font-weight: 700; }
     if YearData.last-missing > 0: Label { text: root.year + "年は、" + YearData.last-missing + "件に抜けが残っています"; color: Theme.remove; font-weight: 700; }
     if YearData.last-doubles > 0: Label { text: root.year + "年は、二重登録かもしれないものが" + YearData.last-doubles + "件残っています"; color: Theme.remove; font-weight: 700; }
     if YearData.stock-missing: Label { text: root.year + "年の年末の在庫が、まだ入っていません"; color: Theme.remove; font-weight: 700; }
@@ -108,7 +108,7 @@ export component CloseDialog inherits Dialog {
     text: "いまの残高を、" + (YearData.closing + 1) + "年の年始の残高にします。締めたあとも、外せば直せます。";
     year: YearData.closing;
     Button { text: "やめる"; clicked => { YearData.closing = 0; } }
-    Button { text: "締める"; primary: true; clicked => { YearData.close-year(YearData.closing); YearData.closing = 0; } }
+    Button { text: "締める"; primary: true; enabled: YearData.last-waiting == 0; clicked => { YearData.close-year(YearData.closing); YearData.closing = 0; } }
 }
 
 // 締めを外すと、後の年の締めも外れるとき

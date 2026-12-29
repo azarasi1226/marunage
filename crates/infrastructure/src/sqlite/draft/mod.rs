@@ -1,35 +1,36 @@
 //! 下書き。
 use crate::sqlite::{
     broken,
-    closing::closed_through,
     entry::{read_action, read_side},
     storage,
 };
-use domain::{Action, Amount, Date, Draft, DraftBody, DraftLine, Result, TWIN_DAYS, check_open};
+use domain::{Action, Amount, Date, Draft, DraftBody, DraftLine, Result, TWIN_DAYS};
 use rusqlite::{Connection, OptionalExtension, Row};
 
 mod pending;
 mod repository;
 
+/// 下書き `d` がどの年の分か。日付がなければ直す仕訳の年、それもなければ依頼 `s` の年
+const YEAR: &str = "CAST(substr(ifnull(ifnull(d.date,
+    (SELECT r.date FROM entry_revisions r WHERE r.entry_no = d.entry_no AND r.rev = d.base_rev)), s.year), 1, 4) AS INTEGER)";
+
 /// 承認待ちでなければ `None`
 fn read_draft(db: &Connection, id: i64) -> Result<Option<Draft>> {
-    let through = closed_through(db)?;
-    read(db, id, through).optional().map_err(storage)
+    read(db, id).optional().map_err(storage)
 }
 
-fn read(db: &Connection, id: i64, through: Option<u16>) -> rusqlite::Result<Draft> {
-    let (action, target, date, summary, partner, reason, latest, old) = db
+fn read(db: &Connection, id: i64) -> rusqlite::Result<Draft> {
+    let (action, target, date, summary, partner, reason, latest) = db
         .prepare_cached(
             "SELECT action, entry_no, base_rev, date, summary, partner, reason,
-                    (SELECT rev FROM current_entries c WHERE c.entry_no = d.entry_no),
-                    (SELECT date FROM current_entries c WHERE c.entry_no = d.entry_no)
+                    (SELECT rev FROM current_entries c WHERE c.entry_no = d.entry_no)
                FROM drafts d WHERE id=? AND status='pending'",
         )?
         .query_row([id], |r| {
             let target = r.get::<_, Option<i64>>(1)?.zip(r.get::<_, Option<i64>>(2)?);
             let text = |i| Ok::<_, rusqlite::Error>(r.get::<_, Option<String>>(i)?.unwrap_or_default());
             let latest: Option<i64> = r.get(7)?;
-            Ok((read_action(r, 0)?, target, read_date(r, 3)?, text(4)?, text(5)?, r.get(6)?, latest, read_date(r, 8)?))
+            Ok((read_action(r, 0)?, target, read_date(r, 3)?, text(4)?, text(5)?, r.get(6)?, latest))
         })?;
     let body = if action == Action::Delete {
         None
@@ -47,8 +48,6 @@ fn read(db: &Connection, id: i64, through: Option<u16>) -> rusqlite::Result<Draf
         Action::Create => twin(db, id)?.map_or_else(|| receipt_twin(db, id), |no| Ok(Some(no)))?,
         _ => None,
     };
-    let years = [old, date].into_iter().flatten().map(Date::year);
-    let closed = years.into_iter().find(|y| check_open(through, *y).is_err());
     Ok(Draft {
         id,
         action,
@@ -58,7 +57,6 @@ fn read(db: &Connection, id: i64, through: Option<u16>) -> rusqlite::Result<Draf
         outdated: latest != target.map(|t| t.1),
         twin,
         private: private(db, id)?,
-        closed,
     })
 }
 

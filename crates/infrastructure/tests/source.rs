@@ -73,9 +73,12 @@ impl Desk {
         Self { ledger: Ledger::new(Box::new(SqliteLedger::open(&dir.join("a.db")).unwrap())), dir }
     }
     fn read(&mut self, name: &str, text: impl AsRef<[u8]>, ai: &dyn Ai) -> Result<Option<i64>> {
+        self.read_in(2027, name, text, ai)
+    }
+    fn read_in(&mut self, year: u16, name: &str, text: impl AsRef<[u8]>, ai: &dyn Ai) -> Result<Option<i64>> {
         let path = self.dir.join(name);
         std::fs::write(&path, text).unwrap();
-        let Some(job) = self.ledger.start_reading(LocalFiles.open(&path)?, today())? else { return Ok(None) };
+        let Some(job) = self.ledger.start_reading(LocalFiles.open(&path)?, year, today())? else { return Ok(None) };
         let read = job.run(ai, &AtomicBool::new(false))?;
         self.ledger.save_read(&read).map(Some)
     }
@@ -84,7 +87,7 @@ impl Desk {
         self.ledger.save_sorted(&sorted)
     }
     fn first(&self) -> SourceView {
-        self.ledger.sources().unwrap().remove(0)
+        self.ledger.sources(2027).unwrap().remove(0)
     }
 }
 
@@ -123,7 +126,7 @@ fn a_statement_becomes_drafts() {
     let partner = |i: usize| set.drafts[i].draft.body.as_ref().unwrap().partner.as_str();
     assert_eq!((partner(0), partner(1), partner(3)), ("東京電力", "", "東京電力"));
     assert!(set.drafts[0].draft.reason.contains("ﾄｳｷﾖｳ") && set.drafts[0].draft.problem().is_none());
-    assert!(d.ledger.sources().unwrap().is_empty());
+    assert!(d.ledger.sources(2027).unwrap().is_empty());
     assert_eq!(d.sort(id, &ai(SORTED)), Err(Error::SameFile));
     assert_eq!(d.ledger.remove_source(id), Err(Error::Conflict));
 }
@@ -156,12 +159,12 @@ fn a_rejected_file_can_be_sorted_again() {
     d.sort(id, &ai(SORTED)).unwrap();
     let ids: Vec<_> = d.ledger.pending().unwrap()[0].drafts.iter().map(|x| x.draft.id).collect();
     d.ledger.reject(&ids).unwrap();
-    assert!(d.ledger.sources().unwrap().is_empty());
+    assert!(d.ledger.sources(2027).unwrap().is_empty());
     assert_eq!(d.read("a.csv", BANK, &ai("")), Ok(None));
     assert_eq!(d.first().id, id);
     // 前の下書きが行を指しているので、消さずに元の状態へ戻す
     d.ledger.remove_source(id).unwrap();
-    assert!(d.ledger.sources().unwrap().is_empty());
+    assert!(d.ledger.sources(2027).unwrap().is_empty());
     d.read("a.csv", BANK, &ai("")).unwrap();
     d.sort(id, &ai(SORTED)).unwrap();
     assert_eq!(d.ledger.pending().unwrap()[0].drafts.len(), 4);
@@ -174,7 +177,7 @@ fn bad_files_and_answers_change_nothing() {
     assert!(matches!(d.read("a.csv", BANK, &ai("分かりません")), Err(Error::Ai(_))));
     assert_eq!(d.read("a.csv", "名前,住所\na,b\n", &ai(LAYOUT)), Err(Error::NotStatement));
     assert!(matches!(LocalFiles.open(&d.dir.join("ない.csv")), Err(Error::File(_))));
-    assert!(d.ledger.sources().unwrap().is_empty());
+    assert!(d.ledger.sources(2027).unwrap().is_empty());
 
     // 口座が分からなければ、選ぶまで仕分けない
     let no_wallet =
@@ -188,58 +191,60 @@ fn bad_files_and_answers_change_nothing() {
     assert!(d.sort(id, &ai("だめ")).is_err());
     assert!(d.ledger.pending().unwrap().is_empty() && d.first().id == id);
     d.ledger.remove_source(id).unwrap();
-    assert!(d.ledger.sources().unwrap().is_empty());
+    assert!(d.ledger.sources(2027).unwrap().is_empty());
 }
 
-/// 締めた年の行は残しておき、締めを外したら、その行だけを取り込める
+/// 取り込むのは選んだ年の行だけ。ほかの年に切り替えて同じファイルを入れると、残りを取り込める
 #[test]
-fn rows_of_a_closed_year_are_left_until_it_opens() {
-    let mut d = Desk::new("closed");
+fn a_file_across_years_is_taken_year_by_year() {
+    let mut d = Desk::new("years");
     let accounts = d.ledger.accounts().unwrap();
     let id = |name: &str| accounts.iter().find(|a| a.name == name).unwrap().id;
     let line = |side, account_id| LineInput { side, account_id, amount: "100".into() };
     let lines = vec![line(Side::Debit, id("消耗品費")), line(Side::Credit, id("普通預金"))];
     let old = EntryInput { date: "5/1".into(), summary: "見本".into(), partner: String::new(), lines };
     d.ledger.register(2026, &old).unwrap();
-    d.ledger.close(2026).unwrap();
-
-    let only = "日付,内容,出金,入金\n2026/12/5,ﾔﾁﾝ,100,\n";
-    let shut = d.read("old.csv", only, &ai(LAYOUT)).unwrap().unwrap();
-    assert_eq!((d.first().count, d.first().closed), (1, vec![(2026, 1)]));
-    assert_eq!(d.sort(shut, &ai(SORTED)), Err(Error::Closed(2026)));
-    d.ledger.remove_source(shut).unwrap();
 
     let mixed = "日付,内容,出金,入金\n2026/12/28,ﾄｳｷﾖｳﾃﾞﾝﾘﾖｸ,5000,\n2027/1/8,ｾﾌﾞﾝ,300,\n2027/1/9,ｶ)ヤマダ,,900\n";
+    assert_eq!(d.read_in(2025, "mix.csv", mixed, &ai(LAYOUT)), Err(Error::OtherYear(2027)));
     let file = d.read("mix.csv", mixed, &ai(LAYOUT)).unwrap().unwrap();
-    assert_eq!((d.first().count, d.first().closed, d.first().old), (3, vec![(2026, 1)], 0));
+    let s = d.first();
+    assert_eq!((s.count, s.total, s.from.as_str(), s.others.len()), (2, 1200, "2027-01-08", 1));
+    assert_eq!((s.others[0].year, s.others[0].count, s.others[0].closed), (2026, 1, false));
+    assert!(d.ledger.sources(2026).unwrap().is_empty());
+    assert_eq!(d.read_in(2026, "mix.csv", mixed, &ai("")), Err(Error::WaitingIn(2027)));
     let script = ai(SORTED);
     d.sort(file, &script).unwrap();
     assert!(!script.asked.lock().unwrap()[0].text.contains("ﾄｳｷﾖｳ"));
-    let set = d.ledger.pending().unwrap().remove(0);
+    let set = d.ledger.pending_in(2027).unwrap().remove(0);
     assert_eq!((set.title.as_str(), set.drafts.len()), ("普通預金の明細 1/8〜1/9", 2));
-    // 締めた年へは、日付を直しても移せない
-    let lines = vec![line(Side::Debit, id("消耗品費")), line(Side::Credit, id("普通預金"))];
-    let back = EntryInput { date: "2026/12/28".into(), lines, ..old };
-    assert_eq!(d.ledger.edit_draft(&set.drafts[0].draft, 2027, &back, &[]), Err(Error::Closed(2026)));
-
+    assert!(d.ledger.pending_in(2026).unwrap().is_empty());
     assert_eq!(d.read("mix.csv", mixed, &ai("")), Err(Error::SameFile));
+
+    // 締めた年には、取り込むことも、日付を直して移すこともできない
+    d.ledger.close(2026).unwrap();
+    assert_eq!(d.read_in(2026, "mix.csv", mixed, &ai("")), Err(Error::Closed(2026)));
+    let back = EntryInput { date: "2026/12/28".into(), ..old.clone() };
+    assert_eq!(d.ledger.edit_draft(&set.drafts[0].draft, 2027, &back, &[]), Err(Error::Closed(2026)));
+    let only = "日付,内容,出金,入金\n2026/12/5,ﾔﾁﾝ,100,\n";
+    assert_eq!(d.read("old.csv", only, &ai(LAYOUT)), Err(Error::Closed(2026)));
     d.ledger.reopen(2026).unwrap();
+
     // 却下した行は戻さない
     d.ledger.reject(&[set.drafts[0].draft.id]).unwrap();
-    assert_eq!(d.read("mix.csv", mixed, &ai("")), Ok(None));
-    let s = d.first();
-    assert_eq!((s.id, s.count, s.total, s.closed.len(), s.from.as_str()), (file, 1, 5000, 0, "2026-12-28"));
+    assert_eq!(d.read_in(2026, "mix.csv", mixed, &ai("")), Ok(None));
+    let s = d.ledger.sources(2026).unwrap().remove(0);
+    assert_eq!((s.id, s.count, s.total, s.others.len(), s.from.as_str()), (file, 1, 5000, 0, "2026-12-28"));
     d.sort(file, &ai(SORTED)).unwrap();
-    let left = d.ledger.pending().unwrap().pop().unwrap();
+    let left = d.ledger.pending_in(2026).unwrap().remove(0);
     assert_eq!((left.drafts.len(), left.drafts[0].date().as_str()), (1, "2026-12-28"));
-    assert_eq!(d.read("mix.csv", mixed, &ai("")), Err(Error::SameFile));
+    assert_eq!(d.read_in(2026, "mix.csv", mixed, &ai("")), Err(Error::SameFile));
 
-    // 下書きのあとに締めると、承認できない理由が付き、外すと消える
-    d.ledger.close(2026).unwrap();
-    let problem = |d: &Desk| d.ledger.pending().unwrap().pop().unwrap().drafts[0].draft.problem();
-    assert_eq!(problem(&d), Some(Error::Closed(2026)));
-    d.ledger.reopen(2026).unwrap();
-    assert_eq!(problem(&d), None);
+    // 日付を直すと、その年の承認待ちに移る
+    let moved = EntryInput { date: "2027/1/4".into(), ..old };
+    d.ledger.edit_draft(&left.drafts[0].draft, 2026, &moved, &[]).unwrap();
+    assert!(d.ledger.pending_in(2026).unwrap().is_empty());
+    assert_eq!(d.ledger.pending_in(2027).unwrap().iter().map(|s| s.drafts.len()).sum::<usize>(), 2);
 }
 
 /// 相手の名前だけでは分からない家賃などを、日にちと金額で見分けられるようにする
@@ -323,7 +328,7 @@ fn receipts_are_sorted_together() {
     assert_eq!(d.read("c.jpg", png(3), &ai(r#"{"receipts": []}"#)), Err(Error::NoReceipt));
     assert_eq!(d.read("d.heic", b"\0\0\0\x18ftypheic", &ai("")), Err(Error::BadPhoto));
 
-    let shown: Vec<_> = d.ledger.sources().unwrap().iter().map(|s| (s.count, s.total, s.from.clone())).collect();
+    let shown: Vec<_> = d.ledger.sources(2027).unwrap().iter().map(|s| (s.count, s.total, s.from.clone())).collect();
     assert_eq!(shown, [(2, 500, String::new()), (1, 1080, "2027-06-01".into())]);
     let sorted = r#"{"items": [{"no": 1, "account": "消耗品費", "summary": "文房具", "reason": "ペン"}]}"#;
     let sorter = ai(sorted);
@@ -347,7 +352,7 @@ fn receipts_are_sorted_together() {
         ]
     );
     assert!(set.drafts[0].paper.as_ref().unwrap().ends_with("a.png") && set.drafts[0].draft.problem().is_none());
-    assert!(d.ledger.sources().unwrap().is_empty());
+    assert!(d.ledger.sources(2027).unwrap().is_empty());
 }
 
 /// 個人の口座の明細は、私用の支払いを帳簿に入れずに分ける

@@ -80,7 +80,7 @@ pub struct Sorted {
     set: NewDraftSet,
 }
 
-/// 締めた年の行は含めない。明細は1つずつ、領収書は何枚でもまとめて、1つの依頼にする
+/// 取り込む年の行だけを仕分ける。明細は1つずつ、領収書は何枚でもまとめて、1つの依頼にする
 pub fn start_sorting<S>(store: &S, ids: &[i64], today: Date) -> Result<SortJob>
 where
     S: SourceRepository + AccountRepository + PastItemsQueryService + HappenedQueryService + ClosingRepository + ?Sized,
@@ -88,7 +88,7 @@ where
     let through = store.closed_through()?;
     let open = |id: &i64| {
         let mut source = store.find_source(*id)?;
-        source.take_open(through)?;
+        source.take_year(through)?;
         Ok(source)
     };
     let sources = ids.iter().map(open).collect::<Result<Vec<_>>>()?;
@@ -154,7 +154,7 @@ impl SortJob {
             drafts.extend(source.drafts(&sortings, &self.accounts)?);
             sortings = rest;
         }
-        Ok(Sorted { by: ai.name().into(), set: NewDraftSet::new(&self.title(&drafts), drafts)? })
+        Ok(Sorted { by: ai.name().into(), set: NewDraftSet::new(self.sources[0].year, &self.title(&drafts), drafts)? })
     }
 
     /// 同じ相手をいつも同じ科目にしてきたものだけ

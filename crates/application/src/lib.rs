@@ -54,8 +54,8 @@ pub use report::{
     Pages, Picture, Posting, Printer, Printout, Profit, ProfitForm, Section, Sheet, TotalsQueryService,
 };
 pub use source::{
-    PastItem, PastItemsQueryService, ReadJob, SortJob, Sorted, SourceContent, SourceFile, SourceFiles, SourceView,
-    SourcesQueryService,
+    OtherRows, PastItem, PastItemsQueryService, ReadJob, SortJob, Sorted, SourceContent, SourceFile, SourceFiles,
+    SourceView, SourcesQueryService,
 };
 pub use sync::OutsideChangesQueryService;
 pub use text::{format_yen, read_yen};

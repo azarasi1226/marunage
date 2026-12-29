@@ -1,6 +1,27 @@
 // PDFにする前に、紙面を見て、入れる表を選ぶところ
-import { Theme, Label, Check, Button } from "parts.slint";
 import { Data } from "data.slint";
+import { Button, Check, Label, Theme } from "parts.slint";
+import { Dialog, YearData } from "year.slint";
+
+// 紙に出す表。start と end は、最初のページと、次の表の最初のページ。まだ分からなければ start は -1
+export struct Sheet { name: string, on: bool, start: int, end: int }
+
+export global PrintData {
+    in-out property <bool> printing; // PDFにする前に、締めるか確かめる窓を出しているか
+    callback ask-print(); // 前の年を締めていなければ、先に確かめる
+    callback print(); // 紙面を開く
+    in property <bool> previewing; // 紙面を開いているか
+    in property <bool> making; // 紙面を作っている間
+    in property <[Sheet]> sheets;
+    in property <int> pages;
+    in-out property <int> version; // 紙面が変わるたびに増える
+    in property <string> note; // 保存の結果
+    in property <bool> failed;
+    callback toggle(int);
+    pure callback picture(int, int, int) -> image; // ページ、縦の点の数、sheet-version
+    callback save();
+    callback close();
+}
 
 component Arrow inherits Rectangle {
     in property <string> icon;
@@ -41,11 +62,11 @@ export component PrintView inherits Rectangle {
     property <float> across: max(1, (desk.width - 40px) * 1.4142 / root.fit); // 幅いっぱいになる大きさ
     property <float> most: max(3, root.across);
     property <float> seen: desk.height / root.pitch; // 窓に入るページの数
-    property <float> last: max(0, Data.sheet-pages + root.gap / root.pitch - root.seen);
+    property <float> last: max(0, PrintData.pages + root.gap / root.pitch - root.seen);
     property <float> top: max(0, min(root.last, root.at));
     property <length> most-left: max(0px, root.wide + 40px - desk.width);
-    property <int> page: max(0, min(Data.sheet-pages - 1, floor(root.top + min(0.5, root.seen / 2) + 0.001)));
-    function go(page: int) { root.at = max(0, min(Data.sheet-pages - 1, page)); }
+    property <int> page: max(0, min(PrintData.pages - 1, floor(root.top + min(0.5, root.seen / 2) + 0.001)));
+    function go(page: int) { root.at = max(0, min(PrintData.pages - 1, page)); }
     function move(x: length, y: length) {
         root.left = max(0px, min(root.most-left, root.left + x));
         root.at = max(0, min(root.last, root.top + y / root.pitch));
@@ -69,7 +90,7 @@ export component PrintView inherits Rectangle {
     init => { keys.focus(); }
     keys := FocusScope {
         key-pressed(e) => {
-            if e.text == Key.Escape { Data.close-print(); return accept; }
+            if e.text == Key.Escape { PrintData.close(); return accept; }
             if e.text == "+" || e.text == ";" { root.step(1); return accept; }
             if e.text == "-" { root.step(-1); return accept; }
             if e.text == Key.UpArrow { root.move(0px, -80px); return accept; }
@@ -87,34 +108,34 @@ export component PrintView inherits Rectangle {
             HorizontalLayout {
                 height: 40px;
                 padding-left: 10px;
-                Label { text: Data.year + "年"; font-size: 18px; font-weight: 700; horizontal-stretch: 1; }
-                Arrow { icon: "M 7 7 L 17 17 M 17 7 L 7 17"; label: "閉じる"; clicked => { Data.close-print(); } }
+                Label { text: YearData.year + "年"; font-size: 18px; font-weight: 700; horizontal-stretch: 1; }
+                Arrow { icon: "M 7 7 L 17 17 M 17 7 L 7 17"; label: "閉じる"; clicked => { PrintData.close(); } }
             }
             // チェックで入れるかを決め、名前を押すとその表へ飛ぶ
-            for s[i] in Data.print-sheets: Rectangle {
+            for s[i] in PrintData.sheets: Rectangle {
                 property <bool> current: s.start >= 0 && root.page >= s.start && root.page < s.end;
                 height: 42px;
                 border-radius: 6px;
                 background: self.current ? Theme.accent-bg : name.has-hover && s.start >= 0 ? Theme.line : transparent;
                 name := TouchArea { x: 40px; width: parent.width - 40px; enabled: s.start >= 0; mouse-cursor: pointer; clicked => { root.go(s.start); } }
-                Check { x: 10px; width: 24px; checked: s.on; accessible-label: s.name; clicked => { Data.toggle-sheet(i); } }
+                Check { x: 10px; width: 24px; checked: s.on; accessible-label: s.name; clicked => { PrintData.toggle(i); } }
                 Label { x: 42px; width: parent.width - 42px; text: s.name; font-weight: parent.current ? 700 : 400; opacity: s.on ? 1 : 0.5; }
             }
             Rectangle { vertical-stretch: 1; }
-            if Data.print-note != "": Text { text: Data.print-note; color: Data.print-failed ? Theme.remove : Theme.ink; wrap: word-wrap; }
-            if Data.sheet-pages > 0: HorizontalLayout {
+            if PrintData.note != "": Text { text: PrintData.note; color: PrintData.failed ? Theme.remove : Theme.ink; wrap: word-wrap; }
+            if PrintData.pages > 0: HorizontalLayout {
                 Arrow { icon: "M 14.5 6 L 8.5 12 L 14.5 18"; label: "前のページ"; enabled: root.page > 0; clicked => { root.go(root.page - 1); } }
-                Label { text: (root.page + 1) + " / " + Data.sheet-pages; horizontal-alignment: center; horizontal-stretch: 1; }
-                Arrow { icon: "M 9.5 6 L 15.5 12 L 9.5 18"; label: "次のページ"; enabled: root.page < Data.sheet-pages - 1; clicked => { root.go(root.page + 1); } }
+                Label { text: (root.page + 1) + " / " + PrintData.pages; horizontal-alignment: center; horizontal-stretch: 1; }
+                Arrow { icon: "M 9.5 6 L 15.5 12 L 9.5 18"; label: "次のページ"; enabled: root.page < PrintData.pages - 1; clicked => { root.go(root.page + 1); } }
             }
-            if Data.sheet-pages > 0: HorizontalLayout {
+            if PrintData.pages > 0: HorizontalLayout {
                 Arrow { icon: "M 6 12 H 18"; label: "小さくする"; enabled: root.zoom > 1; clicked => { root.step(-1); } }
                 // 100% は、A4の紙と同じ大きさ
                 Label { text: round(root.tall / 1122.5px * 100) + "%"; horizontal-alignment: center; horizontal-stretch: 1; }
                 Arrow { icon: "M 6 12 H 18 M 12 6 V 18"; label: "大きくする"; enabled: root.zoom < root.most; clicked => { root.step(1); } }
             }
             Rectangle { height: 4px; }
-            Button { text: "PDFを保存"; primary: true; enabled: Data.sheet-pages > 0 && !Data.making; clicked => { Data.save-print(); keys.focus(); } }
+            Button { text: "PDFを保存"; primary: true; enabled: PrintData.pages > 0 && !PrintData.making; clicked => { PrintData.save(); keys.focus(); } }
         }
         desk := Rectangle {
             x: 0;
@@ -129,22 +150,22 @@ export component PrintView inherits Rectangle {
                 y: root.gap + (self.page - root.top) * root.pitch;
                 width: root.wide;
                 height: root.tall;
-                if self.page < Data.sheet-pages && self.y < desk.height: Image {
+                if self.page < PrintData.pages && self.y < desk.height: Image {
                     width: 100%;
                     height: 100%;
-                    source: Data.sheet-picture(parent.page, round(self.height / 1phx), Data.sheet-version);
+                    source: PrintData.picture(parent.page, round(self.height / 1phx), PrintData.version);
                     accessible-label: (parent.page + 1) + "ページ目";
                 }
             }
-            if Data.sheet-pages == 0: Rectangle {
+            if PrintData.pages == 0: Rectangle {
                 width: 240px;
                 height: 56px;
                 border-radius: 8px;
                 background: Theme.page;
-                Label { text: Data.making ? "作っています" : "入れる表を選んでください"; }
+                Label { text: PrintData.making ? "作っています" : "入れる表を選んでください"; }
             }
             // 押すと、そこを幅いっぱいにする。大きいときは、つかんで動かす
-            if Data.sheet-pages > 0: TouchArea {
+            if PrintData.pages > 0: TouchArea {
                 property <length> last-x;
                 property <length> last-y;
                 property <bool> dragged;
@@ -180,4 +201,14 @@ export component PrintView inherits Rectangle {
             }
         }
     }
+}
+
+// 前の年を締めないまま、決算書をPDFにするとき
+export component PrintDialog inherits Dialog {
+    title: YearData.behind + "年をまだ締めていません";
+    text: "このあと" + YearData.behind + "年を直すと、" + YearData.year + "年の決算書の金額も変わります。";
+    year: YearData.behind;
+    Button { text: "やめる"; clicked => { PrintData.printing = false; } }
+    Button { text: "このままPDFにする"; clicked => { PrintData.printing = false; PrintData.print(); } }
+    Button { text: YearData.behind + "年を締めてからPDFにする"; primary: true; clicked => { PrintData.printing = false; YearData.close-year(YearData.behind); if Data.fault == "" { PrintData.print(); } } }
 }

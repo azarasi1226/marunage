@@ -1,9 +1,22 @@
-//! 帳簿と決算書、年の切り替えと締め。
-use super::{App, Typing, day, list, yen};
-use crate::ui::{Change, Data, Figure, Holding, Part, Posting};
-use application::{Item, Result, Section, month_of};
-use slint::{ModelRc, SharedString};
+//! 帳簿と決算書。
+use super::{App, day, list, yen};
+use crate::ui::{AppWindow, BooksData, Figure, Holding, Part, Posting};
+use application::{Books, Item, Result, Section, month_of};
+use slint::{ComponentHandle, SharedString};
 use std::{collections::BTreeSet, rc::Rc};
+
+pub struct Desk {
+    /// いまの年の集計
+    pub now: Books,
+    /// 打っている途中の、年末の在庫
+    typing: Option<SharedString>,
+}
+
+impl Desk {
+    pub fn new(now: Books) -> Self {
+        Self { now, typing: None }
+    }
+}
 
 fn amount(n: i64) -> SharedString {
     if n == 0 { "".into() } else { yen(n) }
@@ -32,10 +45,9 @@ fn holdings(s: &Section) -> Vec<Holding> {
     s.items.iter().map(row).collect()
 }
 
-pub fn show(app: &App, data: &Data) -> Result<()> {
-    let year = app.year.get();
-    let ledger = app.ledger.borrow();
-    let books = ledger.books(year)?;
+pub fn show(app: &App, window: &AppWindow) -> Result<()> {
+    let data = window.global::<BooksData>();
+    let books = &app.books.borrow().now;
     let p = books.profit_statement(&app.places);
     data.set_sales(figure("売上", p.sales.amount));
     data.set_cost(figure("経費", p.costs.amount));
@@ -44,7 +56,7 @@ pub fn show(app: &App, data: &Data) -> Result<()> {
     // 在庫のほうが多いと、引かずに足すことになる
     data.set_goods(Figure { amount: yen(p.goods.amount.abs()), ..figure("売上原価", p.goods.amount) });
     data.set_uses_stock(p.uses_stock);
-    let closed = ledger.closed_through()?.is_some_and(|y| year <= y);
+    let closed = app.closed()?;
     let goods = |i: &Item| {
         let name = match i.line.as_deref() {
             Some("期首商品棚卸高") => "年初の在庫",
@@ -81,21 +93,6 @@ pub fn show(app: &App, data: &Data) -> Result<()> {
         ..Default::default()
     });
     data.set_capital(part("資本の部", &b.capital, own, books.profit));
-
-    let next = ledger.next_to_close()?;
-    let behind = next.filter(|y| books.provisional && *y < year).unwrap_or(0);
-    data.set_behind(behind.into());
-    let today = (app.today.year, app.today.month, app.today.day);
-    data.set_late(today > (behind + 1, 3, 15));
-    data.set_closed(closed);
-    data.set_closable(next == Some(year) && year < app.today.year);
-
-    let first = ledger.start_year()?.unwrap_or(app.today.year).min(app.today.year - 1);
-    data.set_newest(app.today.year.into());
-    data.set_oldest(first.into());
-    data.set_blank(ledger.start_year()?.is_none());
-    data.set_year(year.into());
-    *app.auto.borrow_mut() = books.auto;
     Ok(())
 }
 
@@ -135,44 +132,22 @@ fn posting_months(app: &App, account: i32) -> BTreeSet<u8> {
     rows.iter().filter_map(|p| month_of(&p.date)).collect()
 }
 
-pub fn wire(app: &Rc<App>, data: &Data) {
+pub fn wire(app: &Rc<App>, window: &AppWindow) {
+    let data = window.global::<BooksData>();
     let a = app.clone();
     data.on_posting_months(move |account| {
-        a.with(|_, data| {
-            data.get_version();
-        });
+        a.watch();
         list(posting_months(&a, account).into_iter().map(i32::from))
     });
     let a = app.clone();
     data.on_postings(move |account, month| {
-        // 帳簿が変わったら作り直してもらう
-        a.with(|_, data| {
-            data.get_version();
-        });
+        a.watch();
         list(postings(&a, account, month))
     });
     let a = app.clone();
     data.on_find_account(move |name| {
-        a.with(|_, data| {
-            data.get_version();
-        });
+        a.watch();
         a.index_of(&name)
-    });
-    let a = app.clone();
-    data.on_switch_year(move |year| {
-        if !a.keep_typed() {
-            return;
-        }
-        a.year.set(year as u16);
-        super::mistake::forget(&a);
-        a.with(|window, data| {
-            window.set_selected(-1);
-            window.set_adding(false);
-            data.set_dirty(false);
-            data.set_can_undo(false);
-            data.set_entry_notice("".into());
-        });
-        a.reload(true);
     });
     let a = app.clone();
     data.on_set_stock(move |text| {
@@ -180,78 +155,24 @@ pub fn wire(app: &Rc<App>, data: &Data) {
     });
     let a = app.clone();
     data.on_type_stock(move |text, saved| {
-        a.typing.replace((text != saved).then_some(Typing::Stock(text)));
+        a.books.borrow_mut().typing = (text != saved).then_some(text);
     });
-    let a = app.clone();
-    data.on_ask_close(move |year| {
-        if !a.keep_typed() {
-            return;
-        }
-        a.with(|_, data| match remains(&a, data, year as u16) {
-            Ok(()) => data.set_closing(year),
-            Err(e) => data.set_fault(e.to_string().into()),
-        });
-    });
-    let a = app.clone();
-    data.on_close_year(move |year| {
-        let closed = a.ledger.borrow_mut().close(year as u16);
-        after(&a, closed);
-    });
-    let a = app.clone();
-    data.on_ask_reopen(move || {
-        let through = a.ledger.borrow().closed_through().ok().flatten().unwrap_or(0);
-        let later: Vec<_> = (a.year.get() + 1..=through).map(|y| format!("{y}年")).collect();
-        a.with(
-            |_, data| {
-                if later.is_empty() { data.invoke_reopen() } else { data.set_also_open(later.join("と").into()) }
-            },
-        );
-    });
-    let a = app.clone();
-    data.on_reopen(move || {
-        let opened = a.ledger.borrow_mut().reopen(a.year.get()).map(|_| ());
-        after(&a, opened);
-    });
-    data.set_changes(ModelRc::default());
+}
+
+/// 打った在庫が残っていれば保存する。保存できなければ `false`
+pub fn keep_typed(app: &App) -> bool {
+    let typed = app.books.borrow_mut().typing.take();
+    typed.is_none_or(|text| set_stock(app, &text))
 }
 
 /// 年末の在庫を保存する。保存できたかを返す
-pub fn set_stock(app: &App, text: &str) -> bool {
-    app.typing.take();
+fn set_stock(app: &App, text: &str) -> bool {
+    app.books.borrow_mut().typing = None;
     let saved = app.ledger.borrow_mut().set_stock(app.year.get(), text);
     let done = saved.is_ok();
     match saved {
         Ok(()) => app.refresh(),
-        Err(e) => app.with(|_, data| data.set_stock_error(e.to_string().into())),
+        Err(e) => app.with(|window| window.global::<BooksData>().set_stock_error(e.to_string().into())),
     }
     done
-}
-
-/// 締める年に残っている仕事を、確かめる窓に出す
-pub fn remains(app: &App, data: &Data, year: u16) -> Result<()> {
-    let ledger = app.ledger.borrow();
-    let missing = super::missing::find(app, &ledger, year)?.missing;
-    let row = |c: application::Change| Change {
-        name: c.account.name.as_str().into(),
-        before: yen(c.before),
-        after: yen(c.after),
-    };
-    data.set_changes(list(ledger.closing_changes(year)?.into_iter().map(row)));
-    data.set_stock_missing(ledger.stock_missing(year)?);
-    data.set_last_missing(missing as i32);
-    data.set_last_doubles(ledger.mistakes(year)?.doubles.len() as i32);
-    data.set_last_waiting(super::review::left(app, year) as i32);
-    Ok(())
-}
-
-fn after(app: &App, result: Result<()>) {
-    super::mistake::forget(app);
-    app.with(|window, _| {
-        window.set_selected(-1);
-        window.set_adding(false);
-    });
-    app.reload(true);
-    if let Err(e) = result {
-        app.with(|_, data| data.set_fault(e.to_string().into()));
-    }
 }

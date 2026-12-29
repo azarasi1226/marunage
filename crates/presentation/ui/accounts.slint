@@ -1,8 +1,48 @@
 // 科目を選ぶ欄と、設定の科目の一覧。どちらも分類ごとに同じ順で並べる
 import { ScrollView } from "std-widgets.slint";
-import { Theme, Label, Sub, Line, Check, Field, Center, Button, LineEdit } from "parts.slint";
-import { SelectBox, Select, Sheet, Cell } from "select.slint";
-import { Data, AccountGroup } from "data.slint";
+import { Button, Check, Field, Label, Line, LineEdit, Sub, Theme } from "parts.slint";
+import { Cell, Select, SelectBox, Sheet } from "select.slint";
+
+// 科目。kind は kinds の番号。place=帳票の中の場所 shown=選ぶときに出すか fixed=計算に使うので変えられない own=自分で足した share=家事按分で仕事に使う割合(%)。按分しなければ空
+export struct Account { name: string, note: string, reading: string, kind: int, place: string, shown: bool, fixed: bool, own: bool, share: string }
+// 1つの分類の科目。ids は accounts の番号 wide=名前の横に説明も出す
+export struct AccountGroup { kind: int, ids: [int], addable: bool, wide: bool }
+
+export global AccountData {
+    // 科目。消しても番号がずれないように、kind を -1 にして残す
+    in-out property <[Account]> accounts;
+    out property <[string]> kinds: ["収益", "費用", "資産", "負債", "資本"];
+    // 分類ごとの、載る帳票
+    out property <[string]> sheets: ["損益計算書", "損益計算書", "貸借対照表", "貸借対照表", "貸借対照表"];
+    in-out property <[AccountGroup]> charts; // 設定に出す全部
+    in-out property <[AccountGroup]> hits; // 選ぶ欄に出す分
+    in-out property <int> hit: -1; // Enterで決まる科目
+    // true なら、選ぶときに出さない科目も最初から並べる。最後は、並べる分類 0=すべて 1=資産と負債 2=費用 3=支払い方法
+    callback search-account(string, bool, int);
+    callback show-account(int); // 次から選ぶときに出す
+    callback move-hit(int);
+    // 設定で開いている科目。account-kind が -1 なら開いていない。account-open が -1 なら新しい科目
+    in-out property <int> account-kind: -1;
+    in-out property <int> account-open: -1;
+    in-out property <int> account-at; // その分類の中で何番目か
+    in-out property <string> account-name;
+    in-out property <[string]> places;
+    in-out property <int> account-place;
+    in-out property <string> as-is; // places のうち、科目の名前のまま載せるもの
+    // 帳票のどの部分に載るか。例: 貸借対照表の資産の部
+    pure callback part(int, string) -> string;
+    in-out property <bool> account-placed; // 場所を自分で選んだか
+    in-out property <bool> account-shown;
+    in-out property <bool> account-fixed;
+    in-out property <bool> account-own;
+    in-out property <bool> account-dirty;
+    in-out property <string> account-error;
+    callback open-account(int, int);
+    callback close-account();
+    callback account-named();
+    callback save-account();
+    callback delete-account();
+}
 
 // 科目を選ぶ欄。押すと、分類ごとの一覧が開く。文字を打つと絞り込む
 export component AccountSelect inherits SelectBox {
@@ -13,15 +53,15 @@ export component AccountSelect inherits SelectBox {
     in property <bool> all; // 選ぶときに出さない科目も最初から並べる。帳簿を見るときに使う
     callback chosen(int); // extra を選んだら -1
     label: "科目";
-    text: root.account < 0 ? root.hint : Data.accounts[root.account].name;
+    text: root.account < 0 ? root.hint : AccountData.accounts[root.account].name;
     opened => {
-        Data.search-account("", root.all, root.scope);
+        AccountData.search-account("", root.all, root.scope);
         popup.show();
     }
     function pick(i: int) {
         popup.close();
         // 検索で出した科目は、一度使ったら次から並べる
-        if i >= 0 && !root.all { Data.show-account(i); }
+        if i >= 0 && !root.all { AccountData.show-account(i); }
         root.chosen(i);
     }
     popup := PopupWindow {
@@ -39,12 +79,12 @@ export component AccountSelect inherits SelectBox {
                 input := LineEdit {
                     horizontal-stretch: 1;
                     placeholder-text: root.all ? "科目を検索" : "検索(ここにない科目も出ます)";
-                    edited(t) => { Data.search-account(t, root.all, root.scope); }
-                    accepted => { if Data.hit >= 0 { root.pick(Data.hit); } }
+                    edited(t) => { AccountData.search-account(t, root.all, root.scope); }
+                    accepted => { if AccountData.hit >= 0 { root.pick(AccountData.hit); } }
                     key-pressed(e) => {
                         if e.text == Key.Escape { popup.close(); return accept; }
-                        if e.text == Key.DownArrow { Data.move-hit(1); return accept; }
-                        if e.text == Key.UpArrow { Data.move-hit(-1); return accept; }
+                        if e.text == Key.DownArrow { AccountData.move-hit(1); return accept; }
+                        if e.text == Key.UpArrow { AccountData.move-hit(-1); return accept; }
                         return reject;
                     }
                 }
@@ -57,22 +97,22 @@ export component AccountSelect inherits SelectBox {
                     alignment: start;
                     padding-right: root.all ? 14px : 0px;
                     spacing: 6px;
-                    for g in Data.hits: VerticalLayout {
+                    for g in AccountData.hits: VerticalLayout {
                         spacing: 6px;
                         property <int> columns: g.wide ? 2 : 4;
                         Line { }
                         HorizontalLayout {
-                            Sub { width: 44px; height: 32px; text: Data.kinds[g.kind]; }
+                            Sub { width: 44px; height: 32px; text: AccountData.kinds[g.kind]; }
                             VerticalLayout {
                                 horizontal-stretch: 1;
                                 for r in ceil(g.ids.length / columns): HorizontalLayout {
                                     for c in columns: Cell {
                                         property <int> at: r * columns + c;
                                         property <int> id: at < g.ids.length ? g.ids[at] : -1;
-                                        text: id < 0 ? "" : Data.accounts[id].name;
-                                        note: id < 0 || !g.wide ? "" : Data.accounts[id].note;
-                                        ink: id < 0 || Data.accounts[id].shown ? Theme.ink : Theme.sub;
-                                        current: id >= 0 && id == (Data.hit >= 0 ? Data.hit : root.account);
+                                        text: id < 0 ? "" : AccountData.accounts[id].name;
+                                        note: id < 0 || !g.wide ? "" : AccountData.accounts[id].note;
+                                        ink: id < 0 || AccountData.accounts[id].shown ? Theme.ink : Theme.sub;
+                                        current: id >= 0 && id == (AccountData.hit >= 0 ? AccountData.hit : root.account);
                                         clicked => { root.pick(id); }
                                     }
                                 }
@@ -81,7 +121,7 @@ export component AccountSelect inherits SelectBox {
                     }
                 }
             }
-            if Data.hits.length == 0: Sub { text: "見つかりません"; height: 32px; }
+            if AccountData.hits.length == 0: Sub { text: "見つかりません"; height: 32px; }
         }
     }
 }
@@ -93,37 +133,37 @@ component AccountForm inherits Rectangle {
     VerticalLayout {
         padding: 14px;
         spacing: 12px;
-        if Data.account-fixed: Label { text: "自動の計算に使う科目なので、変えられません"; }
-        if !Data.account-fixed: HorizontalLayout {
+        if AccountData.account-fixed: Label { text: "自動の計算に使う科目なので、変えられません"; }
+        if !AccountData.account-fixed: HorizontalLayout {
             spacing: 12px;
             Field {
                 label: "名前";
                 horizontal-stretch: 1;
                 LineEdit {
-                    text <=> Data.account-name;
-                    edited => { Data.account-named(); }
-                    accepted => { Data.save-account(); }
-                    init => { if Data.account-open < 0 { self.focus(); } }
+                    text <=> AccountData.account-name;
+                    edited => { AccountData.account-named(); }
+                    accepted => { AccountData.save-account(); }
+                    init => { if AccountData.account-open < 0 { self.focus(); } }
                 }
             }
             Field {
-                label: Data.part(Data.account-kind, Data.places[Data.account-place]) + "に載る場所";
+                label: AccountData.part(AccountData.account-kind, AccountData.places[AccountData.account-place]) + "に載る場所";
                 horizontal-stretch: 1;
                 // 決まっている科目は、場所を見せるだけ
-                if Data.places.length == 1: Label { text: Data.places[0] == Data.as-is ? Data.account-name : Data.places[0]; height: 32px; }
-                if Data.places.length > 1: Select { label: "載る場所"; names: Data.places; current: Data.account-place; chosen(i) => { Data.account-place = i; Data.account-placed = true; Data.account-dirty = true; } }
+                if AccountData.places.length == 1: Label { text: AccountData.places[0] == AccountData.as-is ? AccountData.account-name : AccountData.places[0]; height: 32px; }
+                if AccountData.places.length > 1: Select { label: "載る場所"; names: AccountData.places; current: AccountData.account-place; chosen(i) => { AccountData.account-place = i; AccountData.account-placed = true; AccountData.account-dirty = true; } }
             }
             VerticalLayout {
                 alignment: end;
-                Check { height: 32px; text: "選ぶときに出す"; checked: Data.account-shown; clicked => { Data.account-shown = !Data.account-shown; Data.account-dirty = true; } }
+                Check { height: 32px; text: "選ぶときに出す"; checked: AccountData.account-shown; clicked => { AccountData.account-shown = !AccountData.account-shown; AccountData.account-dirty = true; } }
             }
         }
         HorizontalLayout {
             spacing: 8px;
-            if Data.account-own: Button { text: "削除"; clicked => { Data.delete-account(); } }
-            Label { text: Data.account-error; color: Theme.remove; horizontal-stretch: 1; min-width: 0px; }
-            Button { text: Data.account-fixed ? "閉じる" : "やめる"; clicked => { Data.close-account(); } }
-            if !Data.account-fixed: Button { text: Data.account-open < 0 ? "登録" : "保存"; primary: true; enabled: Data.account-dirty; clicked => { Data.save-account(); } }
+            if AccountData.account-own: Button { text: "削除"; clicked => { AccountData.delete-account(); } }
+            Label { text: AccountData.account-error; color: Theme.remove; horizontal-stretch: 1; min-width: 0px; }
+            Button { text: AccountData.account-fixed ? "閉じる" : "やめる"; clicked => { AccountData.close-account(); } }
+            if !AccountData.account-fixed: Button { text: AccountData.account-open < 0 ? "登録" : "保存"; primary: true; enabled: AccountData.account-dirty; clicked => { AccountData.save-account(); } }
         }
     }
 }
@@ -133,14 +173,14 @@ component KindSection inherits VerticalLayout {
     in property <AccountGroup> group;
     property <int> add: group.addable ? group.ids.length : -1;
     // 開いているマス。なければ -1
-    property <int> open: Data.account-kind != group.kind ? -1 : Data.account-open < 0 ? add : Data.account-at;
+    property <int> open: AccountData.account-kind != group.kind ? -1 : AccountData.account-open < 0 ? add : AccountData.account-at;
     spacing: 4px;
     HorizontalLayout {
         height: 28px;
         spacing: 10px;
         alignment: start;
-        Label { text: Data.kinds[root.group.kind]; font-weight: 700; }
-        Sub { text: Data.sheets[root.group.kind]; }
+        Label { text: AccountData.kinds[root.group.kind]; font-weight: 700; }
+        Sub { text: AccountData.sheets[root.group.kind]; }
     }
     Line { }
     for r in ceil((root.group.ids.length + (root.add >= 0 ? 1 : 0)) / 4): VerticalLayout {
@@ -149,11 +189,11 @@ component KindSection inherits VerticalLayout {
                 property <int> at: r * 4 + c;
                 property <int> id: at < root.group.ids.length ? root.group.ids[at] : -1;
                 height: 36px;
-                text: id >= 0 ? Data.accounts[id].name : at == root.add ? "+ 科目を足す" : "";
+                text: id >= 0 ? AccountData.accounts[id].name : at == root.add ? "+ 科目を足す" : "";
                 // 選ぶときに出さない科目は薄くする
-                ink: id < 0 ? Theme.accent : Data.accounts[id].shown ? Theme.ink : Theme.sub.with-alpha(0.7);
+                ink: id < 0 ? Theme.accent : AccountData.accounts[id].shown ? Theme.ink : Theme.sub.with-alpha(0.7);
                 current: at == root.open;
-                clicked => { Data.open-account(root.group.kind, id); }
+                clicked => { AccountData.open-account(root.group.kind, id); }
             }
         }
         if root.open >= 0 && floor(root.open / 4) == r: AccountForm { }
@@ -162,5 +202,5 @@ component KindSection inherits VerticalLayout {
 
 export component AccountList inherits VerticalLayout {
     spacing: 14px;
-    for g in Data.charts: KindSection { group: g; }
+    for g in AccountData.charts: KindSection { group: g; }
 }

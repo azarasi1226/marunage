@@ -1,9 +1,44 @@
 // 帳簿と決算書
 import { ScrollView } from "std-widgets.slint";
-import { Theme, Label, Sub, Yen, Row, Tabs, Line, Bar, Center, Button, LineEdit } from "parts.slint";
-import { Data, Figure, Part, Posting } from "data.slint";
 import { AccountSelect } from "accounts.slint";
+import { Data } from "data.slint";
+import { JournalData } from "journal.slint";
+import { Bar, Button, Center, Label, Line, LineEdit, Row, Sub, Tabs, Theme, Yen } from "parts.slint";
+import { PrintData } from "print.slint";
 import { MonthSelect } from "select.slint";
+import { YearData } from "year.slint";
+
+// no=元の仕訳の番号
+export struct Posting { no: int, date: string, summary: string, other: string, debit: string, credit: string, balance: string }
+// 損益計算書の1行。edit=金額をその場で入れる行。value は棒の長さに使う金額。内訳には要らない。sign=内訳の中で足し引きがあるときの記号。formal=e-Taxでの名前。違うときだけ入れる
+export struct Figure { name: string, amount: string, value: float, sign: string, formal: string, edit: bool }
+// 貸借対照表の1行。年初も今も0円の科目は入れない。formal=e-Taxでの名前。違うときだけ入れる
+export struct Holding { name: string, formal: string, opening: string, amount: string }
+// 貸借対照表の1つの部
+export struct Part { name: string, opening: string, amount: string, rows: [Holding] }
+
+export global BooksData {
+    in-out property <int> ledger; // 総勘定元帳で最初に開く科目
+    pure callback postings(int, int) -> [Posting]; // その科目の元帳。月は 0 なら1年分
+    pure callback posting-months(int) -> [int]; // その科目の動きがある月
+    pure callback find-account(string) -> int; // 名前から科目の番号を探す。なければ -1
+    in property <Figure> sales;
+    in property <Figure> cost;
+    in property <[Figure]> costs;
+    in property <bool> uses-stock; // 仕入れか在庫があるか。なければ売上原価を出さない
+    in-out property <string> stock-error;
+    callback set-stock(string);
+    callback type-stock(string, string);
+    // 専従者給与も、使っていなければ value は 0 で、画面に出さない
+    in property <Figure> goods;
+    in property <[Figure]> goods-parts;
+    in property <Figure> family;
+    in property <Figure> reserve; // 貸倒引当金の繰入額 − 繰戻額。使っていなければ value は 0
+    in property <Figure> gain;
+    in property <Part> assets;
+    in property <Part> debts;
+    in property <Part> capital;
+}
 
 // 損益計算書の棒。全体を1として、左端と右端を決める
 component Piece inherits Rectangle {
@@ -31,7 +66,7 @@ component Piece inherits Rectangle {
 // 押すと、その科目の元帳が開く行。科目でない行(経費の合計など)は押せない
 component Link inherits Rectangle {
     in property <string> name;
-    property <int> account: Data.find-account(root.name);
+    property <int> account: BooksData.find-account(root.name);
     callback open(int);
     background: touch.has-hover ? Theme.panel : transparent;
     touch := TouchArea { enabled: root.account >= 0; mouse-cursor: pointer; clicked => { root.open(root.account); } }
@@ -45,8 +80,8 @@ component StockInput inherits LineEdit {
     text: root.saved;
     horizontal-alignment: right;
     label: "年末の在庫";
-    edited(t) => { Data.type-stock(t, root.saved); }
-    accepted(t) => { Data.set-stock(t); }
+    edited(t) => { BooksData.type-stock(t, root.saved); }
+    accepted(t) => { BooksData.set-stock(t); }
     changed focused => { if !self.focused { Data.keep-typed(); } }
 }
 
@@ -88,8 +123,8 @@ component Term inherits VerticalLayout {
             if f.sign != "": Label { text: f.sign; width: 14px; horizontal-alignment: center; }
             if !f.edit: Yen { text: f.amount; width: f.sign == "" ? 152px : 126px; }
             if f.edit: Rectangle { width: 126px; StockInput { x: 0px; width: 134px; height: 32px; saved: f.amount; } } // 数字の右端を上の行にそろえる
-            if f.edit && Data.stock-error != "": Label { text: Data.stock-error; color: Theme.remove; horizontal-stretch: 1; min-width: 0px; }
-            if !f.edit || Data.stock-error == "": Sub { text: f.formal; horizontal-stretch: 1; min-width: 0px; }
+            if f.edit && BooksData.stock-error != "": Label { text: BooksData.stock-error; color: Theme.remove; horizontal-stretch: 1; min-width: 0px; }
+            if !f.edit || BooksData.stock-error == "": Sub { text: f.formal; horizontal-stretch: 1; min-width: 0px; }
         }
     }
     if root.parts.length > 0: Rectangle { height: 12px; }
@@ -98,9 +133,9 @@ component Term inherits VerticalLayout {
 // 引く分を右から順に並べ、左に残った分が利益
 component Profit inherits VerticalLayout {
     callback open(int);
-    property <float> goods: max(Data.goods.value, 0);
-    property <float> out: root.goods + Data.cost.value + Data.family.value;
-    property <float> full: max(Data.sales.value, root.out, Data.gain.value, 1); // 赤字なら引く分のほうが長い
+    property <float> goods: max(BooksData.goods.value, 0);
+    property <float> out: root.goods + BooksData.cost.value + BooksData.family.value;
+    property <float> full: max(BooksData.sales.value, root.out, BooksData.gain.value, 1); // 赤字なら引く分のほうが長い
     vertical-stretch: 1;
     ScrollView {
         preferred-height: terms.preferred-height;
@@ -108,15 +143,15 @@ component Profit inherits VerticalLayout {
         min-height: 0px;
         terms := VerticalLayout {
             alignment: start;
-            Term { sign: "+"; ink: Theme.add; full: root.full; figure: Data.sales; end: Data.sales.value / root.full; open(id) => { root.open(id); } }
-            if Data.uses-stock: Line { }
-            if Data.uses-stock: Term {
-                sign: Data.goods.value < 0 ? "+" : "−";
-                ink: Data.goods.value < 0 ? Theme.add : Theme.remove;
+            Term { sign: "+"; ink: Theme.add; full: root.full; figure: BooksData.sales; end: BooksData.sales.value / root.full; open(id) => { root.open(id); } }
+            if BooksData.uses-stock: Line { }
+            if BooksData.uses-stock: Term {
+                sign: BooksData.goods.value < 0 ? "+" : "−";
+                ink: BooksData.goods.value < 0 ? Theme.add : Theme.remove;
                 full: root.full;
-                figure: Data.goods;
+                figure: BooksData.goods;
                 open(id) => { root.open(id); }
-                parts: Data.goods-parts;
+                parts: BooksData.goods-parts;
                 start: 1 - root.goods / root.full;
                 end: 1;
             }
@@ -125,27 +160,27 @@ component Profit inherits VerticalLayout {
                 sign: "−";
                 ink: Theme.remove;
                 full: root.full;
-                figure: Data.cost;
+                figure: BooksData.cost;
                 open(id) => { root.open(id); }
-                parts: Data.costs;
-                start: 1 - (root.goods + Data.cost.value) / root.full;
+                parts: BooksData.costs;
+                start: 1 - (root.goods + BooksData.cost.value) / root.full;
                 end: 1 - root.goods / root.full;
             }
-            if Data.family.value > 0: Line { }
-            if Data.family.value > 0: Term {
+            if BooksData.family.value > 0: Line { }
+            if BooksData.family.value > 0: Term {
                 sign: "−";
                 ink: Theme.remove;
                 full: root.full;
-                figure: Data.family;
+                figure: BooksData.family;
                 open(id) => { root.open(id); }
                 start: 1 - root.out / root.full;
-                end: 1 - (root.goods + Data.cost.value) / root.full;
+                end: 1 - (root.goods + BooksData.cost.value) / root.full;
             }
-            if Data.reserve.value != 0: Line { }
-            if Data.reserve.value != 0: Term {
-                sign: Data.reserve.value > 0 ? "−" : "+";
-                ink: Data.reserve.value > 0 ? Theme.remove : Theme.add;
-                figure: Data.reserve;
+            if BooksData.reserve.value != 0: Line { }
+            if BooksData.reserve.value != 0: Term {
+                sign: BooksData.reserve.value > 0 ? "−" : "+";
+                ink: BooksData.reserve.value > 0 ? Theme.remove : Theme.add;
+                figure: BooksData.reserve;
                 open(id) => { root.open(id); }
             }
         }
@@ -153,13 +188,13 @@ component Profit inherits VerticalLayout {
     // 計算の結果。科目が多くて上を送っても、ここは見えたままにする
     Rectangle { height: 2px; background: Theme.ink; }
     Term {
-        ink: Data.gain.value < 0 ? Theme.remove : Theme.add;
+        ink: BooksData.gain.value < 0 ? Theme.remove : Theme.add;
         full: root.full;
-        figure: Data.gain;
+        figure: BooksData.gain;
         // 黒字なら、引いた分を薄く敷いて残りを出す。赤字なら、売上を薄く敷いてはみ出した分を出す
-        rest: root.out == 0 ? transparent : Data.gain.value < 0 ? Theme.add.with-alpha(0.25) : Theme.remove.with-alpha(0.25);
-        start: Data.gain.value < 0 ? Data.sales.value / root.full : 0;
-        end: Data.gain.value < 0 ? 1 : Data.gain.value / root.full;
+        rest: root.out == 0 ? transparent : BooksData.gain.value < 0 ? Theme.add.with-alpha(0.25) : Theme.remove.with-alpha(0.25);
+        start: BooksData.gain.value < 0 ? BooksData.sales.value / root.full : 0;
+        end: BooksData.gain.value < 0 ? 1 : BooksData.gain.value / root.full;
     }
     // 申告はe-Taxでするので、どの金額と同じかを書く
     HorizontalLayout {
@@ -172,7 +207,7 @@ component Profit inherits VerticalLayout {
 
 // 貸借対照表の金額の列の幅。桁の多いときだけ広げる
 global Columns {
-    property <int> digits: max(Data.assets.amount.character-count, Data.debts.amount.character-count, Data.capital.amount.character-count);
+    property <int> digits: max(BooksData.assets.amount.character-count, BooksData.debts.amount.character-count, BooksData.capital.amount.character-count);
     out property <length> opening: max(78px, root.digits * 8.8px);
     out property <length> amount: max(90px, root.digits * 10px);
 }
@@ -221,22 +256,22 @@ component Balance inherits HorizontalLayout {
             Sub { text: "年初"; width: Columns.opening; horizontal-alignment: right; }
             Sub { text: "いま"; width: Columns.amount; horizontal-alignment: right; }
         } }
-        if side == 0: PartView { part: Data.assets; open(id) => { root.open(id); } }
-        if side == 1: PartView { part: Data.debts; open(id) => { root.open(id); } }
+        if side == 0: PartView { part: BooksData.assets; open(id) => { root.open(id); } }
+        if side == 1: PartView { part: BooksData.debts; open(id) => { root.open(id); } }
         if side == 1: Rectangle { height: 16px; }
-        if side == 1: PartView { part: Data.capital; open(id) => { root.open(id); } }
+        if side == 1: PartView { part: BooksData.capital; open(id) => { root.open(id); } }
         Rectangle { vertical-stretch: 1; min-height: 12px; }
         Rectangle { height: 2px; background: Theme.ink; }
-        Rectangle { height: 48px; Amounts { name: "合計"; opening: Data.assets.opening; amount: Data.assets.amount; strong: true; } }
+        Rectangle { height: 48px; Amounts { name: "合計"; opening: BooksData.assets.opening; amount: BooksData.assets.amount; strong: true; } }
     }
 }
 
 export component BooksPage inherits VerticalLayout {
     in-out property <int> tab;
-    in-out property <int> account: Data.ledger;
+    in-out property <int> account: BooksData.ledger;
     callback open-entry(int); // 仕訳の一覧の行
     property <int> month;
-    property <[Posting]> postings: Data.postings(root.account, root.month);
+    property <[Posting]> postings: BooksData.postings(root.account, root.month);
     function open(id: int) {
         root.account = id;
         root.tab = 2;
@@ -244,8 +279,8 @@ export component BooksPage inherits VerticalLayout {
     Bar {
         side: 8px;
         Tabs { names: ["損益計算書", "貸借対照表", "総勘定元帳"]; current <=> root.tab; }
-        if Data.closable: Center { Button { text: Data.year + "年を締める"; clicked => { Data.ask-close(Data.year); } } }
-        Center { Button { text: "PDFにする"; clicked => { Data.ask-print(); } } }
+        if YearData.closable: Center { Button { text: YearData.year + "年を締める"; clicked => { YearData.ask-close(YearData.year); } } }
+        Center { Button { text: "PDFにする"; clicked => { PrintData.ask-print(); } } }
     }
     VerticalLayout {
         padding: 20px;
@@ -254,7 +289,7 @@ export component BooksPage inherits VerticalLayout {
             alignment: start;
             spacing: 10px;
             AccountSelect { width: 180px; all: true; account: root.account; chosen(id) => { root.account = id; } }
-            MonthSelect { month: root.month; months: Data.posting-months(root.account); chosen(m) => { root.month = m; } }
+            MonthSelect { month: root.month; months: BooksData.posting-months(root.account); chosen(m) => { root.month = m; } }
         }
         if root.tab == 0: Profit { open(id) => { root.open(id); } }
         if root.tab != 0: ScrollView {
@@ -274,8 +309,8 @@ export component BooksPage inherits VerticalLayout {
                     for p in root.postings: Row {
                         height: 44px;
                         plain: true;
-                        clickable: p.no != 0 && !Data.closed;
-                        clicked => { root.open-entry(Data.find-entry(p.no)); }
+                        clickable: p.no != 0 && !YearData.closed;
+                        clicked => { root.open-entry(JournalData.find-entry(p.no)); }
                         Label { text: p.date; width: 44px; }
                         Label { text: p.summary; horizontal-stretch: 1; min-width: 0px; }
                         Label { text: p.other; width: 90px; }

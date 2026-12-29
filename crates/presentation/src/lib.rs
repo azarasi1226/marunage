@@ -1,29 +1,29 @@
 //! 画面(Slint)。入力を渡して機能を呼び、返ってきたものを表示するだけ。
 //! 決まりや計算をここに書かない。
-use application::{
-    Accent, Account, Ai, AutoEntryView, Backup, Ledger, Place, Printer, Recurrings, Result, SourceFiles, Theme,
-    format_yen,
-};
+use application::{Account, Ai, Ledger, Place, Printer, Result, SourceFiles, format_yen};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
     sync::Arc,
 };
-use ui::{AppWindow, Data};
+use ui::{AppWindow, BooksData, Data, ReviewData};
 
 mod accounts;
+mod ai;
 mod backup;
 mod books;
 mod chat;
 mod journal;
-mod missing;
 mod mistake;
+mod opening;
 mod print;
+mod ratio;
 pub mod review;
-mod settings;
 mod source;
 pub mod split;
+mod theme;
+mod year;
 
 /// 画面ファイルから作られる型。モックも同じものを使う
 pub mod ui {
@@ -36,44 +36,31 @@ pub struct Today {
     pub day: u8,
 }
 
-/// まだ保存していない、打った内容
-enum Typing {
-    /// 画面での科目の番号と、割合
-    Ratio(i32, SharedString),
-    Stock(SharedString),
-}
-
+/// どの画面でも使うものと、画面ごとの持ち物
 struct App {
     window: Weak<AppWindow>,
     ledger: RefCell<Ledger>,
+    ai: Arc<dyn Ai>,
+    files: Arc<dyn SourceFiles>,
     today: Today,
     year: Cell<u16>,
     /// 画面では、科目をこの並びの番号で指す
     accounts: RefCell<Vec<Account>>,
     places: Vec<Place>,
-    /// 今の年の自動の仕訳
-    auto: RefCell<Vec<AutoEntryView>>,
-    /// 直前に消した仕訳
-    deleted: Cell<Option<i64>>,
-    /// 設定で開いている科目に選べる場所
-    choices: RefCell<Vec<Place>>,
-    /// 打っている途中の、割合か在庫
-    typing: RefCell<Option<Typing>>,
-    /// 開始残高の、見ている版
-    opening_rev: Cell<i64>,
-    /// 一覧に出しているバックアップ
-    backups: RefCell<Vec<Backup>>,
-    /// ミスチェックに出している、抜け漏れ
-    recurrings: RefCell<Recurrings>,
-    /// 最後に登録した仕訳の番号
-    entered: Cell<i64>,
-    mistakes: RefCell<mistake::Desk>,
-    review: RefCell<review::Desk>,
     /// 最後に読んだときの、ほかのソフトによる変更の数
     outside: Cell<i64>,
-    talk: RefCell<chat::Talk>,
-    intake: RefCell<source::Intake>,
+
+    account: RefCell<accounts::Desk>,
+    backup: RefCell<backup::Desk>,
+    books: RefCell<books::Desk>,
+    chat: RefCell<chat::Desk>,
+    journal: RefCell<journal::Desk>,
+    mistake: RefCell<mistake::Desk>,
+    opening: RefCell<opening::Desk>,
     print: RefCell<print::Desk>,
+    ratio: RefCell<ratio::Desk>,
+    review: RefCell<review::Desk>,
+    source: RefCell<source::Desk>,
 }
 
 /// 画面を開き、閉じられるまで動かす
@@ -85,58 +72,60 @@ pub fn run(
     today: Today,
 ) -> std::result::Result<(), Box<dyn std::error::Error>> {
     let window = AppWindow::new()?;
-    let data = window.global::<Data>();
-    data.set_claude(false);
-    review::clear(&data);
     window.set_page(1);
     window.set_chat(false);
-    if let Some(theme) = ledger.saved_theme()? {
-        window.set_theme(if theme == Theme::Dark { 2 } else { 1 });
-    }
-    let accent = ledger.saved_accent()?;
-    window.set_accent(Accent::ALL.iter().position(|a| *a == accent).unwrap_or(0) as i32);
     // 申告が終わるころまでは、前の年から始める
     let last = today.year - 1;
     let year = if today.month <= 3 && ledger.start_year()?.is_some_and(|y| y <= last) { last } else { today.year };
     let app = Rc::new(App {
         window: window.as_weak(),
         places: ledger.places()?,
+        books: RefCell::new(books::Desk::new(ledger.books(year)?)),
         ledger: RefCell::new(ledger),
+        ai,
+        files,
         today,
         year: Cell::new(year),
         accounts: RefCell::default(),
-        auto: RefCell::default(),
-        deleted: Cell::default(),
-        choices: RefCell::default(),
-        typing: RefCell::default(),
-        opening_rev: Cell::default(),
-        backups: RefCell::default(),
-        recurrings: RefCell::default(),
-        entered: Cell::default(),
-        mistakes: RefCell::default(),
-        review: RefCell::default(),
         outside: Cell::default(),
-        talk: RefCell::new(chat::Talk::new(ai.clone())),
-        intake: RefCell::new(source::Intake::new(ai, files)),
+        account: RefCell::default(),
+        backup: RefCell::default(),
+        chat: RefCell::default(),
+        journal: RefCell::default(),
+        mistake: RefCell::default(),
+        opening: RefCell::default(),
         print: RefCell::new(print::Desk::new(printer)),
+        ratio: RefCell::default(),
+        review: RefCell::default(),
+        source: RefCell::default(),
     });
-    accounts::wire(&app, &data);
-    journal::wire(&app, &data);
-    missing::wire(&app, &data);
-    mistake::wire(&app, &data);
-    review::wire(&app, &data);
-    books::wire(&app, &data);
-    print::wire(&app, &data);
-    settings::wire(&app, &data);
-    backup::wire(&app, &data);
+    theme::start(&app, &window)?;
+    let wires = [
+        accounts::wire,
+        ai::wire,
+        backup::wire,
+        books::wire,
+        chat::wire,
+        journal::wire,
+        mistake::wire,
+        opening::wire,
+        print::wire,
+        ratio::wire,
+        review::wire,
+        source::wire,
+        theme::wire,
+        year::wire,
+    ];
+    wires.iter().for_each(|wire| wire(&app, &window));
     split::wire(&window);
-    chat::wire(&app, &data);
-    source::wire(&app, &data);
-    source::take_drops(&app, &window);
+    let a = app.clone();
+    window.global::<Data>().on_keep_typed(move || {
+        a.keep_typed();
+    });
     app.load(true)?;
     // 承認待ちがなければ、仕訳から始める
-    window.set_page(i32::from(data.get_waiting() == 0));
-    data.set_ledger(app.index_of("普通預金"));
+    window.set_page(i32::from(window.global::<ReviewData>().get_waiting() == 0));
+    window.global::<BooksData>().set_ledger(app.index_of("普通預金"));
     // AIが案を出したら、開いたままの画面にも出す
     let watcher = slint::Timer::default();
     let a = app.clone();
@@ -155,46 +144,58 @@ pub fn run(
 
 impl App {
     /// 画面に触る。閉じる途中なら何もしない
-    fn with(&self, f: impl FnOnce(&AppWindow, &Data)) {
+    fn with(&self, f: impl FnOnce(&AppWindow)) {
         if let Some(window) = self.window.upgrade() {
-            f(&window, &window.global::<Data>());
+            f(&window);
         }
+    }
+
+    /// できなかった理由を、画面の上に出す
+    fn fault(&self, why: impl ToString) {
+        self.with(|window| window.global::<Data>().set_fault(why.to_string().into()));
+    }
+
+    /// 帳簿が変わったら、呼んでいるものを作り直してもらう
+    fn watch(&self) {
+        self.with(|window| {
+            window.global::<Data>().get_version();
+        });
     }
 
     /// 帳簿を読み直して、画面をそろえる。`settings` なら、設定の入力欄も作り直す
     fn load(&self, settings: bool) -> Result<()> {
-        self.outside.set(self.ledger.borrow().outside_changes()?);
-        *self.accounts.borrow_mut() = self.ledger.borrow().all_accounts()?;
-        let mut result = Ok(());
-        self.with(|_, data| {
-            result = (|| {
-                accounts::show(self, data)?;
-                books::show(self, data)?;
-                journal::show(self, data)?;
-                missing::show(self, data)?;
-                mistake::show(self, data)?;
-                review::show(self, data)?;
-                chat::show(self, data)?;
-                source::show(self, data)?;
-                if settings {
-                    settings::show(self, data)?;
-                    backup::show(self, data);
-                }
-                Ok(())
-            })();
-            data.set_version(data.get_version() + 1);
-        });
+        {
+            let ledger = self.ledger.borrow();
+            self.outside.set(ledger.outside_changes()?);
+            *self.accounts.borrow_mut() = ledger.all_accounts()?;
+            self.books.borrow_mut().now = ledger.books(self.year.get())?;
+        }
+        let Some(window) = self.window.upgrade() else { return Ok(()) };
+        let shows = [
+            year::show,
+            accounts::show,
+            books::show,
+            journal::show,
+            mistake::show,
+            review::show,
+            chat::show,
+            source::show,
+        ];
+        let forms = [opening::show, ratio::show, backup::show];
+        let result = shows.iter().chain(forms.iter().filter(|_| settings)).try_for_each(|show| show(self, &window));
+        let data = window.global::<Data>();
+        data.set_version(data.get_version() + 1);
         result
+    }
+
+    /// いまの年を締めたか
+    fn closed(&self) -> Result<bool> {
+        Ok(self.ledger.borrow().closed_through()?.is_some_and(|y| self.year.get() <= y))
     }
 
     /// 打った内容が残っていれば保存する。保存できなければ `false`
     fn keep_typed(&self) -> bool {
-        let typed = self.typing.take();
-        match typed {
-            Some(Typing::Ratio(account, text)) => settings::set_ratio(self, account, &text),
-            Some(Typing::Stock(text)) => books::set_stock(self, &text),
-            None => true,
-        }
+        ratio::keep_typed(self) && books::keep_typed(self)
     }
 
     fn refresh(&self) {
@@ -202,8 +203,7 @@ impl App {
     }
 
     fn reload(&self, settings: bool) {
-        let fault = self.load(settings).err().map(|e| e.to_string()).unwrap_or_default();
-        self.with(|_, data| data.set_fault(fault.into()));
+        self.fault(self.load(settings).err().map(|e| e.to_string()).unwrap_or_default());
     }
 
     /// 画面での科目の番号から、帳簿での番号を出す。選んでいなければ0

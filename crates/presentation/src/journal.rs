@@ -1,11 +1,19 @@
 //! 仕訳の一覧と入力。
-use super::{App, day, list, sync, yen};
-use crate::ui::{Data, Entry, Leg, Version};
+use super::{App, day, list, split, sync, yen};
+use crate::ui::{AppWindow, Entry, JournalData, Leg, SplitData, Version};
 use application::{
     Action, AutoEntryView, AutoKind, EntryInput, EntryView, Filter, Found, LineInput, LineView, Result, Side, month_of,
 };
-use slint::{Model, ModelRc, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::rc::Rc;
+
+#[derive(Default)]
+pub struct Desk {
+    /// 直前に消した仕訳
+    deleted: Option<i64>,
+    /// 最後に登録した仕訳の番号
+    pub entered: i64,
+}
 
 fn legs(app: &App, lines: &[LineView], side: Side) -> ModelRc<Leg> {
     let leg = |l: &LineView| Leg { account: app.index(l.account_id), amount: yen(l.amount) };
@@ -62,12 +70,14 @@ fn auto_head(date: &str, count: usize) -> Entry {
 }
 
 /// 一覧を、日付の新しい順に作る
-pub fn show(app: &App, data: &Data) -> Result<()> {
+pub fn show(app: &App, window: &AppWindow) -> Result<()> {
+    let data = window.global::<JournalData>();
     let month = u8::try_from(data.get_month()).ok().filter(|m| *m > 0);
     let account_id = Some(app.account_id(data.get_filter())).filter(|id| *id > 0);
+    data.set_blank(app.ledger.borrow().start_year()?.is_none());
     let filter = Filter { text: data.get_query().into(), month, account_id };
     let Found { entries, mut months } = app.ledger.borrow().find_entries(app.year.get(), &filter)?;
-    let auto = app.auto.borrow();
+    let auto = &app.books.borrow().now.auto;
     let hit = |e: &AutoEntryView| {
         filter.text.trim().is_empty()
             && month.is_none_or(|m| month_of(&e.date) == Some(m))
@@ -115,21 +125,24 @@ fn history(app: &App, no: i64) -> Result<Vec<Version>> {
     Ok(app.ledger.borrow().history(no)?.into_iter().map(version).collect())
 }
 
-pub fn wire(app: &Rc<App>, data: &Data) {
+pub fn wire(app: &Rc<App>, window: &AppWindow) {
+    let data = window.global::<JournalData>();
     data.set_entries(ModelRc::new(VecModel::<Entry>::default()));
     let a = app.clone();
     data.on_filtered(move || a.refresh());
     let a = app.clone();
     data.on_switch_auto(move |on| {
-        a.with(|_, data| data.set_show_auto(on));
+        a.with(|window| window.global::<JournalData>().set_show_auto(on));
         a.refresh();
     });
     let a = app.clone();
     data.on_find_entry(move |no| {
         let mut at = -1;
         // 絞り込みを外し、年末の自動の仕訳なら開いてから探す
-        let folded = a.auto.borrow().iter().enumerate().any(|(i, e)| -(i as i32) - 1 == no && e.kind.at_year_end());
-        a.with(|_, data| {
+        let folded =
+            a.books.borrow().now.auto.iter().enumerate().any(|(i, e)| -(i as i32) - 1 == no && e.kind.at_year_end());
+        a.with(|window| {
+            let data = window.global::<JournalData>();
             data.set_query("".into());
             data.set_month(0);
             data.set_filter(-1);
@@ -141,18 +154,18 @@ pub fn wire(app: &Rc<App>, data: &Data) {
     });
     let a = app.clone();
     data.on_open_entry(move |mut e| {
-        a.with(|_, data| {
+        a.with(|window| {
+            let data = window.global::<JournalData>();
             // 一覧の中身を書き換えないように、写しを直してもらう
             let copy = |legs: &ModelRc<Leg>| list(legs.iter().collect::<Vec<_>>());
             if e.no == 0 {
                 if a.year.get() == a.today.year {
                     e.date = format!("{}/{}", a.today.month, a.today.day).into();
                 }
-                data.set_debits(list([Leg { account: -1, amount: "".into() }]));
-                data.set_credits(list([Leg { account: a.index_of("普通預金"), amount: "".into() }]));
+                let blank = |account| list([Leg { account, amount: "".into() }]);
+                split::put(window, blank(-1), blank(a.index_of("普通預金")));
             } else {
-                data.set_debits(copy(&e.debits));
-                data.set_credits(copy(&e.credits));
+                split::put(window, copy(&e.debits), copy(&e.credits));
             }
             let mut error = String::new();
             if e.no > 0 {
@@ -161,36 +174,37 @@ pub fn wire(app: &Rc<App>, data: &Data) {
                     Err(problem) => error = problem.to_string(),
                 }
             }
-            data.set_gap("".into());
             data.set_entry(e);
-            data.set_entry_error(error.into());
-            data.set_entry_notice("".into());
+            data.set_error(error.into());
+            data.set_notice("".into());
             data.set_can_undo(false);
-            data.set_dirty(false);
-            data.set_amount_first(false);
+            window.global::<SplitData>().set_dirty(false);
+            window.global::<SplitData>().set_amount_first(false);
         });
     });
     let a = app.clone();
     data.on_copy_entry(move || {
-        a.with(|_, data| {
+        a.with(|window| {
+            let data = window.global::<JournalData>();
             data.set_entry(Entry { no: 0, rev: 0, history: ModelRc::default(), ..data.get_entry() });
-            data.set_entry_error("".into());
-            data.set_amount_first(false);
-            data.set_dirty(true);
+            data.set_error("".into());
+            window.global::<SplitData>().set_amount_first(false);
+            window.global::<SplitData>().set_dirty(true);
         });
     });
     let a = app.clone();
     data.on_save_entry(move |_| {
         let mut done = false;
-        a.with(|_, data| {
+        a.with(|window| {
+            let data = window.global::<JournalData>();
             let e = data.get_entry();
-            let saved = save(&a, data, &e);
+            let saved = save(&a, window, &e);
             done = saved.is_ok();
-            data.set_entry_error(saved.as_ref().err().map(|e| e.to_string()).unwrap_or_default().into());
+            data.set_error(saved.as_ref().err().map(|e| e.to_string()).unwrap_or_default().into());
             if let Ok(what) = saved {
-                data.set_entry_notice(format!("「{}」を{what}しました", e.summary.trim()).into());
+                data.set_notice(format!("「{}」を{what}しました", e.summary.trim()).into());
                 data.set_can_undo(false);
-                data.set_dirty(false);
+                window.global::<SplitData>().set_dirty(false);
                 a.refresh();
             }
         });
@@ -198,32 +212,47 @@ pub fn wire(app: &Rc<App>, data: &Data) {
     });
     let a = app.clone();
     data.on_delete_entry(move |i| {
-        a.with(|_, data| {
+        a.with(|window| {
+            let data = window.global::<JournalData>();
             let Some(e) = data.get_entries().row_data(i as usize) else { return };
             let removed = a.ledger.borrow_mut().remove(e.no.into(), e.rev.into(), "");
-            data.set_dirty(false);
+            window.global::<SplitData>().set_dirty(false);
             data.set_can_undo(removed.is_ok());
-            data.set_entry_notice(match removed {
+            data.set_notice(match removed {
                 Ok(()) => format!("「{}」を削除しました", e.summary).into(),
                 Err(e) => e.to_string().into(),
             });
-            a.deleted.set(Some(e.no.into()));
+            a.journal.borrow_mut().deleted = Some(e.no.into());
             a.refresh();
         });
     });
     let a = app.clone();
     data.on_undo_delete(move || {
-        a.with(|_, data| {
-            let Some(no) = a.deleted.take() else { return };
+        a.with(|window| {
+            let data = window.global::<JournalData>();
+            let Some(no) = a.journal.borrow_mut().deleted.take() else { return };
             let restored = a.ledger.borrow_mut().restore(no);
-            data.set_entry_notice(restored.err().map_or("元に戻しました".into(), |e| e.to_string()).into());
+            data.set_notice(restored.err().map_or("元に戻しました".into(), |e| e.to_string()).into());
             data.set_can_undo(false);
             a.refresh();
         });
     });
 }
 
-fn save(app: &App, data: &Data, e: &Entry) -> Result<&'static str> {
+/// 開いている仕訳を閉じ、直前にしたことの知らせも消す
+pub fn leave(app: &App) {
+    app.with(|window| {
+        window.set_selected(-1);
+        window.set_adding(false);
+        window.global::<SplitData>().set_dirty(false);
+        let data = window.global::<JournalData>();
+        data.set_can_undo(false);
+        data.set_notice("".into());
+    });
+}
+
+fn save(app: &App, window: &AppWindow, e: &Entry) -> Result<&'static str> {
+    let data = window.global::<SplitData>();
     let side = |legs: ModelRc<Leg>, side| {
         let line = |l: Leg| LineInput { side, account_id: app.account_id(l.account), amount: l.amount.into() };
         legs.iter().map(line).collect::<Vec<_>>()
@@ -234,7 +263,7 @@ fn save(app: &App, data: &Data, e: &Entry) -> Result<&'static str> {
         EntryInput { date: (&e.date).into(), summary: (&e.summary).into(), partner: (&e.partner).into(), lines };
     let (mut ledger, year) = (app.ledger.borrow_mut(), app.year.get());
     if e.no == 0 {
-        app.entered.set(ledger.register(year, &input)?);
+        app.journal.borrow_mut().entered = ledger.register(year, &input)?;
         Ok("登録")
     } else {
         ledger.revise(e.no.into(), e.rev.into(), year, &input, "")?;

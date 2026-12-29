@@ -1,8 +1,27 @@
 // 明細と領収書の取り込み
 import { ScrollView, Spinner } from "std-widgets.slint";
-import { Theme, Label, Sub, Row, Tag, Center, Button } from "parts.slint";
-import { AccountSelect } from "accounts.slint";
-import { Data, File } from "data.slint";
+import { AccountData, AccountSelect } from "accounts.slint";
+import { AiData } from "ai.slint";
+import { Data } from "data.slint";
+import { Button, Center, Label, Row, Sub, Tag, Theme } from "parts.slint";
+
+// 明細か領収書のファイル。size=明細の件数か、領収書の金額 days=期間か日付 note=店の名前や、読めなかった理由など account=どの口座か。accounts の番号 receipt=領収書か
+export struct File { id: int, name: string, size: string, days: string, note: string, state: int, account: int, receipt: bool } // 0=これから仕分ける 1=同じファイル 2=読んでいる 3=読めない
+
+export global SourceData {
+    // これから仕分けるファイル。仕分けたら消える
+    in-out property <[File]> papers; // 領収書
+    in-out property <[File]> files; // 明細
+    in-out property <int> dropping; // 窓の上に持ってきているファイル。0=なし 1=領収書 2=明細 3=両方
+    in-out property <bool> sorting;
+    in-out property <bool> can-sort;
+    callback sort-files();
+    in-out property <string> error;
+    callback pick-files(bool); // 領収書なら true
+    callback choose-wallet(int, int); // ファイルの番号と科目
+    callback remove-file(int);
+    callback stop-sorting();
+}
 
 component FileRow inherits Row {
     in property <File> file;
@@ -20,11 +39,11 @@ component FileRow inherits Row {
     Label { text: root.file.days; width: 180px; }
     Center {
         width: 170px;
-        if root.waiting && !Data.sorting && !Data.complete: AccountSelect {
+        if root.waiting && !SourceData.sorting && !Data.complete: AccountSelect {
             account: root.file.account;
             hint: "選ぶ";
             scope: 3;
-            chosen(i) => { Data.choose-wallet(root.file.id, i); }
+            chosen(i) => { SourceData.choose-wallet(root.file.id, i); }
         }
         // 仕分けられないときは、代わりにその印を出す
         if !root.waiting: HorizontalLayout {
@@ -37,11 +56,11 @@ component FileRow inherits Row {
                 fill: root.file.state == 3 ? Theme.remove-bg : Theme.panel;
             }
         }
-        if root.waiting && Data.sorting && !Data.complete: Label { text: root.file.account >= 0 ? Data.accounts[root.file.account].name : "選ぶ"; min-width: 0px; }
+        if root.waiting && SourceData.sorting && !Data.complete: Label { text: root.file.account >= 0 ? AccountData.accounts[root.file.account].name : "選ぶ"; min-width: 0px; }
     }
     Center {
         width: 28px;
-        if (root.waiting || root.failed) && !Data.sorting && !Data.complete: Rectangle {
+        if (root.waiting || root.failed) && !SourceData.sorting && !Data.complete: Rectangle {
             width: 28px;
             height: 28px;
             border-radius: 5px;
@@ -49,7 +68,7 @@ component FileRow inherits Row {
             accessible-role: button;
             accessible-label: "一覧から外す";
             Path { width: 10px; height: 10px; viewbox-width: 10; viewbox-height: 10; commands: "M 1 1 L 9 9 M 9 1 L 1 9"; stroke: Theme.sub; stroke-width: 1.5px; }
-            area := TouchArea { mouse-cursor: pointer; clicked => { Data.remove-file(root.file.id); } }
+            area := TouchArea { mouse-cursor: pointer; clicked => { SourceData.remove-file(root.file.id); } }
         }
     }
 }
@@ -59,7 +78,7 @@ component Inlet inherits Rectangle {
     in property <string> title;
     in property <string> kinds;
     in property <bool> receipt;
-    property <bool> aimed: Data.dropping == 3 || Data.dropping == (receipt ? 1 : 2);
+    property <bool> aimed: SourceData.dropping == 3 || SourceData.dropping == (receipt ? 1 : 2);
     height: 190px;
     horizontal-stretch: 1;
     preferred-width: 0px;
@@ -110,7 +129,7 @@ component Inlet inherits Rectangle {
         }
         Label { text: root.title; font-weight: 700; horizontal-alignment: center; }
         Sub { text: root.kinds; horizontal-alignment: center; }
-        HorizontalLayout { alignment: center; Button { text: "ファイルを選ぶ"; enabled: Data.connected && !Data.sorting; clicked => { Data.pick-files(root.receipt); } } }
+        HorizontalLayout { alignment: center; Button { text: "ファイルを選ぶ"; enabled: AiData.connected && !SourceData.sorting; clicked => { SourceData.pick-files(root.receipt); } } }
     }
 }
 
@@ -132,7 +151,7 @@ component FileTable inherits VerticalLayout {
     for f in root.files: FileRow { file: f; }
 }
 
-export component ImportPage inherits VerticalLayout {
+export component SourcePage inherits VerticalLayout {
     VerticalLayout {
         padding: 20px;
         spacing: 14px;
@@ -145,18 +164,18 @@ export component ImportPage inherits VerticalLayout {
             vertical-stretch: 1;
             VerticalLayout {
                 alignment: start;
-                spacing: Data.papers.length > 0 ? 18px : 0px;
-                FileTable { files: Data.papers; title: "領収書・レシート"; size: "金額"; days: "日付"; wallet: "支払い方法"; }
-                FileTable { files: Data.files; title: "銀行・カード・料金の明細"; size: "件数"; days: "期間"; wallet: "口座・カード"; }
+                spacing: SourceData.papers.length > 0 ? 18px : 0px;
+                FileTable { files: SourceData.papers; title: "領収書・レシート"; size: "金額"; days: "日付"; wallet: "支払い方法"; }
+                FileTable { files: SourceData.files; title: "銀行・カード・料金の明細"; size: "件数"; days: "期間"; wallet: "口座・カード"; }
             }
         }
         HorizontalLayout {
             spacing: 12px;
-            Text { text: Data.file-error; color: Theme.remove; vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap; }
-            if Data.sorting: Spinner { width: 24px; indeterminate: true; }
-            if Data.sorting: Label { text: "仕分けています"; }
-            if Data.sorting && !Data.complete: Button { text: "やめる"; clicked => { Data.stop-sorting(); } }
-            if Data.papers.length + Data.files.length > 0 && (!Data.sorting || Data.complete): Button { text: "AIに仕分けてもらう"; primary: true; enabled: Data.can-sort && Data.connected && !Data.sorting; clicked => { Data.sort-files(); } }
+            Text { text: SourceData.error; color: Theme.remove; vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap; }
+            if SourceData.sorting: Spinner { width: 24px; indeterminate: true; }
+            if SourceData.sorting: Label { text: "仕分けています"; }
+            if SourceData.sorting && !Data.complete: Button { text: "やめる"; clicked => { SourceData.stop-sorting(); } }
+            if SourceData.papers.length + SourceData.files.length > 0 && (!SourceData.sorting || Data.complete): Button { text: "AIに仕分けてもらう"; primary: true; enabled: SourceData.can-sort && AiData.connected && !SourceData.sorting; clicked => { SourceData.sort-files(); } }
         }
     }
 }

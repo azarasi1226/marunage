@@ -1,5 +1,6 @@
 //! 科目の一覧、検索、設定での追加と変更
-use super::{Account, AccountGroup, AppWindow, Data, rename_in};
+use super::split::rename_in;
+use presentation::ui::*;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 /// 用紙に印刷されていない科目。用紙の空欄に科目名を書く
@@ -81,7 +82,8 @@ const ACCOUNTS: [&[(&str, &str, &str)]; 5] = [
     &[("=事業主借", "じぎょうぬしかり", ""), ("=元入金", "もといれきん", "")],
 ];
 
-pub fn fill(data: &Data) {
+pub fn fill(window: &AppWindow) {
+    let data = window.global::<AccountData>();
     let mut list = Vec::new();
     for (kind, rows) in ACCOUNTS.iter().enumerate() {
         for &(text, reading, place) in *rows {
@@ -110,13 +112,14 @@ pub fn fill(data: &Data) {
         own: true,
         share: "".into(),
     });
-    data.set_ledger(list.iter().position(|a| a.name == "普通預金").unwrap_or(0) as i32);
+    window.global::<BooksData>().set_ledger(list.iter().position(|a| a.name == "普通預金").unwrap_or(0) as i32);
     data.set_accounts(ModelRc::new(VecModel::from(list)));
     data.set_as_is(AS_IS.into());
-    chart(data);
+    chart(window);
 }
 
-fn groups(data: &Data, hit: impl Fn(&Account) -> bool) -> Vec<AccountGroup> {
+fn groups(window: &AppWindow, hit: impl Fn(&Account) -> bool) -> Vec<AccountGroup> {
+    let data = window.global::<AccountData>();
     let ids = |kind| {
         let accounts = data.get_accounts();
         let hits = accounts.iter().enumerate().filter(|(_, a)| a.kind == kind && hit(a)).map(|(i, _)| i as i32);
@@ -129,8 +132,9 @@ fn groups(data: &Data, hit: impl Fn(&Account) -> bool) -> Vec<AccountGroup> {
 }
 
 /// 設定の一覧を作り直す
-fn chart(data: &Data) {
-    data.set_charts(ModelRc::new(VecModel::from(groups(data, |_| true))));
+fn chart(window: &AppWindow) {
+    let data = window.global::<AccountData>();
+    data.set_charts(ModelRc::new(VecModel::from(groups(window, |_| true))));
 }
 
 /// 帳票のどの部分に載るか。例: 貸借対照表の資産の部
@@ -174,20 +178,21 @@ fn guess(kind: i32, name: &str) -> &'static str {
     }
 }
 
-fn set_place(data: &Data, place: &str) {
+fn set_place(window: &AppWindow, place: &str) {
+    let data = window.global::<AccountData>();
     let at = data.get_places().iter().position(|p| p == place);
     data.set_account_place(at.map_or(-1, |i| i as i32));
 }
 
 pub fn wire(window: &AppWindow, renamed: impl Fn(&str, &str) + 'static, drafted: impl Fn(&str) -> bool + 'static) {
-    let data = window.global::<Data>();
+    let data = window.global::<AccountData>();
     let weak = window.as_weak();
     data.on_part(|kind, place| part(kind, &place).into());
     data.on_search_account(move |text, all, scope| {
         let window = weak.unwrap();
-        let data = window.global::<Data>();
+        let data = window.global::<AccountData>();
         let text = text.trim();
-        let mut hits = groups(&data, |a| {
+        let mut hits = groups(&window, |a| {
             (all || a.shown || !text.is_empty()) && (a.name.contains(text) || a.reading.contains(text))
         });
         hits.retain(|g| {
@@ -215,7 +220,7 @@ pub fn wire(window: &AppWindow, renamed: impl Fn(&str, &str) + 'static, drafted:
     let weak = window.as_weak();
     data.on_move_hit(move |step| {
         let window = weak.unwrap();
-        let data = window.global::<Data>();
+        let data = window.global::<AccountData>();
         let ids: Vec<i32> = data.get_hits().iter().flat_map(|g| g.ids.iter().collect::<Vec<_>>()).collect();
         let at = ids.iter().position(|id| *id == data.get_hit()).map_or(0, |i| i as i32 + step);
         if let Some(id) = ids.get(at.clamp(0, ids.len().max(1) as i32 - 1) as usize) {
@@ -226,7 +231,7 @@ pub fn wire(window: &AppWindow, renamed: impl Fn(&str, &str) + 'static, drafted:
     let weak = window.as_weak();
     data.on_open_account(move |kind, id| {
         let window = weak.unwrap();
-        let data = window.global::<Data>();
+        let data = window.global::<AccountData>();
         let same = (data.get_account_kind(), data.get_account_open()) == (kind, id);
         if data.get_account_kind() >= 0 && data.get_account_dirty() {
             if !same {
@@ -246,7 +251,7 @@ pub fn wire(window: &AppWindow, renamed: impl Fn(&str, &str) + 'static, drafted:
         // 標準の科目の場所は用紙で決まっているので、選ばせない
         let places = if account.own { places(kind) } else { vec![account.place.clone()] };
         data.set_places(ModelRc::new(VecModel::from(places)));
-        set_place(&data, &account.place);
+        set_place(&window, &account.place);
         data.set_account_placed(id >= 0);
         data.set_account_name(account.name);
         data.set_account_shown(account.shown);
@@ -260,24 +265,24 @@ pub fn wire(window: &AppWindow, renamed: impl Fn(&str, &str) + 'static, drafted:
     let weak = window.as_weak();
     data.on_close_account(move || {
         let window = weak.unwrap();
-        let data = window.global::<Data>();
+        let data = window.global::<AccountData>();
         data.set_account_dirty(false);
         data.set_account_kind(-1);
     });
     let weak = window.as_weak();
     data.on_account_named(move || {
         let window = weak.unwrap();
-        let data = window.global::<Data>();
+        let data = window.global::<AccountData>();
         data.set_account_dirty(true);
         data.set_account_error("".into());
         if !data.get_account_placed() {
-            set_place(&data, guess(data.get_account_kind(), &data.get_account_name()));
+            set_place(&window, guess(data.get_account_kind(), &data.get_account_name()));
         }
     });
     let weak = window.as_weak();
     data.on_save_account(move || {
         let window = weak.unwrap();
-        let data = window.global::<Data>();
+        let data = window.global::<AccountData>();
         let (id, kind, accounts) = (data.get_account_open(), data.get_account_kind(), data.get_accounts());
         let name = data.get_account_name().trim().to_owned();
         let taken = accounts.iter().enumerate().any(|(i, a)| a.kind >= 0 && i as i32 != id && a.name == name);
@@ -309,7 +314,7 @@ pub fn wire(window: &AppWindow, renamed: impl Fn(&str, &str) + 'static, drafted:
             Some(before) => {
                 accounts.set_row_data(id as usize, account);
                 if before != name {
-                    let rules = data.get_rules();
+                    let rules = window.global::<MistakeData>().get_rules();
                     for (i, mut rule) in rules.iter().enumerate().collect::<Vec<_>>() {
                         rule.accounts = rename_in(&rule.accounts, &before, &name).into();
                         rules.set_row_data(i, rule);
@@ -321,16 +326,19 @@ pub fn wire(window: &AppWindow, renamed: impl Fn(&str, &str) + 'static, drafted:
         }
         data.set_account_dirty(false);
         data.set_account_kind(-1);
-        chart(&data);
+        chart(&window);
     });
     let weak = window.as_weak();
     data.on_delete_account(move || {
         let window = weak.unwrap();
-        let data = window.global::<Data>();
+        let data = window.global::<AccountData>();
         let (id, accounts) = (data.get_account_open(), data.get_accounts());
         let Some(account) = accounts.row_data(id as usize) else { return };
-        let entered =
-            data.get_entries().iter().any(|e| e.debits.iter().chain(e.credits.iter()).any(|l| l.account == id));
+        let entered = window
+            .global::<JournalData>()
+            .get_entries()
+            .iter()
+            .any(|e| e.debits.iter().chain(e.credits.iter()).any(|l| l.account == id));
         if entered || drafted(&account.name) {
             data.set_account_error("使っている仕訳があるので消せません。「選ぶときに出す」を外してください".into());
             return;
@@ -338,6 +346,6 @@ pub fn wire(window: &AppWindow, renamed: impl Fn(&str, &str) + 'static, drafted:
         accounts.set_row_data(id as usize, Account { kind: -1, ..account });
         data.set_account_dirty(false);
         data.set_account_kind(-1);
-        chart(&data);
+        chart(&window);
     });
 }

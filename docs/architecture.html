@@ -54,7 +54,9 @@
 │  │  ├─ src/sqlite/     保存先の実装。application と同じ分け方
 │  │  └─ tests/          機能のテスト
 │  ├─ presentation/
-│  │  └─ ui/             画面(.slint)
+│  │  ├─ ui/             画面の見た目(.slint)
+│  │  ├─ src/            画面の動き。ui と同じ名前で1組
+│  │  └─ examples/mock/  画面の見本。データは架空
 │  ├─ mcp/               AIからの入り口
 │  └─ bootstrap/
 │     └─ src/bin/        marunage.exe と marunage-mcp.exe の入り口
@@ -81,6 +83,7 @@
 <li><code>Repository</code>(domain)は、保存と、直すための取り出しだけ。画面に出すための読み出しは<code>QueryService</code>(application)に、機能ごとに分けて書く。</li>
 <li>検査と計算は<code>domain</code>に書く。<code>application</code>には書かない。</li>
 <li><code>application</code>は、まとまりごとにフォルダを分け、1つの機能を1つのファイルに書く。ファイル名は機能の名前と同じにする。</li>
+<li><code>presentation</code>は、画面ごとに見た目(<code>ui/ratio.slint</code>)と動き(<code>src/ratio.rs</code>)を同じ名前で1組にする。その画面のデータや途中の状態も、そこに置く。どの画面でも使うものだけを<code>data.slint</code>、<code>parts.slint</code>、<code>lib.rs</code>に置く。</li>
 <li>機能は、使う<code>Repository</code>や<code>QueryService</code>だけを引数で受け取る関数にする。2つ以上使うときは、必要なものだけを並べて宣言する。全部入りの<code>Store</code>は渡さない。</li>
 <li><code>Ledger</code>(画面用)と<code>Assistant</code>(AI用)は窓口。機能に渡すだけで、処理を書かない。</li>
 <li>部品のフォルダ名に技術名を使わない。</li>

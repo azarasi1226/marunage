@@ -1,0 +1,94 @@
+//! 画面のモック。データは架空で、帳簿は開かない。
+//! 引数で最初の画面を選べる: mock.exe 画面 タブ チャット(0/1) 入力欄(0/1) 選んだ行 明るい配色(0/1) 依頼 AI(0/1/2) 損益の見本(0/1/2) 年(0=2027 1=2028)
+//! AIは 0=なし 1=あり 2=なしで下書きが残っている
+#![cfg_attr(windows, windows_subsystem = "windows")]
+use presentation::ui::*;
+use review::{Need, Review, State};
+use slint::{ComponentHandle, Model, ModelRc, VecModel};
+
+mod accounts;
+mod books;
+mod chat;
+mod journal;
+mod live;
+mod mistake;
+mod review;
+mod settings;
+mod source;
+mod split;
+mod year;
+
+fn main() -> Result<(), slint::PlatformError> {
+    let window = AppWindow::new()?;
+    let args: Vec<i32> = std::env::args().skip(1).filter_map(|a| a.parse().ok()).collect();
+    let arg = |i: usize, default| args.get(i).copied().unwrap_or(default);
+    window.set_page(arg(0, 0));
+    window.set_tab(arg(1, 0));
+    window.set_chat(arg(2, 1) == 1);
+    window.set_adding(arg(3, 0) == 1);
+    window.set_selected(arg(4, -1));
+    window.set_theme(arg(5, 0));
+    window.global::<Data>().set_complete(true);
+
+    accounts::fill(&window);
+    books::fill(&window);
+    mistake::fill(&window);
+    settings::fill(&window);
+    source::fill(&window);
+    year::fill(&window);
+
+    let mut state = State::default();
+    state.add("カード明細", "Claude  1/10 10:15", review::card());
+    state.add("ガス代 1〜12月", "Claude  1/10 10:32", review::gas());
+    state.current = arg(6, 0) as usize;
+    chat::wire(&window, state.orders[1].id, state.orders[0].id);
+    if arg(7, 1) != 1 {
+        window.global::<AiData>().set_claude(false);
+    }
+    if arg(7, 1) == 0 {
+        without_ai(&window, &mut state);
+    }
+    let review = Review::new(&window, state);
+    review.draw();
+
+    review::wire(&window, &review);
+    source::wire(&window, &review);
+    settings::wire(&window);
+    presentation::split::wire(&window);
+    let (named, used) = (review.clone(), review.clone());
+    accounts::wire(
+        &window,
+        // 承認待ちの科目は名前で持っているので、一緒に直す
+        move |old, new| {
+            named.act(&|s| {
+                s.orders.iter_mut().flat_map(|o| &mut o.drafts).for_each(|d| d.rename(old, new));
+                String::new()
+            });
+        },
+        move |name| used.state.borrow().orders.iter().flat_map(|o| &o.drafts).any(|d| d.uses(name)),
+    );
+    let turn = journal::wire(&window, arg(4, -1));
+    year::wire(&window, &review, turn);
+    mistake::wire(&window, &review);
+    mistake::half_year(&window);
+    books::plain(&window, arg(8, 0));
+    if arg(9, 0) == 1 {
+        window.global::<YearData>().invoke_switch_year(2028);
+    }
+
+    let _keep = live::keep_screen(&window);
+    window.run()
+}
+
+/// AIを一度も使っていない人。下書きは、手で帳簿に入れたことにする
+fn without_ai(window: &AppWindow, state: &mut State) {
+    state.done.extend(state.orders.drain(..).flat_map(|o| o.drafts).filter(|d| d.need != Need::Month));
+    let source = window.global::<SourceData>();
+    source.set_files(ModelRc::new(VecModel::from_iter(source.get_files().iter().take(1))));
+    let chat = window.global::<ChatData>();
+    chat.get_chats().as_any().downcast_ref::<VecModel<Chat>>().expect("チャットの一覧").clear();
+    chat.invoke_start_new();
+    if window.get_page() == 0 {
+        window.set_page(1);
+    }
+}

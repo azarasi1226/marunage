@@ -1,0 +1,50 @@
+// 設定の「表示」
+import { Center, Label, Row, Theme } from "parts.slint";
+import { Select } from "select.slint";
+
+export global ThemeData {
+    callback set-theme(bool); // ダークなら true
+    callback set-accent(int); // Theme.accents の番号
+}
+
+// 色の見本。選んでいるものは輪で囲む
+component Swatch inherits Rectangle {
+    in property <color> ink;
+    in property <string> label;
+    in property <bool> on;
+    callback clicked();
+    width: 32px;
+    height: 32px;
+    border-radius: 16px;
+    border-width: 2px;
+    border-color: on ? ink : area.has-hover ? Theme.line : transparent;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-checked: on;
+    accessible-action-default => { root.clicked(); }
+    Rectangle { width: 20px; height: 20px; border-radius: 10px; background: root.ink; }
+    area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+export component ThemeSettings inherits VerticalLayout {
+    spacing: 14px;
+    Row {
+        height: 52px;
+        Label { text: "テーマ"; horizontal-stretch: 1; }
+        VerticalLayout {
+            alignment: center;
+            Select {
+                width: 200px;
+                label: "配色";
+                names: ["ライト", "ダーク"];
+                current: Theme.dark ? 1 : 0;
+                chosen(i) => { Theme.chosen = i + 1; ThemeData.set-theme(i == 1); }
+            }
+        }
+    }
+    Row {
+        height: 52px;
+        Label { text: "色"; horizontal-stretch: 1; }
+        for c[i] in Theme.accents: Center { Swatch { ink: c; label: Theme.accent-names[i]; on: i == Theme.picked; clicked => { Theme.picked = i; ThemeData.set-accent(i); } } }
+    }
+}

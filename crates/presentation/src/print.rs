@@ -1,6 +1,6 @@
 //! PDFにする前に、紙面を見て、入れる表を選ぶところ。
-use super::{App, books, list};
-use crate::ui::{Data, Sheet as Row};
+use super::{App, list, year};
+use crate::ui::{AppWindow, PrintData, Sheet as Row, YearData};
 use application::{Date, Error, Pages, Printer, Printout, Result, Sheet};
 use slint::{ComponentHandle, Image, Rgba8Pixel, SharedPixelBuffer, Timer, TimerMode};
 use std::{
@@ -41,17 +41,18 @@ impl Desk {
     }
 }
 
-pub fn wire(app: &Rc<App>, data: &Data) {
+pub fn wire(app: &Rc<App>, window: &AppWindow) {
+    let data = window.global::<PrintData>();
     let a = app.clone();
     data.on_ask_print(move || {
         if !a.keep_typed() {
             return;
         }
-        a.with(|_, data| match data.get_behind() {
-            0 => data.invoke_print(),
-            behind => match books::remains(&a, data, behind as u16) {
-                Ok(()) => data.set_printing(true),
-                Err(e) => data.set_fault(e.to_string().into()),
+        a.with(|window| match window.global::<YearData>().get_behind() {
+            0 => window.global::<PrintData>().invoke_print(),
+            behind => match year::remains(&a, window, behind as u16) {
+                Ok(()) => window.global::<PrintData>().set_printing(true),
+                Err(e) => a.fault(e),
             },
         });
     });
@@ -59,27 +60,27 @@ pub fn wire(app: &Rc<App>, data: &Data) {
     data.on_print(move || {
         let made = Date::new(a.today.year, a.today.month, a.today.day);
         let printout = made.and_then(|made| a.ledger.borrow().printout(a.year.get(), made));
-        a.with(|_, data| match printout {
+        a.with(|window| match printout {
             Ok(printout) => {
                 let mut desk = a.print.borrow_mut();
                 desk.printout = Some(Arc::new(printout));
                 desk.on = [true; 4];
                 drop(desk);
-                data.set_previewing(true);
+                window.global::<PrintData>().set_previewing(true);
                 arrange(&a);
             }
-            Err(e) => data.set_fault(e.to_string().into()),
+            Err(e) => a.fault(e),
         });
     });
     let a = app.clone();
-    data.on_toggle_sheet(move |i| {
+    data.on_toggle(move |i| {
         if let Some(on) = a.print.borrow_mut().on.get_mut(i as usize) {
             *on = !*on;
         }
         arrange(&a);
     });
     let a = app.clone();
-    data.on_sheet_picture(move |page, height, _| {
+    data.on_picture(move |page, height, _| {
         let desk = a.print.borrow();
         let picture = desk.pages.as_ref().and_then(|p| p.picture(page as usize, height as u32));
         let Some(p) = picture else { return Image::default() };
@@ -87,14 +88,14 @@ pub fn wire(app: &Rc<App>, data: &Data) {
         Image::from_rgba8_premultiplied(pixels)
     });
     let a = app.clone();
-    data.on_save_print(move || save(&a));
+    data.on_save(move || save(&a));
     let a = app.clone();
-    data.on_close_print(move || {
+    data.on_close(move || {
         let mut desk = a.print.borrow_mut();
         desk.pulse.stop();
         (desk.printout, desk.pages, desk.from) = Default::default();
         drop(desk);
-        a.with(|_, data| data.set_previewing(false));
+        a.with(|window| window.global::<PrintData>().set_previewing(false));
         show(&a);
     });
 }
@@ -166,18 +167,20 @@ fn show(app: &App) {
     let rows: Vec<_> = rows.collect();
     let making = desk.from.is_some();
     drop(desk);
-    app.with(|_, data| {
+    app.with(|window| {
+        let data = window.global::<PrintData>();
         data.set_making(making);
-        data.set_print_sheets(list(rows));
-        data.set_sheet_pages(count as i32);
-        data.set_sheet_version(data.get_sheet_version() + 1);
+        data.set_sheets(list(rows));
+        data.set_pages(count as i32);
+        data.set_version(data.get_version() + 1);
     });
 }
 
 fn note(app: &App, end: Result<String>) {
-    app.with(|_, data| {
-        data.set_print_failed(end.is_err());
-        data.set_print_note(end.unwrap_or_else(|e| e.to_string()).into());
+    app.with(|window| {
+        let data = window.global::<PrintData>();
+        data.set_failed(end.is_err());
+        data.set_note(end.unwrap_or_else(|e| e.to_string()).into());
     });
 }
 

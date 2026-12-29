@@ -1,0 +1,50 @@
+// 設定の「バックアップ」
+import { AutoTag, Button, Center, Label, Row, Sub, Theme } from "parts.slint";
+import { Dialog } from "year.slint";
+
+// 保存してあるバックアップ
+export struct Backup { made: string, auto: bool }
+
+export global BackupData {
+    // バックアップ。新しい順
+    in-out property <[Backup]> backups;
+    in-out property <string> folder;
+    in-out property <string> error;
+    in-out property <int> restoring: -1; // 戻すか確かめる窓を出しているバックアップ
+    callback save();
+    callback choose-folder();
+    callback restore(int);
+}
+
+// 帳簿をバックアップに戻すとき
+export component RestoreDialog inherits Dialog {
+    title: BackupData.backups[BackupData.restoring].made + "の帳簿に戻す";
+    text: "このあとに入れた仕訳や設定はなくなります。いまの帳簿は、戻す前に保存しておきます。";
+    Button { text: "やめる"; clicked => { BackupData.restoring = -1; } }
+    Button { text: "戻す"; primary: true; clicked => { BackupData.restore(BackupData.restoring); BackupData.restoring = -1; } }
+}
+
+export component BackupSettings inherits VerticalLayout {
+    spacing: 14px;
+    Row {
+        height: 52px;
+        Label { text: "保存先"; }
+        Label { text: BackupData.folder; color: Theme.sub; horizontal-stretch: 1; min-width: 0px; horizontal-alignment: right; }
+        Center { Button { text: "変える"; clicked => { BackupData.choose-folder(); } } }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        Sub { text: "帳簿を変えた日は、ソフトを閉じるときに自動でも保存します"; horizontal-stretch: 1; min-width: 0px; }
+        Button { text: "今すぐ保存"; primary: true; clicked => { BackupData.save(); } }
+    }
+    if BackupData.error != "": Text { text: BackupData.error; color: Theme.remove; wrap: word-wrap; }
+    VerticalLayout {
+        for b[i] in BackupData.backups: Row {
+            height: 44px;
+            Label { text: b.made; }
+            if b.auto: Center { AutoTag { text: "自動"; } }
+            Rectangle { horizontal-stretch: 1; }
+            Center { Button { text: "戻す"; clicked => { BackupData.restoring = i; } } }
+        }
+    }
+}

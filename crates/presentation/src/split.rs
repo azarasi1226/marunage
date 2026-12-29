@@ -1,19 +1,27 @@
 //! 借方と貸方の、科目と金額の入力。
-use super::ui::{AppWindow, Data, Leg};
+use super::ui::{AppWindow, Leg, SplitData};
 use application::read_yen;
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
+/// 入力欄に、借方と貸方を入れる
+pub fn put(window: &AppWindow, debits: ModelRc<Leg>, credits: ModelRc<Leg>) {
+    let data = window.global::<SplitData>();
+    data.set_debits(debits);
+    data.set_credits(credits);
+    data.set_gap("".into());
+}
+
 /// 科目と金額の入力。借方と貸方が1つずつの間は、片方に入れた金額をもう片方にも入れる
 pub fn wire(window: &AppWindow) {
-    fn sides(data: &Data) -> [ModelRc<Leg>; 2] {
+    fn sides(data: &SplitData) -> [ModelRc<Leg>; 2] {
         [data.get_debits(), data.get_credits()]
     }
     /// 借方の合計 - 貸方の合計
-    fn gap(data: &Data) -> i64 {
+    fn gap(data: &SplitData) -> i64 {
         let [debit, credit] = sides(data).map(|s| s.iter().filter_map(|l| read_yen(&l.amount)).sum::<i64>());
         debit - credit
     }
-    fn refresh(data: &Data) {
+    fn refresh(data: &SplitData) {
         let text = match gap(data) {
             0 => String::new(),
             n => format!("{}が{}円多い", if n > 0 { "借方" } else { "貸方" }, super::yen(n.abs())),
@@ -21,7 +29,7 @@ pub fn wire(window: &AppWindow) {
         data.set_gap(text.into());
         data.set_dirty(true);
     }
-    fn set(data: &Data, side: i32, legs: Vec<Leg>) {
+    fn set(data: &SplitData, side: i32, legs: Vec<Leg>) {
         let legs = ModelRc::new(VecModel::from(legs));
         if side == 0 {
             data.set_debits(legs)
@@ -30,11 +38,11 @@ pub fn wire(window: &AppWindow) {
         }
         refresh(data);
     }
-    let data = window.global::<Data>();
+    let data = window.global::<SplitData>();
     let weak = window.as_weak();
     data.on_type_amount(move |side, i, text| {
         let window = weak.unwrap();
-        let data = window.global::<Data>();
+        let data = window.global::<SplitData>();
         let sides = sides(&data);
         let put = |side: usize, i: usize| {
             let leg = Leg { amount: text.clone(), ..sides[side].row_data(i).unwrap() };
@@ -49,7 +57,7 @@ pub fn wire(window: &AppWindow) {
     let weak = window.as_weak();
     data.on_add_leg(move |side| {
         let window = weak.unwrap();
-        let data = window.global::<Data>();
+        let data = window.global::<SplitData>();
         let lack = if side == 0 { -gap(&data) } else { gap(&data) };
         let mut list: Vec<_> = sides(&data)[side as usize].iter().collect();
         // 足りない分があれば、入れておく
@@ -59,7 +67,7 @@ pub fn wire(window: &AppWindow) {
     let weak = window.as_weak();
     data.on_remove_leg(move |side, i| {
         let window = weak.unwrap();
-        let data = window.global::<Data>();
+        let data = window.global::<SplitData>();
         let mut list: Vec<_> = sides(&data)[side as usize].iter().collect();
         list.remove(i as usize);
         set(&data, side, list);

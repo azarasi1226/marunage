@@ -1,0 +1,87 @@
+//! 設定の、開始残高。
+use super::{App, list, yen};
+use crate::ui::{AppWindow, Leg, OpeningData};
+use application::{Opening, Result, format_yen, read_yen};
+use slint::{ComponentHandle, Model};
+use std::rc::Rc;
+
+#[derive(Default)]
+pub struct Desk {
+    /// 見ている版
+    rev: i64,
+}
+
+pub fn show(app: &App, window: &AppWindow) -> Result<()> {
+    let data = window.global::<OpeningData>();
+    let ledger = app.ledger.borrow();
+    let saved = ledger.saved_opening()?;
+    app.opening.borrow_mut().rev = saved.rev;
+    let leg = |(id, amount): &(i64, String)| Leg {
+        account: app.index(*id),
+        amount: read_yen(amount).map(yen).unwrap_or_default(),
+    };
+    let mut rows: Vec<Leg> = saved.items.iter().map(leg).collect();
+    if rows.is_empty() {
+        // よく使うものを並べておく。空のままなら保存しない
+        let blank = |name| Leg { account: app.index_of(name), amount: "".into() };
+        rows = ["現金", "普通預金", "売掛金", "未払金"].map(blank).into_iter().filter(|l| l.account >= 0).collect();
+    }
+    let start = ledger.start_year()?.unwrap_or(app.year.get());
+    data.set_year(if saved.items.is_empty() { start } else { saved.year }.into());
+    data.set_rows(list(rows));
+    data.set_dirty(false);
+    data.set_error("".into());
+    drop(ledger);
+    capital(app, &data);
+    Ok(())
+}
+
+fn input(app: &App, data: &OpeningData) -> Opening {
+    let items = data.get_rows().iter().map(|l| (app.account_id(l.account), l.amount.to_string())).collect();
+    Opening { rev: app.opening.borrow().rev, year: data.get_year() as u16, items }
+}
+
+/// 入力の途中でも、元入金を出しておく
+fn capital(app: &App, data: &OpeningData) {
+    let sum = app.ledger.borrow().opening_capital(&input(app, data)).ok().flatten();
+    data.set_capital(sum.map(format_yen).unwrap_or_default().into());
+}
+
+pub fn wire(app: &Rc<App>, window: &AppWindow) {
+    let data = window.global::<OpeningData>();
+    let a = app.clone();
+    data.on_type(move |i, text| {
+        a.with(|window| {
+            let data = window.global::<OpeningData>();
+            let rows = data.get_rows();
+            if let Some(leg) = rows.row_data(i as usize) {
+                rows.set_row_data(i as usize, Leg { amount: text, ..leg });
+            }
+            data.set_dirty(true);
+            data.set_error("".into());
+            capital(&a, &data);
+        });
+    });
+    let a = app.clone();
+    data.on_add(move |account| {
+        a.with(|window| {
+            let data = window.global::<OpeningData>();
+            let rows = data.get_rows();
+            if account >= 0 && !rows.iter().any(|l| l.account == account) {
+                let row = Leg { account, amount: "".into() };
+                data.set_rows(list(rows.iter().chain([row]).collect::<Vec<_>>()));
+            }
+        });
+    });
+    let a = app.clone();
+    data.on_save(move || {
+        a.with(|window| {
+            let data = window.global::<OpeningData>();
+            let saved = a.ledger.borrow_mut().set_opening(&input(&a, &data));
+            match saved {
+                Ok(()) => a.reload(true),
+                Err(e) => data.set_error(e.to_string().into()),
+            }
+        });
+    });
+}

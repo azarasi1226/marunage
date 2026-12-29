@@ -1,7 +1,43 @@
 // ミスかもしれないものを見つける。表記ゆれ、二重登録、抜け漏れ
 import { ScrollView } from "std-widgets.slint";
-import { Count, Theme, Label, Sub, Row, Line, Center, Button, LineEdit, Bar, Tabs } from "parts.slint";
-import { Data } from "data.slint";
+import { Bar, Button, Center, Count, Label, Line, Row, Sub, Tabs, Theme } from "parts.slint";
+import { ReviewData } from "review.slint";
+import { YearData } from "year.slint";
+
+// 決まって来るもの。months は 1=済み 2=承認待ち 3=抜け 4=来ない月 5=なくてよいと決めた月。dates=いつもの日 steady=金額がいつも同じか
+export struct Rule { name: string, accounts: string, amount: string, steady: bool, months: [int], dates: [string] }
+// 表記ゆれ。違うところの前、違うところ(少ないほうと多いほう)、その後ろ。few と many は件数
+export struct Typo { head: string, was: string, now: string, tail: string, few: int, many: int }
+// 二重登録かもしれない仕訳
+export struct Twin { date: string, name: string, accounts: string, amount: string }
+export struct Double { entries: [Twin] }
+// 除外済みのもの。kind は 0=表記ゆれ 1=二重登録 2=抜け漏れ。reason=日付と金額か、科目
+export struct Kept { kind: int, name: string, reason: string }
+
+export global MistakeData {
+    in-out property <[Rule]> rules;
+    in-out property <int> missing;
+    // 開いている年の、もう始まっている月の数。過去の年なら 12
+    in-out property <int> begun-months;
+    in-out property <[Typo]> typos;
+    in-out property <[Double]> doubles;
+    callback align-typo(int); // 多いほうの書き方にそろえる
+    callback keep-typo(int); // 別のものだと決める
+    callback remove-double(int, int); // 何番目の組の、何番目の仕訳か
+    callback keep-double(int);
+    in-out property <[Kept]> kept;
+    in-out property <[int]> kept-counts: [0, 0, 0]; // 種類ごとの件数
+    callback unkeep(int); // 要確認に戻す
+    in-out property <string> notice; // 直前にしたこと
+    in-out property <bool> can-undo;
+    callback undo();
+    // 抜けの操作。行と月で指す
+    callback enter-month(int, int); // 仕訳の入力欄に、金額のほかを入れておく
+    callback month-entered(); // その欄で登録した
+    callback skip-month(int, int);
+    callback hide-rule(int); // 行ごと出さない
+    callback resume-month(int, int); // なくてよいと決めた月を、抜けに戻す
+}
 
 // 摘要。違う文字だけに色を付ける
 component Spelling inherits HorizontalLayout {
@@ -55,11 +91,11 @@ component Kept inherits VerticalLayout {
     padding-bottom: 0px;
     Heading { text: root.text; }
     Line { }
-    for k[i] in Data.kept: VerticalLayout {
+    for k[i] in MistakeData.kept: VerticalLayout {
         if k.kind == root.kind: Row {
             Label { text: k.name; min-width: 0px; horizontal-stretch: 1; }
             Sub { text: k.reason; }
-            Center { Quiet { width: 60px; text: "戻す"; clicked => { Data.unkeep(i); } } }
+            Center { Quiet { width: 60px; text: "戻す"; clicked => { MistakeData.unkeep(i); } } }
         }
     }
 }
@@ -67,21 +103,21 @@ component Kept inherits VerticalLayout {
 // 主な操作。どの行でも同じ幅にして、縦にそろえる
 component Main inherits Button { width: 132px; }
 
-export component MissingPage inherits VerticalLayout {
+export component MistakePage inherits VerticalLayout {
     // 選んでいるます
     property <int> picked: -1;
     property <int> month;
     callback enter(int, int); // 行と月。仕訳の画面の入力欄に移る
     in-out property <length> place; // 移る前に見ていたところ
-    property <bool> any: Data.rules.length + Data.typos.length + Data.doubles.length > 0;
+    property <bool> any: MistakeData.rules.length + MistakeData.typos.length + MistakeData.doubles.length > 0;
     property <int> tab;
     // 1か月の幅。名前の分を残して、画面の広さに合わせる
     property <length> step: clamp(floor((root.width - 326px) / 12px) * 1px, 38px, 72px);
-    property <int> kept: Data.closed ? 0 : Data.kept.length;
+    property <int> kept: YearData.closed ? 0 : MistakeData.kept.length;
     property <bool> list: root.tab == 1 && root.kept > 0;
     changed kept => { if root.kept == 0 { root.tab = 0; } }
     changed tab => { root.picked = -1; }
-    property <int> year: Data.year;
+    property <int> year: YearData.year;
     changed year => { root.picked = -1; }
     // 行を選んだときは、月は -1。同じところをもう一度押すと閉じる
     function pick(i: int, m: int) {
@@ -91,13 +127,13 @@ export component MissingPage inherits VerticalLayout {
     }
     if root.kept > 0: Bar {
         side: 8px;
-        Tabs { names: ["要確認", "除外済み " + root.kept]; counts: [Data.typos.length + Data.doubles.length + Data.missing]; current <=> root.tab; }
+        Tabs { names: ["要確認", "除外済み " + root.kept]; counts: [MistakeData.typos.length + MistakeData.doubles.length + MistakeData.missing]; current <=> root.tab; }
     }
     if !root.any && !root.list: Center {
         vertical-stretch: 1;
         spacing: 8px;
         Label { text: "ミスはありません"; horizontal-alignment: center; }
-        if !Data.closed: Sub { text: "同じ支払いが3回入ると、抜け漏れも見張ります"; horizontal-alignment: center; }
+        if !YearData.closed: Sub { text: "同じ支払いが3回入ると、抜け漏れも見張ります"; horizontal-alignment: center; }
     }
     if root.any || root.list: scroll := ScrollView {
         vertical-stretch: 1;
@@ -109,15 +145,15 @@ export component MissingPage inherits VerticalLayout {
         }
         VerticalLayout {
             alignment: start;
-            if root.list && Data.kept-counts[0] > 0: Kept { text: "表記ゆれ"; kind: 0; first: true; }
-            if root.list && Data.kept-counts[1] > 0: Kept { text: "二重登録"; kind: 1; first: Data.kept-counts[0] == 0; }
-            if root.list && Data.kept-counts[2] > 0: Kept { text: "抜け漏れ"; kind: 2; first: Data.kept-counts[0] + Data.kept-counts[1] == 0; }
-            if !root.list && Data.typos.length > 0: VerticalLayout {
+            if root.list && MistakeData.kept-counts[0] > 0: Kept { text: "表記ゆれ"; kind: 0; first: true; }
+            if root.list && MistakeData.kept-counts[1] > 0: Kept { text: "二重登録"; kind: 1; first: MistakeData.kept-counts[0] == 0; }
+            if root.list && MistakeData.kept-counts[2] > 0: Kept { text: "抜け漏れ"; kind: 2; first: MistakeData.kept-counts[0] + MistakeData.kept-counts[1] == 0; }
+            if !root.list && MistakeData.typos.length > 0: VerticalLayout {
                 padding: 20px;
                 padding-bottom: 0px;
-                Heading { text: "表記ゆれ"; count: Data.typos.length; }
+                Heading { text: "表記ゆれ"; count: MistakeData.typos.length; }
                 Line { }
-                for t[i] in Data.typos: Row {
+                for t[i] in MistakeData.typos: Row {
                     height: 62px;
                     Center {
                         horizontal-stretch: 1;
@@ -125,18 +161,18 @@ export component MissingPage inherits VerticalLayout {
                         Spelling { head: t.head; body: t.was; tail: t.tail; count: t.few; ink: Theme.remove; fill: Theme.remove-bg; }
                         Spelling { head: t.head; body: t.now; tail: t.tail; count: t.many; ink: Theme.add; fill: Theme.add-bg; }
                     }
-                    Center { Main { text: "下にそろえる"; clicked => { Data.align-typo(i); } } }
-                    Center { Quiet { text: "このままでいい"; clicked => { Data.keep-typo(i); } } }
+                    Center { Main { text: "下にそろえる"; clicked => { MistakeData.align-typo(i); } } }
+                    Center { Quiet { text: "このままでいい"; clicked => { MistakeData.keep-typo(i); } } }
                 }
             }
-            if !root.list && Data.doubles.length > 0: VerticalLayout {
+            if !root.list && MistakeData.doubles.length > 0: VerticalLayout {
                 padding: 20px;
-                padding-top: Data.typos.length > 0 ? 52px : 20px;
+                padding-top: MistakeData.typos.length > 0 ? 52px : 20px;
                 padding-bottom: 0px;
-                Heading { text: "二重登録"; count: Data.doubles.length; }
+                Heading { text: "二重登録"; count: MistakeData.doubles.length; }
                 Line { }
                 // 日付、金額、科目はどれも同じなので、1回だけ書く
-                for d[i] in Data.doubles: Row {
+                for d[i] in MistakeData.doubles: Row {
                     height: d.entries.length * 38px + 16px;
                     Sub { text: d.entries[0].date; width: 44px; }
                     Center { Rectangle { width: 2px; height: d.entries.length * 38px - 10px; border-radius: 1px; background: Theme.line; } }
@@ -147,19 +183,19 @@ export component MissingPage inherits VerticalLayout {
                     }
                     Sub { text: d.entries[0].accounts; min-width: 0px; }
                     Label { text: d.entries[0].amount; horizontal-alignment: right; }
-                    Center { for e[n] in d.entries: Center { height: 38px; Main { text: "この仕訳を消す"; clicked => { Data.remove-double(i, n); } } } }
-                    Center { Quiet { text: "このままでいい"; clicked => { Data.keep-double(i); } } }
+                    Center { for e[n] in d.entries: Center { height: 38px; Main { text: "この仕訳を消す"; clicked => { MistakeData.remove-double(i, n); } } } }
+                    Center { Quiet { text: "このままでいい"; clicked => { MistakeData.keep-double(i); } } }
                 }
             }
-            if !root.list && Data.rules.length > 0: VerticalLayout {
+            if !root.list && MistakeData.rules.length > 0: VerticalLayout {
                 padding: 20px;
-                padding-top: Data.typos.length + Data.doubles.length > 0 ? 52px : 20px;
+                padding-top: MistakeData.typos.length + MistakeData.doubles.length > 0 ? 52px : 20px;
                 padding-bottom: 0px;
                 HorizontalLayout {
-                    Heading { text: "抜け漏れ"; count: Data.missing; horizontal-stretch: 1; }
+                    Heading { text: "抜け漏れ"; count: MistakeData.missing; horizontal-stretch: 1; }
                 }
             }
-            if !root.list && Data.rules.length > 0: Rectangle {
+            if !root.list && MistakeData.rules.length > 0: Rectangle {
                 rows := VerticalLayout {
                     alignment: start;
                     padding: 20px;
@@ -170,20 +206,20 @@ export component MissingPage inherits VerticalLayout {
                         HorizontalLayout {
                             spacing: 2px;
                             for m in 12: Sub {
-                                property <bool> now: Data.begun-months < 12 && m + 1 == Data.begun-months;
+                                property <bool> now: MistakeData.begun-months < 12 && m + 1 == MistakeData.begun-months;
                                 text: m + 1;
                                 width: root.step - 2px;
                                 horizontal-alignment: center;
                                 color: self.now ? Theme.accent : Theme.sub;
                                 font-weight: self.now ? 700 : 400;
-                                opacity: m < Data.begun-months ? 1 : 0.45;
+                                opacity: m < MistakeData.begun-months ? 1 : 0.45;
                             }
                         }
                     }
-                    for r[i] in Data.rules: VerticalLayout {
+                    for r[i] in MistakeData.rules: VerticalLayout {
                         Row {
-                            property <bool> editing: root.picked == i && !Data.closed;
-                            clickable: !Data.closed;
+                            property <bool> editing: root.picked == i && !YearData.closed;
+                            clickable: !YearData.closed;
                             property <int> over; // マウスが乗っているますの数
                             quiet: over > 0;
                             selected: editing && root.month < 0;
@@ -235,11 +271,11 @@ export component MissingPage inherits VerticalLayout {
                                                 color: lit ? Theme.page : tint;
                                             }
                                             cell := TouchArea {
-                                                enabled: s == 2 || ((s == 3 || s == 5) && !Data.closed);
+                                                enabled: s == 2 || ((s == 3 || s == 5) && !YearData.closed);
                                                 mouse-cursor: pointer;
                                                 changed has-hover => { over += self.has-hover ? 1 : -1; }
                                                 clicked => {
-                                                    if s == 2 { Data.open-draft(i, m); } else { root.pick(i, m); }
+                                                    if s == 2 { ReviewData.open-draft(i, m); } else { root.pick(i, m); }
                                                 }
                                             }
                                         }
@@ -267,10 +303,10 @@ export component MissingPage inherits VerticalLayout {
                                     HorizontalLayout {
                                         padding-bottom: 10px;
                                         spacing: 6px;
-                                        if root.month < 0: Center { Button { text: "この行を出さない"; clicked => { root.picked = -1; Data.hide-rule(i); } } }
+                                        if root.month < 0: Center { Button { text: "この行を出さない"; clicked => { root.picked = -1; MistakeData.hide-rule(i); } } }
                                         if root.month >= 0: Center { Button { text: "仕訳を入れる"; primary: true; init => { self.focus(); } clicked => { root.place = scroll.content-y; root.enter(i, root.month); } } }
-                                        if root.month >= 0 && !form.excused: Center { Quiet { width: 92px; text: "この月はなし"; clicked => { root.picked = -1; Data.skip-month(i, root.month); } } }
-                                        if form.excused: Center { Quiet { width: 92px; text: "抜けに戻す"; clicked => { root.picked = -1; Data.resume-month(i, root.month); } } }
+                                        if root.month >= 0 && !form.excused: Center { Quiet { width: 92px; text: "この月はなし"; clicked => { root.picked = -1; MistakeData.skip-month(i, root.month); } } }
+                                        if form.excused: Center { Quiet { width: 92px; text: "抜けに戻す"; clicked => { root.picked = -1; MistakeData.resume-month(i, root.month); } } }
                                         Rectangle { horizontal-stretch: 1; }
                                     }
                                 }
@@ -280,8 +316,8 @@ export component MissingPage inherits VerticalLayout {
                 }
                 // まだ来ていない月。灰色を重ねて、今月の終わりに線を引く。選んだ行でも見えるように、行の前に置く
                 shade := Rectangle {
-                    visible: Data.begun-months < 12;
-                    x: parent.width - 20px - 12px - (12 - Data.begun-months) * root.step + 1px;
+                    visible: MistakeData.begun-months < 12;
+                    x: parent.width - 20px - 12px - (12 - MistakeData.begun-months) * root.step + 1px;
                     y: 0px;
                     width: parent.width - 20px - self.x;
                     height: rows.preferred-height - 20px;
@@ -292,15 +328,15 @@ export component MissingPage inherits VerticalLayout {
             Rectangle { height: 20px; }
         }
     }
-    if Data.mistake-notice != "": Rectangle {
+    if MistakeData.notice != "": Rectangle {
         height: 48px;
         background: Theme.side;
         HorizontalLayout {
             padding-left: 20px;
             padding-right: 20px;
             spacing: 12px;
-            Label { text: Data.mistake-notice; color: Theme.accent; horizontal-alignment: right; horizontal-stretch: 1; min-width: 0px; }
-            if Data.mistake-undo: Center { Button { text: "元に戻す"; clicked => { root.picked = -1; Data.undo-mistake(); } } }
+            Label { text: MistakeData.notice; color: Theme.accent; horizontal-alignment: right; horizontal-stretch: 1; min-width: 0px; }
+            if MistakeData.can-undo: Center { Button { text: "元に戻す"; clicked => { root.picked = -1; MistakeData.undo(); } } }
         }
         Rectangle { y: 0; height: 1px; background: Theme.line; }
     }

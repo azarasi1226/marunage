@@ -1,13 +1,20 @@
 //! 設定のバックアップと、ソフトを閉じるときの自動の保存。
 use super::{App, list};
-use crate::ui::{Backup, Data};
+use crate::ui::{AppWindow, Backup, BackupData};
 use application::Result;
 use slint::{CloseRequestResponse, ComponentHandle};
 use std::rc::Rc;
 
-pub fn show(app: &App, data: &Data) {
+#[derive(Default)]
+pub struct Desk {
+    /// 一覧に出しているもの
+    shown: Vec<application::Backup>,
+}
+
+pub fn show(app: &App, window: &AppWindow) -> Result<()> {
+    let data = window.global::<BackupData>();
     let ledger = app.ledger.borrow();
-    data.set_backup_folder(ledger.backup_folder().unwrap_or_default().display().to_string().into());
+    data.set_folder(ledger.backup_folder().unwrap_or_default().display().to_string().into());
     // 保存先のUSBメモリーを抜いていても、ほかの画面は使えるようにする
     let (backups, error) = match ledger.backups() {
         Ok(backups) => (backups, String::new()),
@@ -15,27 +22,28 @@ pub fn show(app: &App, data: &Data) {
     };
     let row = |b: &application::Backup| Backup { made: b.made_at.get(..16).unwrap_or(&b.made_at).into(), auto: b.auto };
     data.set_backups(list(backups.iter().map(row)));
-    data.set_backup_error(error.into());
-    *app.backups.borrow_mut() = backups;
+    data.set_error(error.into());
+    app.backup.borrow_mut().shown = backups;
+    Ok(())
 }
 
 fn finish(app: &App, result: Result<()>) {
-    app.with(|_, data| {
-        show(app, data);
-        if let Err(e) = result {
-            data.set_backup_error(e.to_string().into());
+    app.with(|window| {
+        if let Err(e) = show(app, window).and(result) {
+            window.global::<BackupData>().set_error(e.to_string().into());
         }
     });
 }
 
-pub fn wire(app: &Rc<App>, data: &Data) {
+pub fn wire(app: &Rc<App>, window: &AppWindow) {
+    let data = window.global::<BackupData>();
     let a = app.clone();
-    data.on_save_backup(move || {
+    data.on_save(move || {
         let saved = a.ledger.borrow().save_backup();
         finish(&a, saved);
     });
     let a = app.clone();
-    data.on_choose_backup_folder(move || {
+    data.on_choose_folder(move || {
         let now = a.ledger.borrow().backup_folder().unwrap_or_default();
         let Some(window) = a.window.upgrade() else { return };
         // 選び終わるまで、後ろの窓を押せないようにする
@@ -46,22 +54,15 @@ pub fn wire(app: &Rc<App>, data: &Data) {
         }
     });
     let a = app.clone();
-    data.on_restore_backup(move |i| {
-        let Some(backup) = a.backups.borrow().get(i as usize).cloned() else { return };
+    data.on_restore(move |i| {
+        let Some(backup) = a.backup.borrow().shown.get(i as usize).cloned() else { return };
         let restored = a.ledger.borrow_mut().restore_backup(&backup);
         if restored.is_ok() {
-            a.with(|window, data| {
-                window.set_selected(-1);
-                window.set_adding(false);
-                data.set_dirty(false);
-                data.set_can_undo(false);
-                data.set_entry_notice("".into());
-            });
+            super::journal::leave(&a);
             a.reload(true);
         }
         finish(&a, restored);
     });
-    let Some(window) = app.window.upgrade() else { return };
     let a = app.clone();
     let mut warned = false;
     window.window().on_close_requested(move || {
@@ -70,7 +71,7 @@ pub fn wire(app: &Rc<App>, data: &Data) {
             Err(e) if !warned => {
                 warned = true;
                 let text = format!("自動のバックアップができませんでした({e})。もう一度閉じると、このまま終わります");
-                a.with(|_, data| data.set_fault(text.into()));
+                a.fault(text);
                 CloseRequestResponse::KeepWindowShown
             }
             _ => CloseRequestResponse::HideWindow,

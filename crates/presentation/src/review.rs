@@ -1,8 +1,8 @@
 //! 承認待ち。
-use super::{App, day, list, yen};
-use crate::ui::{Bundle, Card, CardSide, Data, DraftForm, Group, Leg, Request};
+use super::{App, day, list, split, yen};
+use crate::ui::{AppWindow, Bundle, Card, CardSide, DraftForm, Group, Leg, Request, ReviewData, SplitData};
 use application::{Action, Draft, DraftSet, DraftView, EntryInput, Error, LineInput, LineView, Result, Side};
-use slint::{Model, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use std::{collections::HashMap, rc::Rc};
 
 /// 事業のお金ではないものを、科目の代わりに選ぶときの名前
@@ -19,7 +19,8 @@ pub struct Desk {
 }
 
 /// 並びが同じなら、変わったカードだけを描き直す
-pub fn put_groups(data: &Data, groups: Vec<Group>) {
+pub fn put_groups(window: &AppWindow, groups: Vec<Group>) {
+    let data = window.global::<ReviewData>();
     fn put<T: Clone + PartialEq + 'static>(model: &ModelRc<T>, i: usize, row: T) {
         if model.row_data(i).as_ref() != Some(&row) {
             model.set_row_data(i, row);
@@ -204,7 +205,7 @@ pub(crate) fn left(app: &App, year: u16) -> usize {
     desk.sets.iter().flat_map(|s| &s.drafts).filter(hit).count()
 }
 
-pub(crate) fn show(app: &App, data: &Data) -> Result<()> {
+pub(crate) fn show(app: &App, window: &AppWindow) -> Result<()> {
     let sets = app.ledger.borrow().pending()?;
     let mut desk = app.review.borrow_mut();
     let at = desk.sets.iter().position(|s| s.id == desk.current).unwrap_or(0);
@@ -213,11 +214,12 @@ pub(crate) fn show(app: &App, data: &Data) -> Result<()> {
         // 片付いた依頼の、隣を開く
         desk.current = desk.sets.get(at.min(desk.sets.len().saturating_sub(1))).map_or(0, |s| s.id);
     }
-    render(app, data, &desk);
+    render(app, window, &desk);
     Ok(())
 }
 
-fn render(app: &App, data: &Data, desk: &Desk) {
+fn render(app: &App, window: &AppWindow, desk: &Desk) {
+    let data = window.global::<ReviewData>();
     let request = |s: &DraftSet| Request {
         title: (&s.title).into(),
         made: format!("{}  {} {}", s.created_by, day(&s.created_at[..10]), &s.created_at[11..]).into(),
@@ -237,7 +239,7 @@ fn render(app: &App, data: &Data, desk: &Desk) {
     let groups = desk.groups(app);
     data.set_all_checked(groups[1].count + groups[2].count > 0 && groups[1].all_checked && groups[2].all_checked);
     data.set_picked(desk.drafts().iter().filter(|d| desk.checked(d)).count() as i32);
-    put_groups(data, groups);
+    put_groups(window, groups);
 }
 
 /// 下書きを変えて、描き直す。`f` はうまくいったときの知らせを返す
@@ -245,7 +247,7 @@ fn act(app: &App, f: impl FnOnce(&mut application::Ledger, &Desk) -> Result<Stri
     let done = f(&mut app.ledger.borrow_mut(), &app.review.borrow());
     app.refresh();
     let notice = done.unwrap_or_else(|e| e.to_string());
-    app.with(|_, data| data.set_notice(notice.into()));
+    app.with(|window| window.global::<ReviewData>().set_notice(notice.into()));
 }
 
 /// 選び直して、描き直す
@@ -254,9 +256,10 @@ fn check(app: &App, on: Option<bool>, hit: impl Fn(&Desk, &DraftView) -> bool) {
     let new: Vec<_> =
         desk.drafts().iter().filter(|d| hit(&desk, d)).map(|d| (d.draft.id, on.unwrap_or(!desk.checked(d)))).collect();
     desk.checks.extend(new);
-    app.with(|_, data| {
+    app.with(|window| {
+        let data = window.global::<ReviewData>();
         data.set_notice("".into());
-        render(app, data, &desk);
+        render(app, window, &desk);
     });
 }
 
@@ -275,14 +278,17 @@ fn find(desk: &Desk, id: i32) -> Result<&DraftView> {
     desk.drafts().iter().find(|d| d.draft.id == i64::from(id)).ok_or(Error::Conflict)
 }
 
-pub(crate) fn wire(app: &Rc<App>, data: &Data) {
+pub(crate) fn wire(app: &Rc<App>, window: &AppWindow) {
+    let data = window.global::<ReviewData>();
+    data.set_requests(ModelRc::new(VecModel::<Request>::default()));
     let a = app.clone();
     data.on_show(move |i| {
         let mut desk = a.review.borrow_mut();
         desk.current = desk.sets.get(i as usize).map_or(0, |s| s.id);
-        a.with(|_, data| {
+        a.with(|window| {
+            let data = window.global::<ReviewData>();
             data.set_notice("".into());
-            render(&a, data, &desk);
+            render(&a, window, &desk);
         });
     });
     let a = app.clone();
@@ -346,8 +352,10 @@ pub(crate) fn wire(app: &Rc<App>, data: &Data) {
     let a = app.clone();
     data.on_open_paper(move |id| {
         let paper = find(&a.review.borrow(), id).map(|d| d.paper.clone().unwrap_or_default());
-        let end = paper.and_then(|p| a.intake.borrow().files.show(p.as_ref()));
-        a.with(|_, data| data.set_notice(end.err().map(|e| e.to_string()).unwrap_or_default().into()));
+        let end = paper.and_then(|p| a.files.show(p.as_ref()));
+        a.with(|window| {
+            window.global::<ReviewData>().set_notice(end.err().map(|e| e.to_string()).unwrap_or_default().into())
+        });
     });
     let a = app.clone();
     data.on_approve(move || {
@@ -358,14 +366,16 @@ pub(crate) fn wire(app: &Rc<App>, data: &Data) {
     });
     let a = app.clone();
     data.on_open_draft(move |row, month| {
-        let id = a.recurrings.borrow().items.get(row as usize).and_then(|r| r.months.get(month as usize)?.draft);
+        let id =
+            a.mistake.borrow().recurrings.items.get(row as usize).and_then(|r| r.months.get(month as usize)?.draft);
         let mut desk = a.review.borrow_mut();
         let has = |s: &&DraftSet| s.drafts.iter().any(|d| Some(d.draft.id) == id);
         let Some(set) = desk.sets.iter().find(has).map(|s| s.id) else { return };
         desk.current = set;
-        a.with(|window, data| {
+        a.with(|window| {
+            let data = window.global::<ReviewData>();
             data.set_notice("".into());
-            render(&a, data, &desk);
+            render(&a, window, &desk);
             data.set_focus(id.unwrap_or(-1) as i32);
             window.set_page(0);
         });
@@ -373,17 +383,19 @@ pub(crate) fn wire(app: &Rc<App>, data: &Data) {
     let a = app.clone();
     data.on_open_set(move |set| {
         a.review.borrow_mut().current = set.into();
-        a.with(|window, data| {
+        a.with(|window| {
+            let data = window.global::<ReviewData>();
             data.set_notice("".into());
-            render(&a, data, &a.review.borrow());
+            render(&a, window, &a.review.borrow());
             window.set_page(0);
         });
     });
-    wire_editor(app, data);
+    wire_editor(app, window);
 }
 
 /// 1件を直す窓
-fn wire_editor(app: &Rc<App>, data: &Data) {
+fn wire_editor(app: &Rc<App>, window: &AppWindow) {
+    let data = window.global::<ReviewData>();
     let a = app.clone();
     data.on_edit(move |id| {
         let desk = a.review.borrow();
@@ -396,10 +408,9 @@ fn wire_editor(app: &Rc<App>, data: &Data) {
             };
             list(d.lines.iter().filter(|l| l.side == side).map(leg))
         };
-        a.with(|_, data| {
-            data.set_debits(legs(Side::Debit));
-            data.set_credits(legs(Side::Credit));
-            data.set_gap("".into());
+        a.with(|window| {
+            let data = window.global::<ReviewData>();
+            split::put(window, legs(Side::Debit), legs(Side::Credit));
             data.set_form(DraftForm {
                 date: date(&a, &d.date()),
                 summary: (&body.summary).into(),
@@ -412,13 +423,16 @@ fn wire_editor(app: &Rc<App>, data: &Data) {
     });
     let a = app.clone();
     data.on_save(move |together| {
-        a.with(|_, data| match save(&a, data, together) {
-            Ok(count) => {
-                data.set_editing(-1);
-                a.refresh();
-                data.set_notice(format!("{count}件を直しました").into());
+        a.with(|window| {
+            let data = window.global::<ReviewData>();
+            match save(&a, window, together) {
+                Ok(count) => {
+                    data.set_editing(-1);
+                    a.refresh();
+                    data.set_notice(format!("{count}件を直しました").into());
+                }
+                Err(e) => data.set_form_error(e.to_string().into()),
             }
-            Err(e) => data.set_form_error(e.to_string().into()),
         });
     });
 }
@@ -434,7 +448,8 @@ fn others<'a>(desk: &'a Desk, me: &DraftView) -> Vec<&'a Draft> {
         .collect()
 }
 
-fn save(app: &App, data: &Data, together: bool) -> Result<usize> {
+fn save(app: &App, window: &AppWindow, together: bool) -> Result<usize> {
+    let data = window.global::<ReviewData>();
     let desk = app.review.borrow();
     let d = find(&desk, data.get_editing())?;
     let line =
@@ -444,17 +459,11 @@ fn save(app: &App, data: &Data, together: bool) -> Result<usize> {
         date: form.date.into(),
         summary: form.summary.into(),
         partner: d.draft.body.as_ref().map(|b| b.partner.clone()).unwrap_or_default(),
-        lines: (data.get_debits().iter().map(line(Side::Debit)))
-            .chain(data.get_credits().iter().map(line(Side::Credit)))
+        lines: (window.global::<SplitData>().get_debits().iter().map(line(Side::Debit)))
+            .chain(window.global::<SplitData>().get_credits().iter().map(line(Side::Credit)))
             .collect(),
     };
     let others = if together { others(&desk, d) } else { vec![] };
     app.ledger.borrow_mut().edit_draft(&d.draft, app.year.get(), &input, &others)?;
     Ok(others.len() + 1)
-}
-
-/// 一覧の入れ物を用意する
-pub(crate) fn clear(data: &Data) {
-    data.set_requests(ModelRc::new(VecModel::<Request>::default()));
-    data.set_groups(ModelRc::default());
 }

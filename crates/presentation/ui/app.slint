@@ -1,16 +1,23 @@
-import { PrintView } from "print.slint";
-import { Count, Theme, Line, Center, Button, RenameOutside } from "parts.slint";
+import { AccountData } from "accounts.slint";
+import { AiData } from "ai.slint";
+import { BackupData, RestoreDialog } from "backup.slint";
+import { BooksData, BooksPage } from "books.slint";
+import { ChatData, ChatEdge, ChatPanel } from "chat.slint";
 import { Data } from "data.slint";
-import { ReviewPage } from "review.slint";
-import { JournalPage } from "journal.slint";
-import { MissingPage } from "missing.slint";
-import { BooksPage } from "books.slint";
-import { ImportPage } from "import.slint";
+import { SourceData, SourcePage } from "source.slint";
+import { JournalData, JournalPage } from "journal.slint";
+import { ThemeData } from "theme.slint";
+import { MistakeData, MistakePage } from "mistake.slint";
+import { OpeningData } from "opening.slint";
+import { Button, Center, Count, RenameOutside, Theme } from "parts.slint";
+import { PrintData, PrintDialog, PrintView } from "print.slint";
+import { RatioData } from "ratio.slint";
+import { ReviewData, ReviewPage } from "review.slint";
 import { SettingsPage } from "settings.slint";
-import { ChatPanel, ChatEdge } from "chat.slint";
-import { ClosedStrip, BehindStrip, CloseDialog, ReopenDialog, PrintDialog, RestoreDialog } from "closing.slint";
+import { SplitData } from "split.slint";
+import { BehindStrip, CloseDialog, ClosedStrip, ReopenDialog, YearData } from "year.slint";
 
-export { Data }
+export { Data, YearData, AccountData, SplitData, JournalData, ReviewData, MistakeData, BooksData, PrintData, SourceData, OpeningData, RatioData, ThemeData, BackupData, AiData, ChatData }
 
 component NavItem inherits Rectangle {
     in property <string> text;
@@ -90,9 +97,9 @@ component YearArrow inherits Rectangle {
 component YearSwitch inherits Rectangle {
     callback move(int);
     height: 42px;
-    Text { text: Data.year + "年"; color: Data.year == Data.newest ? Theme.accent : Theme.ink; font-size: 19px; font-weight: 700; }
-    if Data.year > Data.oldest: YearArrow { x: 0; label: "前の年"; line: "M 14.5 6 L 8.5 12 L 14.5 18"; clicked => { root.move(Data.year - 1); } }
-    if Data.year < Data.newest: YearArrow { x: parent.width - self.width; label: "次の年"; line: "M 9.5 6 L 15.5 12 L 9.5 18"; clicked => { root.move(Data.year + 1); } }
+    Text { text: YearData.year + "年"; color: YearData.year == YearData.newest ? Theme.accent : Theme.ink; font-size: 19px; font-weight: 700; }
+    if YearData.year > YearData.oldest: YearArrow { x: 0; label: "前の年"; line: "M 14.5 6 L 8.5 12 L 14.5 18"; clicked => { root.move(YearData.year - 1); } }
+    if YearData.year < YearData.newest: YearArrow { x: parent.width - self.width; label: "次の年"; line: "M 9.5 6 L 15.5 12 L 9.5 18"; clicked => { root.move(YearData.year + 1); } }
 }
 
 // 左下の設定
@@ -159,10 +166,10 @@ export component AppWindow inherits Window {
     changed tab => { Data.keep-typed(); }
     function move-year(to: int) {
         // 仕訳の入力の途中なら、切り替えずに知らせる
-        if root.page == 1 && (root.adding || root.selected >= 0) && Data.dirty {
-            Data.entry-error = "先に保存するか、やめてください";
+        if root.page == 1 && (root.adding || root.selected >= 0) && SplitData.dirty {
+            JournalData.error = "先に保存するか、やめてください";
         } else {
-            Data.switch-year(to);
+            YearData.switch-year(to);
         }
     }
     // 作られて最初の1回だけ true。画面ファイルを直して作り直されたことを知るため
@@ -191,12 +198,12 @@ export component AppWindow inherits Window {
                     named: i == 4;
                     icon: root.icons[i];
                     // 承認待ちは、下書きが残っている間はAIがなくても使える
-                    needs-ai: !Data.connected && !Data.finding && (i == 4 || (Data.complete && i == 0 && Data.waiting == 0 && root.page != 0));
+                    needs-ai: !AiData.connected && !AiData.finding && (i == 4 || (Data.complete && i == 0 && ReviewData.waiting == 0 && root.page != 0));
                     property <bool> tip: self.needs-ai && self.has-hover;
                     changed tip => {
                         if tip { root.tip-y = item.absolute-position.y; root.tip = i; } else if root.tip == i { root.tip = -1; }
                     }
-                    count: i == 0 ? Data.waiting : i == 2 ? Data.missing + Data.typos.length + Data.doubles.length : 0;
+                    count: i == 0 ? ReviewData.waiting : i == 2 ? MistakeData.missing + MistakeData.typos.length + MistakeData.doubles.length : 0;
                     current: root.page == i;
                     clicked => {
                         if self.needs-ai {
@@ -212,7 +219,7 @@ export component AppWindow inherits Window {
                 Rectangle {
                     height: 42px;
                     SettingsButton { x: 0; current: root.page == 5; clicked => { root.tab = 0; root.page = 5; } }
-                    if !Data.connected && !Data.finding: Center { x: parent.width - self.width; width: self.preferred-width; height: 100%; Button { text: "AIをつなぐ"; clicked => { root.open-ai(); } } }
+                    if !AiData.connected && !AiData.finding: Center { x: parent.width - self.width; width: self.preferred-width; height: 100%; Button { text: "AIをつなぐ"; clicked => { root.open-ai(); } } }
                 }
             }
         }
@@ -220,16 +227,16 @@ export component AppWindow inherits Window {
         VerticalLayout {
             horizontal-stretch: 1;
             if Data.fault != "": Text { text: Data.fault; color: Theme.remove; font-weight: 700; wrap: word-wrap; horizontal-alignment: center; }
-            if Data.closed && root.page != 5: ClosedStrip { }
-            if Data.behind > 0 && Data.late && root.page == 3: BehindStrip { }
+            if YearData.closed && root.page != 5: ClosedStrip { }
+            if YearData.behind > 0 && YearData.late && root.page == 3: BehindStrip { }
             if root.page == 0: ReviewPage { }
-            if root.page == 1: JournalPage { room: root.width - 218px - (root.chat && Data.connected ? 340px : 48px); returning <=> root.returning; finished => { root.page = 2; } adding <=> root.adding; selected <=> root.selected; open-shares => { root.tab = 2; root.page = 5; } open-stock => { root.tab = 0; root.page = 3; } open-start => { root.tab = 0; root.page = 5; } }
-            if root.page == 2: MissingPage { place <=> root.place; enter(row, month) => {
+            if root.page == 1: JournalPage { room: root.width - 218px - (root.chat && AiData.connected ? 340px : 48px); returning <=> root.returning; finished => { root.page = 2; } adding <=> root.adding; selected <=> root.selected; open-shares => { root.tab = 2; root.page = 5; } open-stock => { root.tab = 0; root.page = 3; } open-start => { root.tab = 0; root.page = 5; } }
+            if root.page == 2: MistakePage { place <=> root.place; enter(row, month) => {
                     // ほかの仕訳を打っている途中なら、消さずに知らせる
-                    if (root.adding || root.selected >= 0) && !root.returning && Data.dirty {
-                        Data.entry-error = "先に保存するか、やめてください";
+                    if (root.adding || root.selected >= 0) && !root.returning && SplitData.dirty {
+                        JournalData.error = "先に保存するか、やめてください";
                     } else {
-                        Data.enter-month(row, month);
+                        MistakeData.enter-month(row, month);
                         root.selected = -1;
                         root.adding = true;
                         root.returning = true;
@@ -240,19 +247,19 @@ export component AppWindow inherits Window {
                 tab <=> root.tab;
                 open-entry(i) => {
                     if i >= 0 {
-                        Data.open-entry(Data.entries[i]);
+                        JournalData.open-entry(JournalData.entries[i]);
                         root.adding = false;
                         root.selected = i;
                         root.page = 1;
                     }
                 }
             }
-            if root.page == 4: ImportPage { }
+            if root.page == 4: SourcePage { }
             if root.page == 5: SettingsPage { tab <=> root.tab; }
         }
-        if Data.connected: Rectangle { width: 1px; background: Theme.line; }
-        if root.chat && Data.connected: ChatPanel { width: 340px; close => { root.chat = false; } connect => { root.open-ai(); } open-review => { root.page = 0; } }
-        if !root.chat && Data.connected: ChatEdge { clicked => { root.chat = true; } }
+        if AiData.connected: Rectangle { width: 1px; background: Theme.line; }
+        if root.chat && AiData.connected: ChatPanel { width: 340px; close => { root.chat = false; } connect => { root.open-ai(); } open-review => { root.page = 0; } }
+        if !root.chat && AiData.connected: ChatEdge { clicked => { root.chat = true; } }
     }
     if root.tip >= 0: Rectangle {
         x: 214px;
@@ -270,10 +277,10 @@ export component AppWindow inherits Window {
             Text { text: "AIをつなぐと使えます"; color: Theme.accent; font-size: 13px; font-weight: 700; }
         }
     }
-    if Data.closing > 0: CloseDialog { }
-    if Data.also-open != "": ReopenDialog { }
-    if Data.printing: PrintDialog { }
-    if Data.previewing: PrintView { }
-    if Data.restoring >= 0: RestoreDialog { }
+    if YearData.closing > 0: CloseDialog { }
+    if YearData.also-open != "": ReopenDialog { }
+    if PrintData.printing: PrintDialog { }
+    if PrintData.previewing: PrintView { }
+    if BackupData.restoring >= 0: RestoreDialog { }
     RenameOutside { }
 }

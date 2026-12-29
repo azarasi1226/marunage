@@ -1,6 +1,15 @@
 // 設定の「AI」。つなぐ場所はここだけ
-import { Theme, Label, Sub, Row, Center, Button } from "parts.slint";
 import { Data } from "data.slint";
+import { Button, Center, Label, Row, Sub, Theme } from "parts.slint";
+
+export global AiData {
+    // このPCで使えるAI。どれもなければ、AIの要る画面は出さない
+    in-out property <bool> claude;
+    in-out property <bool> codex;
+    out property <bool> connected: claude || codex;
+    in-out property <bool> finding; // 探しているところ
+    callback find();
+}
 
 component AiRow inherits Row {
     in property <string> name;
@@ -19,7 +28,7 @@ component AiRow inherits Row {
 
 export component AiSettings inherits VerticalLayout {
     spacing: 14px;
-    if !Data.connected: VerticalLayout {
+    if !AiData.connected: VerticalLayout {
         padding-left: 12px;
         spacing: 8px;
         Sub { text: "AIをつなぐとできること"; }
@@ -30,12 +39,12 @@ export component AiSettings inherits VerticalLayout {
         }
     }
     VerticalLayout {
-        AiRow { name: "Claude Code"; maker: "Anthropic"; ready: Data.claude; guide: "https://code.claude.com/docs/ja/setup"; }
-        if Data.complete: AiRow { name: "Codex"; maker: "OpenAI"; ready: Data.codex; guide: "https://developers.openai.com/codex/cli"; }
+        AiRow { name: "Claude Code"; maker: "Anthropic"; ready: AiData.claude; guide: "https://code.claude.com/docs/ja/setup"; }
+        if Data.complete: AiRow { name: "Codex"; maker: "OpenAI"; ready: AiData.codex; guide: "https://developers.openai.com/codex/cli"; }
     }
     Sub { text: "頼んだこと、入れた明細や領収書、答えるのに要る仕訳だけがAIに送られます"; }
-    if !Data.claude || (Data.complete && !Data.codex): HorizontalLayout {
+    if !AiData.claude || (Data.complete && !AiData.codex): HorizontalLayout {
         alignment: end;
-        Button { text: Data.finding ? "探しています" : "入れたので、もう一度探す"; primary: !Data.connected; enabled: !Data.finding; clicked => { Data.find-ai(); } }
+        Button { text: AiData.finding ? "探しています" : "入れたので、もう一度探す"; primary: !AiData.connected; enabled: !AiData.finding; clicked => { AiData.find(); } }
     }
 }

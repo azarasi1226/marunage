@@ -1,7 +1,21 @@
 // 借方と貸方の入力。どちらにも科目を足せる
-import { Theme, Sub, Divider, LineEdit } from "parts.slint";
-import { Data, Leg } from "data.slint";
 import { AccountSelect } from "accounts.slint";
+import { Divider, LineEdit, Sub, Theme } from "parts.slint";
+
+// 借方か貸方の1行。account は accounts の番号。まだ選んでいなければ -1
+export struct Leg { account: int, amount: string }
+
+export global SplitData {
+    // 入力中の科目と金額。仕訳の画面と、下書きを直す窓で使う。side は 0=借方 1=貸方
+    in-out property <[Leg]> debits;
+    in-out property <[Leg]> credits;
+    in-out property <string> gap; // 借方と貸方の合計が違うときの差
+    in-out property <bool> dirty; // 開いてから書き換えたか
+    in-out property <bool> amount-first; // 金額から打ち始める
+    callback type-amount(int, int, string);
+    callback add-leg(int);
+    callback remove-leg(int, int);
+}
 
 component Side inherits VerticalLayout {
     in property <int> side; // 0=借方 1=貸方
@@ -14,14 +28,14 @@ component Side inherits VerticalLayout {
     Sub { text: root.side == 0 ? "借方" : "貸方"; }
     for leg[i] in root.legs: HorizontalLayout {
         spacing: 6px;
-        AccountSelect { horizontal-stretch: 1; preferred-width: 0px; account: leg.account; chosen(id) => { leg.account = id; Data.dirty = true; } }
-        LineEdit { width: 92px; horizontal-alignment: right; text <=> leg.amount; edited(t) => { Data.type-amount(root.side, i, t); } accepted => { root.accepted(); } init => { if Data.amount-first && root.side == 0 && i == 0 { self.focus(); self.select-all(); } } }
+        AccountSelect { horizontal-stretch: 1; preferred-width: 0px; account: leg.account; chosen(id) => { leg.account = id; SplitData.dirty = true; } }
+        LineEdit { width: 92px; horizontal-alignment: right; text <=> leg.amount; edited(t) => { SplitData.type-amount(root.side, i, t); } accepted => { root.accepted(); } init => { if SplitData.amount-first && root.side == 0 && i == 0 { self.focus(); self.select-all(); } } }
         if root.legs.length > 1: Rectangle {
             width: 20px;
             border-radius: 4px;
             background: area.has-hover ? Theme.panel : transparent;
             Path { width: 10px; height: 10px; viewbox-width: 10; viewbox-height: 10; commands: "M 1 1 L 9 9 M 9 1 L 1 9"; stroke: Theme.sub; stroke-width: 1.5px; }
-            area := TouchArea { mouse-cursor: pointer; accessible-role: button; accessible-label: "この科目を外す"; clicked => { Data.remove-leg(root.side, i); } }
+            area := TouchArea { mouse-cursor: pointer; accessible-role: button; accessible-label: "この科目を外す"; clicked => { SplitData.remove-leg(root.side, i); } }
         }
     }
     HorizontalLayout {
@@ -30,7 +44,7 @@ component Side inherits VerticalLayout {
             height: 24px;
             t := Text { text: "+ 科目を足す"; color: Theme.accent; font-size: 13px; }
             width: t.preferred-width;
-            TouchArea { mouse-cursor: pointer; clicked => { Data.add-leg(root.side); } }
+            TouchArea { mouse-cursor: pointer; clicked => { SplitData.add-leg(root.side); } }
         }
     }
 }
@@ -40,9 +54,9 @@ export component SplitEditor inherits VerticalLayout {
     spacing: 4px;
     HorizontalLayout {
         spacing: 16px;
-        Side { side: 0; legs: Data.debits; accepted => { root.accepted(); } }
+        Side { side: 0; legs: SplitData.debits; accepted => { root.accepted(); } }
         Divider { }
-        Side { side: 1; legs: Data.credits; accepted => { root.accepted(); } }
+        Side { side: 1; legs: SplitData.credits; accepted => { root.accepted(); } }
     }
-    if Data.gap != "": Text { text: Data.gap; color: Theme.change; }
+    if SplitData.gap != "": Text { text: SplitData.gap; color: Theme.change; }
 }

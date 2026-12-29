@@ -1,0 +1,121 @@
+// 申告が終わった年を締める
+import { Button, Center, Label, Mark, Theme, Yen } from "parts.slint";
+
+// 締め直すときに見せる、変わった残高
+export struct Change { name: string, before: string, after: string }
+
+export global YearData {
+    in-out property <int> year;
+    // 切り替えられる年。newest は今年
+    in-out property <int> oldest;
+    in-out property <int> newest;
+    callback switch-year(int);
+    // 申告が終わった年を締める
+    in-out property <bool> closed; // いまの年を締めたか
+    in-out property <int> behind; // 前の年までに、まだ締めていない年。なければ 0
+    in-out property <bool> late; // その年の申告の期限を過ぎたか
+    in-out property <bool> closable; // いまの年を、もう締められるか
+    in-out property <int> closing; // 締めるか確かめる窓を出している年。出していなければ 0
+    in-out property <[Change]> changes; // 前に締めたときから変わった残高
+    in-out property <string> also-open; // 締めを外すと一緒に外れる年。確かめる窓を出すときだけ入る
+    callback ask-close(int);
+    callback close-year(int);
+    callback ask-reopen();
+    callback reopen();
+    in-out property <int> last-waiting; // 締める年に残っている承認待ち
+    in-out property <int> last-missing;
+    in-out property <int> last-doubles;
+    in-out property <bool> stock-missing; // 締める年に、年末の在庫が入っていないか
+}
+
+// 締めた年の画面の上に出す帯
+export component ClosedStrip inherits Rectangle {
+    height: 48px;
+    background: Theme.accent-bg;
+    HorizontalLayout {
+        padding-left: 20px;
+        padding-right: 12px;
+        spacing: 12px;
+        Label { text: YearData.year + "年は締めています"; font-weight: 700; horizontal-stretch: 1; min-width: 0px; }
+        Center { Button { text: "締めを外して直す"; clicked => { YearData.ask-reopen(); } } }
+    }
+}
+
+// 申告の期限を過ぎても前の年を締めていないとき、帳簿と決算書の上に出す帯
+export component BehindStrip inherits Rectangle {
+    height: 48px;
+    background: Theme.change-bg;
+    HorizontalLayout {
+        padding-left: 20px;
+        padding-right: 12px;
+        spacing: 10px;
+        Center { Mark { kind: 0; } }
+        Label { text: YearData.behind + "年をまだ締めていません"; color: Theme.change; font-weight: 700; horizontal-stretch: 1; min-width: 0px; }
+        Center { Button { text: YearData.behind + "年を締める"; clicked => { YearData.ask-close(YearData.behind); } } }
+    }
+}
+
+// 締める年に残っている仕事と、前に締めたときから変わった残高
+component Leftover inherits VerticalLayout {
+    in property <int> year;
+    spacing: 12px;
+    if YearData.last-waiting > 0: Label { text: root.year + "年の承認待ちが" + YearData.last-waiting + "件残っています"; color: Theme.remove; font-weight: 700; }
+    if YearData.last-missing > 0: Label { text: root.year + "年は、" + YearData.last-missing + "件に抜けが残っています"; color: Theme.remove; font-weight: 700; }
+    if YearData.last-doubles > 0: Label { text: root.year + "年は、二重登録かもしれないものが" + YearData.last-doubles + "件残っています"; color: Theme.remove; font-weight: 700; }
+    if YearData.stock-missing: Label { text: root.year + "年の年末の在庫が、まだ入っていません"; color: Theme.remove; font-weight: 700; }
+    if YearData.changes.length > 0: Label { text: "前に締めたときから、残高が変わりました"; font-weight: 700; }
+    if YearData.changes.length > 0: VerticalLayout {
+        for c in YearData.changes: HorizontalLayout {
+            height: 28px;
+            spacing: 10px;
+            Label { text: c.name; horizontal-stretch: 1; min-width: 0px; }
+            Yen { text: c.before; color: Theme.sub; }
+            Label { text: "→"; color: Theme.sub; }
+            Yen { text: c.after; }
+        }
+    }
+}
+
+export component Dialog inherits Rectangle {
+    in property <string> title;
+    in property <string> text;
+    in property <int> year; // 残りの仕事を知らせる年。知らせないなら 0
+    background: #00000080;
+    // 後ろを押せないようにする
+    TouchArea { }
+    Rectangle {
+        width: 480px;
+        height: box.preferred-height;
+        background: Theme.page;
+        border-radius: 10px;
+        box := VerticalLayout {
+            padding: 20px;
+            spacing: 12px;
+            Text { text: root.title; color: Theme.ink; font-size: 18px; font-weight: 700; }
+            Text { text: root.text; color: Theme.ink; wrap: word-wrap; }
+            if root.year > 0 && (YearData.last-waiting + YearData.last-missing + YearData.last-doubles > 0 || YearData.stock-missing || YearData.changes.length > 0): Leftover { year: root.year; }
+            HorizontalLayout {
+                alignment: end;
+                spacing: 8px;
+                @children
+            }
+        }
+    }
+}
+
+export component CloseDialog inherits Dialog {
+    title: YearData.closing + "年を締める";
+    text: "いまの残高を、" + (YearData.closing + 1) + "年の年始の残高にします。締めたあとも、外せば直せます。";
+    year: YearData.closing;
+    Button { text: "やめる"; clicked => { YearData.closing = 0; } }
+    Button { text: "締める"; primary: true; clicked => { YearData.close-year(YearData.closing); YearData.closing = 0; } }
+}
+
+// 締めを外すと、後の年の締めも外れるとき
+export component ReopenDialog inherits Dialog {
+    title: YearData.year + "年の締めを外す";
+    text: "残高は後の年に続くので、" + YearData.also-open + "の締めも外れます。直したあと、古い年から順に締め直してください。";
+    Button { text: "やめる"; clicked => { YearData.also-open = ""; } }
+    Button { text: "外す"; primary: true; clicked => { YearData.also-open = ""; YearData.reopen(); } }
+}
+

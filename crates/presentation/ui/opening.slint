@@ -1,0 +1,41 @@
+// 設定の「開始残高」
+import { AccountData, AccountSelect } from "accounts.slint";
+import { Button, Label, LineEdit, Row, Sub, Theme, Yen } from "parts.slint";
+import { Leg } from "split.slint";
+
+export global OpeningData {
+    in-out property <[Leg]> rows;
+    in-out property <int> year;
+    in-out property <string> capital;
+    in-out property <bool> dirty;
+    in-out property <string> error;
+    callback type(int, string);
+    callback add(int);
+    callback save();
+}
+
+component AmountRow inherits Row {
+    in property <int> at;
+    in property <Leg> item;
+    height: 52px;
+    Label { text: AccountData.accounts[root.item.account].name; horizontal-stretch: 1; min-width: 0px; }
+    VerticalLayout { alignment: center; LineEdit { width: 150px; text: root.item.amount; horizontal-alignment: right; edited(t) => { OpeningData.type(root.at, t); } accepted => { OpeningData.save(); } } }
+}
+
+export component OpeningSettings inherits VerticalLayout {
+    spacing: 14px;
+    VerticalLayout {
+        Row { head: true; Sub { text: OpeningData.year + "年1月1日の残高"; } }
+        for item[i] in OpeningData.rows: AmountRow { at: i; item: item; }
+        Row {
+            Label { text: "元入金(自動で計算)"; font-weight: 700; horizontal-stretch: 1; }
+            Yen { text: OpeningData.capital; font-weight: 700; }
+        }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        AccountSelect { width: 180px; hint: "+ 科目を足す"; scope: 1; chosen(id) => { OpeningData.add(id); } }
+        Label { text: OpeningData.error; color: Theme.remove; horizontal-stretch: 1; min-width: 0px; horizontal-alignment: right; }
+        Button { text: "保存"; primary: true; enabled: OpeningData.dirty; clicked => { OpeningData.save(); } }
+    }
+}

@@ -1,7 +1,33 @@
 // AIに頼む欄
 import { ScrollView } from "std-widgets.slint";
-import { Theme, Label, Sub, Line, Rename } from "parts.slint";
-import { Data, Message } from "data.slint";
+import { AiData } from "ai.slint";
+import { Data } from "data.slint";
+import { Label, Line, Rename, Sub, Theme } from "parts.slint";
+import { ReviewData } from "review.slint";
+
+// 前のチャット。waiting=作った下書きのうち、承認待ちの件数
+export struct Chat { title: string, day: string, waiting: int }
+export struct Message {
+    kind: int, // 0=自分 1=AIの返事 2=AIがしたこと 3=下書きへの入り口 4=うまくいかなかった理由
+    text: string,
+    detail: string,
+    set: int, // 作った下書きのまとまり
+    waiting: int, // そのうち、承認待ちの件数
+}
+
+export global ChatData {
+    in-out property <[Message]> messages;
+    in-out property <string> title;
+    in-out property <[Chat]> chats; // 新しい順
+    in-out property <int> chat: -1; // 開いているチャット。まだ送っていない新しいチャットは -1
+    in-out property <bool> listing; // 履歴を出しているか
+    callback rename(string);
+    callback open(int);
+    in-out property <bool> working;
+    callback send(string);
+    callback stop();
+    callback start-new();
+}
 
 // 線で描いた小さなボタン
 global Shape {
@@ -38,7 +64,6 @@ component IconButton inherits Rectangle {
 component Step inherits Rectangle {
     in property <Message> message;
     in property <bool> last;
-    in property <bool> busy;
     callback open-review();
     property <color> dot: root.message.kind == 2 ? Theme.add : root.message.kind == 4 ? Theme.remove : Theme.sub;
     // つなぐ線
@@ -79,11 +104,11 @@ component Step inherits Rectangle {
 }
 
 component Composer inherits Rectangle {
-    property <string> ai: Data.claude ? "Claude" : "Codex";
+    property <string> ai: AiData.claude ? "Claude" : "Codex";
     callback connect();
     function submit() {
-        if !Data.working && input.text != "" {
-            Data.send(input.text);
+        if !ChatData.working && input.text != "" {
+            ChatData.send(input.text);
             input.text = "";
         }
     }
@@ -151,7 +176,7 @@ component Composer inherits Rectangle {
                         VerticalLayout {
                             padding: 4px;
                             for name[i] in ["Claude", "Codex"]: Rectangle {
-                                property <bool> ready: i == 0 ? Data.claude : Data.codex;
+                                property <bool> ready: i == 0 ? AiData.claude : AiData.codex;
                                 border-radius: 5px;
                                 background: choice.has-hover ? Theme.accent-bg : transparent;
                                 HorizontalLayout {
@@ -168,7 +193,7 @@ component Composer inherits Rectangle {
                 }
             }
             Rectangle { horizontal-stretch: 1; }
-            if !Data.working: IconButton {
+            if !ChatData.working: IconButton {
                 icon: "M 12 17.5 V 7 M 7.5 11.5 L 12 7 L 16.5 11.5";
                 label: "送る";
                 ink: Theme.page;
@@ -176,12 +201,12 @@ component Composer inherits Rectangle {
                 enabled: input.text != "";
                 clicked => { root.submit(); }
             }
-            if Data.working: IconButton {
+            if ChatData.working: IconButton {
                 icon: "M 8.5 8.5 H 15.5 V 15.5 H 8.5 Z";
                 label: "止める";
                 ink: Theme.page;
                 fill: Theme.accent;
-                clicked => { Data.stop(); }
+                clicked => { ChatData.stop(); }
             }
         }
     }
@@ -222,41 +247,41 @@ export component ChatPanel inherits Rectangle {
                 horizontal-stretch: 1;
                 border-radius: 5px;
                 background: title.has-hover ? Theme.line : transparent;
-                Label { x: 6px; width: parent.width - 12px; text: Data.listing ? "履歴" : Data.chat-title; font-weight: 700; }
+                Label { x: 6px; width: parent.width - 12px; text: ChatData.listing ? "履歴" : ChatData.title; font-weight: 700; }
                 // 押すと名前を直せる
                 title := TouchArea {
-                    enabled: !Data.listing && Data.chat >= 0;
+                    enabled: !ChatData.listing && ChatData.chat >= 0;
                     mouse-cursor: text;
                     clicked => { root.renaming = true; }
                 }
             }
             if root.renaming: Rename {
                 horizontal-stretch: 1;
-                name: Data.chat-title;
-                done(t) => { Data.rename-chat(t); }
+                name: ChatData.title;
+                done(t) => { ChatData.rename(t); }
                 closed => { root.renaming = false; }
             }
             IconButton {
                 icon: "M 12 5 A 7 7 0 1 1 11.99 5 M 12 8.5 V 12.3 L 14.6 13.8";
                 label: "前のチャット";
-                ink: Data.listing ? Theme.accent : Theme.sub;
-                fill: Data.listing ? Theme.accent-bg : transparent;
-                clicked => { Data.listing = !Data.listing; }
+                ink: ChatData.listing ? Theme.accent : Theme.sub;
+                fill: ChatData.listing ? Theme.accent-bg : transparent;
+                clicked => { ChatData.listing = !ChatData.listing; }
             }
-            IconButton { icon: "M 12 6 V 18 M 6 12 H 18"; label: "新しいチャット"; clicked => { Data.new-chat(); } }
+            IconButton { icon: "M 12 6 V 18 M 6 12 H 18"; label: "新しいチャット"; clicked => { ChatData.start-new(); } }
             IconButton { icon: Shape.bubble; label: "チャットを閉じる"; ink: Theme.accent; fill: Theme.accent-bg; clicked => { root.close(); } }
         }
         Line { }
-        if Data.listing: ScrollView {
+        if ChatData.listing: ScrollView {
             vertical-stretch: 1;
             VerticalLayout {
                 alignment: start;
                 padding: 8px;
-                for c[i] in Data.chats: Rectangle {
+                for c[i] in ChatData.chats: Rectangle {
                     height: 54px;
                     border-radius: 8px;
-                    background: i == Data.chat ? Theme.accent-bg : open.has-hover ? Theme.line.with-alpha(0.6) : transparent;
-                    open := TouchArea { mouse-cursor: pointer; clicked => { Data.open-chat(i); } }
+                    background: i == ChatData.chat ? Theme.accent-bg : open.has-hover ? Theme.line.with-alpha(0.6) : transparent;
+                    open := TouchArea { mouse-cursor: pointer; clicked => { ChatData.open(i); } }
                     VerticalLayout {
                         alignment: center;
                         padding-left: 12px;
@@ -273,21 +298,21 @@ export component ChatPanel inherits Rectangle {
                 }
             }
         }
-        if !Data.listing && Data.messages.length == 0: VerticalLayout {
+        if !ChatData.listing && ChatData.messages.length == 0: VerticalLayout {
             vertical-stretch: 1;
             alignment: center;
             padding: 20px;
             spacing: 8px;
             Label { text: "何を入れますか?"; font-size: 18px; font-weight: 700; horizontal-alignment: center; }
         }
-        if !Data.listing && Data.messages.length > 0: scroll := ScrollView {
+        if !ChatData.listing && ChatData.messages.length > 0: scroll := ScrollView {
             vertical-stretch: 1;
             // 新しい返事が出たら、下まで送る
             changed content-height => { self.content-y = min(0px, self.visible-height - self.content-height); }
             VerticalLayout {
                 alignment: start;
                 padding: 16px;
-                for m[i] in Data.messages: VerticalLayout {
+                for m[i] in ChatData.messages: VerticalLayout {
                     if m.kind == 0: VerticalLayout {
                         padding-top: i == 0 ? 0px : 6px;
                         padding-bottom: 16px;
@@ -310,11 +335,11 @@ export component ChatPanel inherits Rectangle {
                     }
                     if m.kind != 0: Step {
                         message: m;
-                        last: i == Data.messages.length - 1 ? !Data.working : Data.messages[i + 1].kind == 0;
-                        open-review => { Data.open-set(m.set); root.open-review(); }
+                        last: i == ChatData.messages.length - 1 ? !ChatData.working : ChatData.messages[i + 1].kind == 0;
+                        open-review => { ReviewData.open-set(m.set); root.open-review(); }
                     }
                 }
-                if Data.working: HorizontalLayout {
+                if ChatData.working: HorizontalLayout {
                     padding-left: 3px;
                     spacing: 12px;
                     VerticalLayout {
@@ -334,7 +359,7 @@ export component ChatPanel inherits Rectangle {
         VerticalLayout {
             padding: 12px;
             // 履歴を見ている間は、どのチャットに送るか分からないので隠す
-            Composer { visible: !Data.listing; connect => { root.connect(); } }
+            Composer { visible: !ChatData.listing; connect => { root.connect(); } }
         }
     }
 }

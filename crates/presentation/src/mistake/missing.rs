@@ -1,12 +1,9 @@
-//! ミスチェックの、抜け漏れ。
-use super::{
-    App, day, list,
-    mistake::{Deed, tell},
-    yen,
-};
-use crate::ui::{Data, Entry, Leg, Rule};
+//! 抜け漏れ。
+use super::{App, Deed, day, list, tell, yen};
+use crate::split;
+use crate::ui::{AppWindow, Entry, JournalData, Leg, MistakeData, Rule, SplitData};
 use application::{Date, Ledger, Month, MonthState, Recurring, RecurringView, Recurrings, Result};
-use slint::SharedString;
+use slint::{ComponentHandle, SharedString};
 use std::{cell::RefCell, cmp::Ordering, rc::Rc};
 
 /// その年の、決まって来るものと抜け
@@ -33,8 +30,8 @@ fn row(r: &RecurringView) -> Rule {
     }
 }
 
-pub fn show(app: &App, data: &Data) -> Result<()> {
-    let all = find(app, &app.ledger.borrow(), app.year.get())?;
+pub fn show(app: &App, window: &AppWindow, all: &Recurrings) {
+    let data = window.global::<MistakeData>();
     data.set_missing(all.missing as i32);
     let t = &app.today;
     data.set_begun_months(match app.year.get().cmp(&t.year) {
@@ -43,14 +40,12 @@ pub fn show(app: &App, data: &Data) -> Result<()> {
         Ordering::Greater => 0,
     });
     data.set_rules(list(all.items.iter().map(row)));
-    *app.recurrings.borrow_mut() = all;
-    Ok(())
 }
 
 /// 押された行と月
 fn at(app: &App, row: i32, month: i32) -> Option<(Recurring, Month)> {
-    let all = app.recurrings.borrow();
-    let r = all.items.get(usize::try_from(row).ok()?)?;
+    let desk = app.mistake.borrow();
+    let r = desk.recurrings.items.get(usize::try_from(row).ok()?)?;
     Some((r.item.clone(), r.months.get(usize::try_from(month).ok()?)?.month))
 }
 
@@ -62,7 +57,8 @@ fn prepare(app: &App, item: &Recurring, month: Month) -> Result<()> {
         let amount = if item.steady && ids.len() == 1 { yen(item.last.amount) } else { SharedString::default() };
         list(ids.iter().map(|id| Leg { account: app.index(*id), amount: amount.clone() }).collect::<Vec<_>>())
     };
-    app.with(|_, data| {
+    app.with(|window| {
+        let data = window.global::<JournalData>();
         data.invoke_open_entry(Entry::default());
         data.set_entry(Entry {
             date,
@@ -70,30 +66,32 @@ fn prepare(app: &App, item: &Recurring, month: Month) -> Result<()> {
             partner: (&item.last.partner).into(),
             ..Default::default()
         });
-        data.set_debits(side(&item.last.debits));
-        data.set_credits(side(&item.last.credits));
-        data.set_amount_first(true);
-        data.set_dirty(true);
+        split::put(window, side(&item.last.debits), side(&item.last.credits));
+        let split = window.global::<SplitData>();
+        split.set_amount_first(true);
+        split.set_dirty(true);
     });
     Ok(())
 }
 
-pub fn wire(app: &Rc<App>, data: &Data) {
+pub fn wire(app: &Rc<App>, window: &AppWindow) {
+    let data = window.global::<MistakeData>();
+    // 仕訳の画面で入れてもらっているもの
     let going = Rc::new(RefCell::new(None));
     let (a, go) = (app.clone(), going.clone());
     data.on_enter_month(move |row, month| {
         let Some((item, month)) = at(&a, row, month) else { return };
         if let Err(e) = prepare(&a, &item, month) {
-            a.with(|_, data| data.set_entry_error(e.to_string().into()));
+            a.with(|window| window.global::<JournalData>().set_error(e.to_string().into()));
         }
         *go.borrow_mut() = Some((item.name, month));
     });
     let a = app.clone();
     data.on_month_entered(move || {
         let Some((name, month)) = going.borrow_mut().take() else { return };
-        a.with(|_, data| data.set_entry_notice("".into()));
+        a.with(|window| window.global::<JournalData>().set_notice("".into()));
         let text = format!("「{name}」の{}月分を帳簿に入れました", month.number());
-        tell(&a, Ok((text, Some(Deed::Filled(a.entered.get())))));
+        tell(&a, Ok((text, Some(Deed::Filled(a.journal.borrow().entered)))));
     });
     let skip = |skip: bool, words: &'static str| {
         let a = app.clone();

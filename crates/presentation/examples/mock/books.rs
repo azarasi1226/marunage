@@ -1,43 +1,82 @@
-//! 年ごとの見本。2027年は1年分、2028年は始まって3月までの分
-use super::{Data, Entry, Figure, Holding, Leg, Part, Rule, parse, yen};
-use slint::{Model, ModelRc, SharedString, VecModel};
+//! 決算書の見本
+use super::split::{parse, yen};
+use presentation::ui::*;
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
-pub type Row = (i32, &'static str, &'static str, &'static str, &'static str, i64, &'static str);
-
-pub const ENTRIES: [Row; 14] = [
-    (14, "3/20", "携帯電話 3月分", "", "通信費 / 未払金", 4980, "AI"),
-    (13, "3/13", "電気代 3月分", "", "水道光熱費 / 普通預金", 6200, "AI"),
-    (12, "3/10", "カード引き落とし", "", "未払金 / 普通預金", 4980, "AI"),
-    (11, "2/29", "専従者給与 2月分", "", "専従者給与 / 普通預金", 50_000, "本人"),
-    (10, "2/27", "家賃 2月分", "みどり不動産", "地代家賃 / 普通預金", 80_000, "AI"),
-    (9, "2/25", "売上 1月分", "あおば商事", "普通預金 359160 + 事業主貸 40840 / 売上", 400_000, "本人"),
-    (8, "2/20", "携帯電話 2月分", "", "通信費 / 未払金", 4980, "AI"),
-    (7, "2/13", "電気代 2月分", "", "水道光熱費 / 普通預金", 6900, "AI"),
-    (6, "2/10", "カード引き落とし", "", "未払金 / 普通預金", 18_000, "AI"),
-    (5, "1/31", "専従者給与 1月分", "", "専従者給与 / 普通預金", 50_000, "本人"),
-    (4, "1/27", "家賃 1月分", "みどり不動産", "地代家賃 / 普通預金", 80_000, "AI"),
-    (3, "1/25", "売上 12月分", "あおば商事", "普通預金 359160 + 事業主貸 40840 / 売上", 400_000, "本人"),
-    (2, "1/20", "携帯電話 1月分", "", "通信費 / 未払金", 4980, "AI"),
-    (1, "1/13", "電気代 1月分", "", "水道光熱費 / 普通預金", 6400, "AI"),
-];
-
-/// 2027年の貸借対照表から、事業主貸を除いて移した残高
-pub const OPENING: &str = "普通預金 708000 + 商品 80000 + 車両運搬具 200000 / 未払金 18000 + 元入金 970000";
-
-pub fn rules() -> ModelRc<Rule> {
-    let rule = |name: &str, accounts: &str, amount: &str, done: usize| Rule {
+/// 2027年の決算書
+pub fn fill(window: &AppWindow) {
+    let part = |name: &str, opening: &str, amount: &str, rows: &[(&str, &str, &str, &str)]| Part {
         name: name.into(),
-        accounts: accounts.into(),
+        opening: opening.into(),
         amount: amount.into(),
-        steady: name != "電気代",
-        dates: ModelRc::new(VecModel::from_iter((1..=12).map(|m| format!("{m}/28").into()))),
-        months: ModelRc::new(VecModel::from_iter((0..12).map(|m| if m < done { 1 } else { 4 }))),
+        rows: ModelRc::new(VecModel::from_iter(rows.iter().map(|&(name, formal, opening, amount)| Holding {
+            name: name.into(),
+            formal: formal.into(),
+            opening: opening.into(),
+            amount: amount.into(),
+        }))),
     };
-    ModelRc::new(VecModel::from(vec![
-        rule("家賃", "地代家賃 / 普通預金", "80,000", 2),
-        rule("電気代", "水道光熱費 / 普通預金", "6,400", 3),
-        rule("携帯電話", "通信費 / 未払金", "4,980", 3),
-    ]))
+    let stock = |name: &str, amount, sign: &str, formal: &str, edit| Figure {
+        value: 0.0,
+        sign: sign.into(),
+        formal: formal.into(),
+        edit,
+        ..figure(name, amount)
+    };
+    let costs = [
+        ("地代家賃", 168_000),
+        ("消耗品費", 54_000),
+        ("通信費", 48_000),
+        ("旅費交通費", 36_000),
+        ("水道光熱費", 21_700),
+    ];
+    let books = Books {
+        sales: figure("売上", 2_400_000),
+        cost: figure("経費", 327_700),
+        costs: ModelRc::new(VecModel::from_iter(costs.map(|(name, amount)| figure(name, amount)))),
+        goods: figure("売上原価", 320_000),
+        goods_parts: ModelRc::new(VecModel::from(vec![
+            stock("年初の在庫", 100_000, "+", "期首商品棚卸高", false),
+            stock("仕入", 300_000, "+", "仕入金額", false),
+            stock("年末の在庫", 80_000, "−", "期末商品棚卸高", true),
+        ])),
+        family: figure("専従者給与", 600_000),
+        gain: figure("利益", 1_152_300),
+        assets: part(
+            "資産の部",
+            "800,000",
+            "1,940,300",
+            &[
+                ("普通預金", "", "500,000", "708,000"),
+                ("商品", "", "100,000", "80,000"),
+                ("車両運搬具", "", "200,000", "200,000"),
+                ("事業主貸", "", "", "952,300"),
+            ],
+        ),
+        debts: part("負債の部", "30,000", "18,000", &[("未払金", "", "30,000", "18,000")]),
+        capital: part(
+            "資本の部",
+            "770,000",
+            "1,922,300",
+            &[("元入金", "", "770,000", "770,000"), ("今年の利益", "青色申告特別控除前の所得金額", "", "1,152,300")],
+        ),
+    };
+    books.show(window);
+}
+
+/// 損益計算書だけ変えた見本。1=仕入れも家族への給料もない 2=さらに赤字
+pub fn plain(window: &AppWindow, kind: i32) {
+    let data = window.global::<BooksData>();
+    if kind > 0 {
+        data.set_uses_stock(false);
+        data.set_goods(Figure::default());
+        data.set_goods_parts(ModelRc::default());
+        data.set_family(Figure::default());
+        data.set_gain(figure("利益", if kind == 2 { -127_700 } else { 2_072_300 }));
+    }
+    if kind == 2 {
+        data.set_sales(figure("売上", 200_000));
+    }
 }
 
 /// 決算書に出す金額
@@ -65,7 +104,8 @@ fn figure(name: &str, amount: i64) -> Figure {
 
 impl Books {
     /// いま画面に入っている金額
-    pub fn read(data: &Data) -> Self {
+    pub fn read(window: &AppWindow) -> Self {
+        let data = window.global::<BooksData>();
         Self {
             sales: data.get_sales(),
             cost: data.get_cost(),
@@ -80,7 +120,8 @@ impl Books {
         }
     }
 
-    pub fn show(&self, data: &Data) {
+    pub fn show(&self, window: &AppWindow) {
+        let data = window.global::<BooksData>();
         let b = self.clone();
         data.set_sales(b.sales);
         data.set_cost(b.cost);
@@ -96,8 +137,8 @@ impl Books {
     }
 
     /// 仕訳を足し合わせて作る
-    pub fn sum(data: &Data, opening: &Entry, entries: &[Entry]) -> Self {
-        let accounts: Vec<_> = data.get_accounts().iter().collect();
+    pub fn sum(window: &AppWindow, opening: &Entry, entries: &[Entry]) -> Self {
+        let accounts: Vec<_> = window.global::<AccountData>().get_accounts().iter().collect();
         // 借方の合計から貸方の合計を引いた額
         let net = |e: &Entry, id: usize| {
             let side = |legs: &ModelRc<Leg>| -> i64 {

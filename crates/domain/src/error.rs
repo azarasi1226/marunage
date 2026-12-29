@@ -51,8 +51,6 @@ pub enum Error {
     /// 削除の案を直そうとした
     DeleteDraft,
     BadBackup,
-    /// 科目が3つ以上あり、金額だけでは仕訳を作れない
-    ManyAccounts,
     /// 何も書かずに、AIに頼もうとした
     NothingAsked,
     /// 日付と金額のそろった行が、1つもなかった
@@ -117,7 +115,6 @@ impl fmt::Display for Error {
             Self::NothingToClose(year) => write!(f, "{year}年には、まだ何も入っていません"),
             Self::DeleteDraft => write!(f, "削除の案は直せません"),
             Self::BadBackup => write!(f, "このソフトのバックアップではないか、壊れています"),
-            Self::ManyAccounts => write!(f, "科目が3つ以上あるので、仕訳の画面で入れてください"),
             Self::NothingAsked => write!(f, "頼みたいことを入れてください"),
             Self::NotStatement => write!(f, "明細として読めませんでした"),
             Self::OldRows => write!(f, "締めた年か、使い始める前の行しかありません"),

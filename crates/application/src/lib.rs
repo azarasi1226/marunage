@@ -38,8 +38,8 @@ pub use closing::Change;
 pub use domain::{
     Account, AccountRepository, Action, AutoKind, Booked, Chat, ChatRepository, ClosingRepository, Date,
     DistinctRepository, Double, Draft, DraftBody, DraftLine, DraftRepository, EntryRepository, Error, Kind, Message,
-    Month, MonthState, OpeningRepository, Place, Ratio, RatioRepository, Recurring, Result, Role, Side, Source,
-    SourceKind, SourceRepository, Statement, StockRepository, Typo, WatchRepository,
+    Month, MonthState, OpeningRepository, Place, Ratio, RatioRepository, Recurring, RecurringKey, Result, Role, Side,
+    Source, SourceKind, SourceRepository, Statement, StockRepository, Typo, WatchRepository,
 };
 pub use draft::{DraftInput, DraftSet, DraftView, PendingQueryService, Proposal};
 pub use entry::{
@@ -48,7 +48,7 @@ pub use entry::{
 pub use ledger::Ledger;
 pub use mistake::{BookedQueryService, DoubleView, Mistakes, TypoView};
 pub use opening::{FirstYearQueryService, Opening};
-pub use recurring::{HappenedQueryService, MonthView, RecurringView, Recurrings};
+pub use recurring::{HappenedQueryService, HiddenView, MonthView, RecurringView, Recurrings};
 pub use report::{
     AutoEntryView, Balance, BalanceForm, BalanceSheet, Books, FormPart, FormRow, Item, JournalRow, LedgerAccount,
     Pages, Picture, Posting, Printer, Printout, Profit, ProfitForm, Section, Sheet, TotalsQueryService,

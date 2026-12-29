@@ -182,7 +182,9 @@ mod tests {
         let mut distinct = none.clone();
         distinct.keep_typo(&found[0], true);
         assert!(find_typos(&all, 2027, &distinct).is_empty());
-        distinct.keep_typo(&found[0], false);
+        let kept = distinct.typos(&all).remove(0);
+        assert_eq!((kept.name.as_str(), kept.right.as_str()), ("ChatGPT", "ChatGTP"));
+        distinct.keep_typo(&kept, false);
         assert_eq!(distinct, none);
 
         // 科目が違うもの、同じくらいよくあるものは、別のもの

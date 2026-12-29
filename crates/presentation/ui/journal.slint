@@ -33,7 +33,7 @@ component EntryForm inherits Rectangle {
     callback copy();
     callback delete();
     // 新しい仕訳は、そのまま打ち始められるようにする
-    init => { if root.fresh { if Data.entry.date == "" { date.focus(); } else { summary.focus(); } } }
+    init => { if root.fresh && !Data.amount-first { if Data.entry.date == "" { date.focus(); } else { summary.focus(); } } }
     Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
     VerticalLayout {
         Rectangle {
@@ -134,6 +134,8 @@ export component JournalPage inherits VerticalLayout {
     callback open-stock();
     callback open-start();
     in-out property <bool> adding;
+    in-out property <bool> returning; // ミスチェックから来た。終わったら戻る
+    callback finished();
     in-out property <int> selected: -1;
     // 入力の途中なら、閉じずに知らせる
     function can-leave() -> bool {
@@ -145,6 +147,7 @@ export component JournalPage inherits VerticalLayout {
     }
     function add() {
         if root.can-leave() {
+            root.returning = false;
             Data.open-entry({ no: 0 });
             root.selected = -1;
             root.adding = true;
@@ -153,6 +156,7 @@ export component JournalPage inherits VerticalLayout {
     // 絞り込むと行の並びが変わるので、開いている行は閉じる
     function filter() {
         if root.can-leave() {
+            root.returning = false;
             root.selected = -1;
             root.adding = false;
             Data.filtered();
@@ -165,6 +169,7 @@ export component JournalPage inherits VerticalLayout {
     }
     function toggle(i: int, e: Entry) {
         if root.can-leave() {
+            root.returning = false;
             root.adding = false;
             root.selected = root.selected == i ? -1 : i;
             Data.open-entry(e);
@@ -176,8 +181,12 @@ export component JournalPage inherits VerticalLayout {
             root.selected = -1;
             root.adding = false;
             // Enterだけで、続けて次の仕訳を入れられるようにする
-            if i < 0 { adder.focus(); }
+            if root.returning { Data.month-entered(); root.go-back(); } else if i < 0 { adder.focus(); }
         }
+    }
+    function go-back() {
+        root.adding = false;
+        if root.returning { root.returning = false; root.finished(); }
     }
     function delete(i: int) {
         root.selected = -1;
@@ -202,8 +211,8 @@ export component JournalPage inherits VerticalLayout {
         if root.adding: EntryForm {
             fresh: true;
             save => { root.save(-1); }
-            cancel => { root.adding = false; }
-            leave => { if root.can-leave() { root.adding = false; } }
+            cancel => { root.go-back(); }
+            leave => { if root.can-leave() { root.go-back(); } }
         }
         if Data.blank && !root.adding: Center {
             vertical-stretch: 1;

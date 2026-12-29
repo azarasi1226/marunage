@@ -1,8 +1,8 @@
 use crate::{
-    AccountRepository, Action, MonthState, PendingQueryService, Recurring, Result, Side, WatchRepository,
+    AccountRepository, Action, MonthState, PendingQueryService, Recurring, RecurringKey, Result, Side, WatchRepository,
     account::accounts_label,
 };
-use domain::{Date, Happened, Month, find_recurring};
+use domain::{Date, Happened, Month, find_recurring, text::without_dates};
 
 pub trait HappenedQueryService {
     /// `from` 年から `to` 年までの、今ある仕訳。使い始めの残高は含めない
@@ -28,11 +28,20 @@ pub struct RecurringView {
     pub months: Vec<MonthView>,
 }
 
+/// 行ごと出さないことにしたもの
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HiddenView {
+    pub key: RecurringKey,
+    pub name: String,
+    pub accounts: String,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Recurrings {
     pub items: Vec<RecurringView>,
     /// 抜けのある項目の数。何か月抜けていても1つと数える
     pub missing: usize,
+    pub hidden: Vec<HiddenView>,
 }
 
 /// その年に決まって来るものと、抜けている月を、帳簿から見つける
@@ -43,10 +52,18 @@ pub fn recurrings(
 ) -> Result<Recurrings> {
     let accounts = store.accounts()?;
     // 年1回のものは前の2年から見つける。12月の分が翌年にずれることもある
-    let mut found = find_recurring(store.happened(year - 2, year + 1)?);
+    let happened = store.happened(year - 2, year + 1)?;
+    let hidden = store.hidden()?.into_iter().map(|key| {
+        // 近ごろの仕訳になければ、覚えている名前のまま出す
+        let last = happened.iter().rev().find(|h| RecurringKey::of(h).as_ref() == Some(&key));
+        let name = last.map_or_else(|| key.name.clone(), |h| without_dates(&h.summary));
+        HiddenView { name, accounts: accounts_label(&accounts, &key.debits, &key.credits), key }
+    });
+    let mut all = Recurrings { hidden: hidden.collect(), ..Default::default() };
+    let mut found = find_recurring(happened, year);
+    found.retain(|r| all.hidden.iter().all(|h| h.key != r.key));
     found.sort_by_key(|r| (r.every, r.day));
     let waiting = waiting(store)?;
-    let mut all = Recurrings::default();
     for item in found {
         let watch = store.watch(&item.key)?;
         let view = |n| {

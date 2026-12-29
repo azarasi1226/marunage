@@ -3,9 +3,9 @@
 use crate::{
     Accent, Account, AccountInput, Backup, Books, Change, ChatSummary, ChatView, Date, Double, Draft, DraftSet,
     EntryInput, EntryView, Filter, Found, Kind, Message, Mistakes, Month, Opening, Place, Posting, Printout, Prompt,
-    Ratio, ReadJob, Recurring, Recurrings, Result, SortJob, Sorted, Source, SourceFile, SourceView, Store, Theme, Typo,
-    account, backup, chat, closing, draft, entry, mistake, opening, ratio, recurring, report, source, stock, sync,
-    theme,
+    Ratio, ReadJob, Recurring, RecurringKey, Recurrings, Result, SortJob, Sorted, Source, SourceFile, SourceView,
+    Store, Theme, Typo, account, backup, chat, closing, draft, entry, mistake, opening, ratio, recurring, report,
+    source, stock, sync, theme,
 };
 use std::path::{Path, PathBuf};
 
@@ -259,20 +259,12 @@ impl Ledger {
         recurring::recurrings(&*self.store, year, today)
     }
 
-    pub fn fill_month(&mut self, item: &Recurring, year: u16, date: &str, amount: &str) -> Result<i64> {
-        recurring::fill_month(&mut *self.store, item, year, date, amount)
+    pub fn skip_month(&mut self, item: &Recurring, month: Month, skip: bool) -> Result<()> {
+        recurring::skip_month(&mut *self.store, item, month, skip)
     }
 
-    pub fn skip_month(&mut self, item: &Recurring, month: Month) -> Result<()> {
-        recurring::skip_month(&mut *self.store, item, month)
-    }
-
-    pub fn stop_watching(&mut self, item: &Recurring, from: Month) -> Result<()> {
-        recurring::stop_watching(&mut *self.store, item, from)
-    }
-
-    pub fn resume_watching(&mut self, item: &Recurring, month: Month) -> Result<()> {
-        recurring::resume_watching(&mut *self.store, item, month)
+    pub fn hide_item(&mut self, key: &RecurringKey, hide: bool) -> Result<()> {
+        recurring::hide_item(&mut *self.store, key, hide)
     }
 
     // 表記ゆれと二重登録

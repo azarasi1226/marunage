@@ -1,33 +1,42 @@
-use super::{Happened, Recurring, RecurringKey, SLACK};
+use super::{Happened, Recurring, RecurringKey, SLACK, YEARLY};
 use crate::{Month, text::without_dates};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// 帳簿から、決まって来るものを探す。迷うものは出さない
-pub fn find_recurring(happened: Vec<Happened>) -> Vec<Recurring> {
+/// 帳簿から、`year` 年に決まって来るものを探す。迷うものは出さない。
+/// 3か月ごとまでは前の年から、半年ごとと年1回は、もっと前の分も合わせて見る
+pub fn find_recurring(happened: Vec<Happened>, year: u16) -> Vec<Recurring> {
     let mut groups = BTreeMap::<RecurringKey, Vec<Happened>>::new();
     for h in happened {
         if let Some(key) = RecurringKey::of(&h) {
             groups.entry(key).or_default().push(h);
         }
     }
-    groups.into_iter().filter_map(|(key, items)| read(key, items)).collect()
+    let find = |(key, items): (RecurringKey, Vec<Happened>)| {
+        let recent = items.iter().filter(|h| h.date.year() + 1 >= year).cloned().collect();
+        read(&key, recent, &[1, 2, 3]).or_else(|| read(&key, items, &[6, YEARLY]))
+    };
+    groups.into_iter().filter_map(find).collect()
 }
 
-fn read(key: RecurringKey, mut items: Vec<Happened>) -> Option<Recurring> {
+/// `rhythms` は、試す間隔(何か月ごとか)
+fn read(key: &RecurringKey, mut items: Vec<Happened>, rhythms: &[i32]) -> Option<Recurring> {
     items.sort_by_key(|h| h.date);
     let day = usual_day(&items)?;
-    let slots: Vec<Month> = items.iter().map(|h| slot(h, day)).collect::<Option<_>>()?;
-    // ひと月に何度もあるものや、日にちがばらばらのものは外す
-    let near: BTreeSet<Month> =
-        items.iter().zip(&slots).filter(|(h, _)| apart(h.date.day(), day) <= SLACK).map(|(_, m)| *m).collect();
-    if near.len() * 4 < items.len() * 3 {
-        return None;
-    }
-    let (every, came) = [1, 2, 3, 6, 12].into_iter().find_map(|every| Some((every, rhythm(&slots, every)?)))?;
+    let (every, came) = rhythms.iter().find_map(|every| {
+        let home = if *every == YEARLY { Some(usual_month(&items)?) } else { None };
+        let slots: Vec<Month> = items.iter().map(|h| slot(h, day, home)).collect::<Option<_>>()?;
+        // ひと月に何度もあるものや、日にちがばらばらのものは外す
+        let near = |h: &Happened| *every == YEARLY || apart(h.date.day(), day) <= SLACK;
+        let steady: BTreeSet<Month> = items.iter().zip(&slots).filter(|(h, _)| near(h)).map(|(_, m)| *m).collect();
+        if steady.len() * 4 < items.len() * 3 {
+            return None;
+        }
+        Some((*every, rhythm(&slots, *every)?))
+    })?;
     let recent: BTreeSet<i64> = items.iter().rev().take(3).map(|h| h.amount).collect();
     let last = items.pop()?;
     let name = without_dates(&last.summary);
-    Some(Recurring { key, name, last, steady: recent.len() == 1, day, every, start: *came.first()?, came })
+    Some(Recurring { key: key.clone(), name, last, steady: recent.len() == 1, day, every, start: *came.first()?, came })
 }
 
 /// 月末と月初は近いとみなして、日にちの差を出す
@@ -42,11 +51,27 @@ fn usual_day(items: &[Happened]) -> Option<u8> {
     days().min_by_key(|a| days().map(|b| apart(*a, b)).sum::<i64>())
 }
 
-/// 何月の分か。いつもの日が一番近い月にするので、月末の分が翌月の初めにずれてもよい
-pub(super) fn slot(h: &Happened, day: u8) -> Option<Month> {
+/// 年1回のものが、一番よく来る月
+fn usual_month(items: &[Happened]) -> Option<Month> {
+    let months = || items.iter().map(|h| Month::of(h.date));
+    months().max_by_key(|a| months().filter(|b| same_month(*a, *b)).count())
+}
+
+/// 年が違っても、同じ月か
+fn same_month(a: Month, b: Month) -> bool {
+    a.since(b) % YEARLY == 0
+}
+
+/// 何月の分か。いつもの日が一番近い月にするので、月末の分が翌月の初めにずれてもよい。
+/// 年1回のものは `home` に来る月を渡す。その月に払っていれば、日にちが離れていてもその月の分にする
+pub(super) fn slot(h: &Happened, day: u8, home: Option<Month>) -> Option<Month> {
     let gap = |m: &Month| m.day(day).ok().map(|d| (d.number() - h.date.number()).abs());
     let month = Month::of(h.date);
-    [month, month.plus(-1), month.plus(1)].into_iter().filter(|m| gap(m).is_some()).min_by_key(gap)
+    let near = [month, month.plus(-1), month.plus(1)].into_iter().filter(|m| gap(m).is_some()).min_by_key(gap)?;
+    Some(match home {
+        Some(home) if same_month(month, home) || !same_month(near, home) || gap(&near)? > SLACK => month,
+        _ => near,
+    })
 }
 
 /// `every` か月ごとに来ているなら、来た月を返す
@@ -56,7 +81,7 @@ fn rhythm(slots: &[Month], every: i32) -> Option<BTreeSet<Month>> {
     let usual = (0..every).max_by_key(|p| (slots.iter().filter(|m| phase(**m) == *p).count(), -p))?;
     let mut came: BTreeSet<Month> = slots.iter().copied().filter(|m| phase(*m) == usual).collect();
     let on_time = slots.iter().filter(|m| phase(**m) == usual).count();
-    if on_time * 4 < slots.len() * 3 || came.len() < if every == 12 { 2 } else { 3 } {
+    if on_time * 4 < slots.len() * 3 || came.len() < if every == YEARLY { 2 } else { 3 } {
         return None;
     }
     // 余っているものは、隣の月が空いていれば、その分とみなす
@@ -88,7 +113,7 @@ mod tests {
             credits: vec![2],
             amount: i64::from(d.0) + i64::from(d.1),
         };
-        let found = find_recurring(dates.iter().map(item).collect());
+        let found = find_recurring(dates.iter().map(item).collect(), 2027);
         assert!(found.len() <= 1);
         let found = found.into_iter().next()?;
         assert_eq!((found.name.as_str(), found.steady), ("水道代", false));
@@ -114,6 +139,26 @@ mod tests {
         // 年1回は、前の年までの帳簿から見つける
         assert_eq!(look(&[(2025, 5, 30), (2026, 5, 31)], (2027, 7, 1)).unwrap(), "....x.......");
         assert_eq!(look(&[(2026, 5, 31)], (2027, 7, 1)), None);
+        // 日にちが離れていても、同じ月なら同じもの。その月が終わるまでは待つ
+        let tax = [(2025, 5, 10), (2026, 5, 30)];
+        assert_eq!(look(&tax, (2027, 5, 31)).unwrap(), "............");
+        assert_eq!(look(&tax, (2027, 6, 7)).unwrap(), "....x.......");
+        assert_eq!(look(&[tax[0], tax[1], (2027, 5, 2)], (2027, 7, 1)).unwrap(), "....o.......");
+        // 月末のものが、翌月の初めにずれてもよい
+        assert_eq!(look(&[(2024, 5, 31), (2025, 5, 31), (2026, 6, 1)], (2027, 7, 1)).unwrap(), "....x.......");
+        assert_eq!(look(&[(2025, 5, 10), (2026, 7, 10)], (2027, 8, 1)), None);
+    }
+
+    #[test]
+    fn looks_back_only_as_far_as_needed() {
+        // 半年ごとは、今年の1回目が抜けても、2年前からの分で見つかる
+        let half = [(2025, 1, 10), (2025, 7, 10), (2026, 1, 12), (2026, 7, 10)];
+        assert_eq!(look(&half, (2027, 8, 1)).unwrap(), "x.....x.....");
+        // 毎月のものは、前の年に来ていなければ、もう出さない
+        let monthly: Vec<_> = (1..=12).map(|m| (2025, m, 27)).collect();
+        assert_eq!(look(&monthly, (2027, 8, 1)), None);
+        let monthly: Vec<_> = (1..=12).map(|m| (2026, m, 27)).collect();
+        assert_eq!(look(&monthly, (2027, 2, 10)).unwrap(), "x...........");
     }
 
     #[test]

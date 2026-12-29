@@ -23,7 +23,7 @@ td ul{margin:0;padding-left:1.2em}
 <tr><td>家事按分<br><code>Ratio</code></td><td><ul><li>費用の科目だけ</li><li>決めていない年は、前の年の割合を使う</li></ul></td></tr>
 <tr><td>年末の在庫<br><code>Stock</code></td><td><ul><li>0円以上。0円と、まだ入れていないことは別</li></ul></td></tr>
 <tr><td>年の締め<br><code>Closings</code></td><td><ul><li>古い年から順に締める</li><li>締めを外すと、後の年の締めも外れる</li><li>締めた年の仕訳、開始残高、家事按分、年末の在庫は変えられない</li></ul></td></tr>
-<tr><td>見張り<br><code>Watch</code></td><td><ul><li>来なかった月は、抜けにしない</li><li>見張るのをやめた月から後は、抜けにしない</li><li>どちらも、抜けに戻せる</li></ul></td></tr>
+<tr><td>見張り<br><code>Watch</code></td><td><ul><li>来なかった月は、抜けにしない</li><li>出さないと決めたものは、どの年にも出さない</li><li>どちらも戻せる</li></ul></td></tr>
 <tr><td>別のもの<br><code>Distinct</code></td><td><ul><li>同じ組は1つだけ。順番は問わない</li><li>決めた組は、表記ゆれと二重登録に出さない</li><li>あとから同じ仕訳が増えれば、また知らせる</li></ul></td></tr>
 <tr><td>明細と領収書<br><code>Source</code></td><td><ul><li>行(<code>SourceItem</code>)が1つ以上ある。明細は、日付と金額がそろっている。領収書は、読めなければ空でもよい</li><li>明細の表は、空の行か、列の数が変わるところまで読む</li><li>PDFや写真の明細は、残高のつながりと合計を確かめ、合わなければ印を付ける</li><li>領収書の日付は、今日より後か、一昨年より前の年なら空ける</li><li>口座は、資産か負債の科目か、個人のお金(事業主借)。個人の口座に入ったお金は、事業主貸にする。決めるまで仕分けられない</li><li>1行が下書き1件になる。日付と金額は変えない</li><li>締めた年と、使い始める前の年の行は除く</li><li>一度だけ仕分けられる。下書きを全部却下すれば、もう一度できる</li></ul></td></tr>
 <tr><td>チャット<br><code>Chat</code></td><td><ul><li>最初に頼んだことの1行目が、題名になる。題名は変えられる</li><li>言葉は足すだけで、直したり消したりしない</li></ul></td></tr>
@@ -69,7 +69,7 @@ td ul{margin:0;padding-left:1.2em}
 <tr><td><code>OpeningRepository</code></td><td><code>opening</code> 取り出す。保存は<code>EntryRepository</code>の<code>append</code></td></tr>
 <tr><td><code>RatioRepository</code></td><td><code>ratios</code> その年の割合を取り出す、<code>set_ratio</code> 決める</td></tr>
 <tr><td><code>StockRepository</code></td><td><code>stock</code> その年の在庫を取り出す、<code>set_stock</code> 決める</td></tr>
-<tr><td><code>WatchRepository</code></td><td><code>watch</code> 決めたことを取り出す、<code>set_watch</code> 決める</td></tr>
+<tr><td><code>WatchRepository</code></td><td><code>watch</code> 決めたことを取り出す、<code>hidden</code> 出さないものの一覧、<code>set_watch</code> 決める</td></tr>
 <tr><td><code>DistinctRepository</code></td><td><code>distinct</code> 決めた組を取り出す、<code>set_distinct</code> 決める</td></tr>
 <tr><td><code>SourceRepository</code></td><td><code>find_source</code> 番号で取り出す、<code>same_source</code> 同じファイルを探す、<code>save_source</code> 保存する、<code>delete_source</code> 一覧から外す</td></tr>
 <tr><td><code>ChatRepository</code></td><td><code>find_chat</code> 番号で取り出す、<code>save_chat</code> 増えた言葉と題名を保存する</td></tr>

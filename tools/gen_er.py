@@ -20,6 +20,8 @@ for name, body in re.findall(r"CREATE TABLE (\w+) \((.*?)\n\) STRICT;", SQL, re.
     notes[name] = dict(re.findall(r"^  (\w+)\s+(?:TEXT|INTEGER)\b.*?-- (.+)$", body, re.M))
 for name, col, note in re.findall(r"^ALTER TABLE (\w+) ADD COLUMN (\w+) .*?; -- (.+)$", SQL, re.M):
     notes[name][col] = note
+for name, col in re.findall(r"^ALTER TABLE (\w+) DROP COLUMN (\w+);", SQL, re.M):
+    del notes[name][col]
 for old, new in re.findall(r"^ALTER TABLE (\w+) RENAME TO (\w+);$", SQL, re.M):  # 作り直した表
     notes[new] = notes.pop(old)
 db = sqlite3.connect(":memory:"); db.executescript(SQL)

@@ -1,7 +1,8 @@
 //! ミスチェックの、表記ゆれと二重登録。
 use super::{App, day, list, yen};
-use crate::ui::{self, Data};
-use application::{Double, DoubleView, Ledger, Mistakes, Month, Recurring, Result, Typo, TypoView};
+use crate::ui::{self, Data, Kept};
+use application::{Double, DoubleView, Ledger, Mistakes, Month, Recurring, RecurringKey, Result, Typo, TypoView};
+use slint::SharedString;
 use std::{
     rc::Rc,
     time::{Duration, Instant},
@@ -18,14 +19,17 @@ pub struct Desk {
 /// 直前にしたこと。元に戻すときに使う
 pub enum Deed {
     Aligned(Typo),
-    KeptTypo(Typo),
+    /// 「このままでいい」。`false` なら、除外済みから戻した
+    KeptTypo(Typo, bool),
     /// 消した仕訳の番号
     Removed(i64),
-    KeptDouble(Double),
+    KeptDouble(Double, bool),
     /// 抜けていた月に入れた仕訳の番号
     Filled(i64),
-    /// 「この月はなし」か「もう見張らない」
-    Excused(Recurring, Month),
+    /// 「この月はなし」。`false` なら、抜けに戻した
+    Skipped(Recurring, Month, bool),
+    /// 「この行を出さない」。`false` なら、除外済みから戻した
+    Hidden(RecurringKey, bool),
 }
 
 /// 知らせる言葉と、元に戻せること
@@ -42,11 +46,12 @@ impl Deed {
     fn undo(&self, ledger: &mut Ledger) -> Result<()> {
         match self {
             Self::Aligned(typo) => ledger.undo_align(typo),
-            Self::KeptTypo(typo) => ledger.keep_typo(typo, false),
+            Self::KeptTypo(typo, keep) => ledger.keep_typo(typo, !keep),
             Self::Removed(no) => ledger.restore(*no),
-            Self::KeptDouble(double) => ledger.keep_double(double, false),
+            Self::KeptDouble(double, keep) => ledger.keep_double(double, !keep),
             Self::Filled(no) => ledger.remove(*no, 1, ""),
-            Self::Excused(item, month) => ledger.resume_watching(item, *month),
+            Self::Skipped(item, month, skip) => ledger.skip_month(item, *month, !skip),
+            Self::Hidden(key, hide) => ledger.hide_item(key, !hide),
         }
     }
 }
@@ -70,8 +75,48 @@ pub fn show(app: &App, data: &Data) -> Result<()> {
     let found = app.ledger.borrow().mistakes(app.year.get())?;
     data.set_typos(list(found.typos.iter().map(typo)));
     data.set_doubles(list(found.doubles.iter().map(double)));
+    let hidden = app.recurrings.borrow();
+    let typos = found.kept_typos.iter().map(|t| Kept {
+        kind: 0,
+        name: format!("{} と {}", t.name, t.right).into(),
+        reason: SharedString::default(),
+    });
+    let doubles = found.kept_doubles.iter().filter_map(|d| {
+        let first = &d.entries.first()?.item;
+        let names: Vec<_> = d.entries.iter().map(|b| b.item.summary.as_str()).collect();
+        let reason = format!("{}　{}円", day(&first.date.to_string()), yen(first.amount));
+        Some(Kept { kind: 1, name: names.join(" と ").into(), reason: reason.into() })
+    });
+    let rows = hidden.hidden.iter().map(|h| Kept { kind: 2, name: (&h.name).into(), reason: (&h.accounts).into() });
+    data.set_kept(list(typos.chain(doubles).chain(rows)));
+    let counts = [found.kept_typos.len(), found.kept_doubles.len(), hidden.hidden.len()];
+    data.set_kept_counts(list(counts.map(|n| n as i32)));
     app.mistakes.borrow_mut().shown = found;
     Ok(())
+}
+
+/// 除外済みの `i` 番目を、要確認に戻す。並びは [`show`] と同じ
+fn put_back(app: &App, i: usize) -> Option<Told> {
+    let desk = app.mistakes.borrow();
+    if desk.hurried() {
+        return None;
+    }
+    let (typos, doubles) = (&desk.shown.kept_typos, &desk.shown.kept_doubles);
+    let deed = if let Some(typo) = typos.get(i) {
+        Deed::KeptTypo(typo.clone(), false)
+    } else if let Some(double) = doubles.get(i - typos.len()) {
+        Deed::KeptDouble(double.clone(), false)
+    } else {
+        Deed::Hidden(app.recurrings.borrow().hidden.get(i - typos.len() - doubles.len())?.key.clone(), false)
+    };
+    let mut ledger = app.ledger.borrow_mut();
+    let done = match &deed {
+        Deed::KeptTypo(typo, keep) => ledger.keep_typo(typo, *keep),
+        Deed::KeptDouble(double, keep) => ledger.keep_double(double, *keep),
+        Deed::Hidden(key, hide) => ledger.hide_item(key, *hide),
+        _ => return None,
+    };
+    Some(done.map(|()| ("要確認に戻しました".into(), Some(deed))))
 }
 
 /// したことか、できなかった理由を知らせて、帳簿を読み直す
@@ -115,7 +160,7 @@ pub fn wire(app: &Rc<App>, data: &Data) {
     }));
     data.on_keep_typo(on_typo(|ledger, typo| {
         ledger.keep_typo(&typo, true)?;
-        Ok((format!("「{}」と「{}」は別のものにしました", typo.name, typo.right), Some(Deed::KeptTypo(typo))))
+        Ok((format!("「{}」と「{}」を除外しました", typo.name, typo.right), Some(Deed::KeptTypo(typo, true))))
     }));
     let pick = |a: &App, i: i32| {
         let desk = a.mistakes.borrow();
@@ -133,8 +178,13 @@ pub fn wire(app: &Rc<App>, data: &Data) {
         let kept = a.ledger.borrow_mut().keep_double(&double, true);
         tell(
             &a,
-            kept.map(|()| (format!("{}件は別のものにしました", double.entries.len()), Some(Deed::KeptDouble(double)))),
+            kept.map(|()| (format!("{}件を除外しました", double.entries.len()), Some(Deed::KeptDouble(double, true)))),
         );
+    });
+    let a = app.clone();
+    data.on_unkeep(move |i| {
+        let Some(told) = usize::try_from(i).ok().and_then(|i| put_back(&a, i)) else { return };
+        tell(&a, told);
     });
     let a = app.clone();
     data.on_undo_mistake(move || {

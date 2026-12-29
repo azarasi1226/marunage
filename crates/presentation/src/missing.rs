@@ -4,10 +4,10 @@ use super::{
     mistake::{Deed, tell},
     yen,
 };
-use crate::ui::{Data, Rule};
+use crate::ui::{Data, Entry, Leg, Rule};
 use application::{Date, Ledger, Month, MonthState, Recurring, RecurringView, Recurrings, Result};
 use slint::SharedString;
-use std::{cmp::Ordering, rc::Rc};
+use std::{cell::RefCell, cmp::Ordering, rc::Rc};
 
 /// その年の、決まって来るものと抜け
 pub fn find(app: &App, ledger: &Ledger, year: u16) -> Result<Recurrings> {
@@ -43,42 +43,73 @@ pub fn show(app: &App, data: &Data) -> Result<()> {
         Ordering::Greater => 0,
     });
     data.set_rules(list(all.items.iter().map(row)));
-    *app.recurrings.borrow_mut() = all.items;
+    *app.recurrings.borrow_mut() = all;
     Ok(())
 }
 
 /// 押された行と月
 fn at(app: &App, row: i32, month: i32) -> Option<(Recurring, Month)> {
     let all = app.recurrings.borrow();
-    let r = all.get(usize::try_from(row).ok()?)?;
+    let r = all.items.get(usize::try_from(row).ok()?)?;
     Some((r.item.clone(), r.months.get(usize::try_from(month).ok()?)?.month))
 }
 
-pub fn wire(app: &Rc<App>, data: &Data) {
-    let a = app.clone();
-    data.on_fill_month(move |row, month, date, amount| {
-        let Some((item, month)) = at(&a, row, month) else { return SharedString::default() };
-        let filled = a.ledger.borrow_mut().fill_month(&item, a.year.get(), &date, &amount);
-        match filled {
-            Ok(no) => {
-                let text = format!("「{}」の{}月分を帳簿に入れました", item.name, month.number());
-                tell(&a, Ok((text, Some(Deed::Filled(no)))));
-                SharedString::default()
-            }
-            Err(e) => e.to_string().into(),
-        }
+/// 仕訳の画面の入力欄に、日付、摘要、科目を入れておく。金額は、いつも同じときだけ入れる
+fn prepare(app: &App, item: &Recurring, month: Month) -> Result<()> {
+    let date = day(&item.date(month)?.to_string());
+    let side = |ids: &[i64]| {
+        // 科目が分かれていると、いくらずつかは分からない
+        let amount = if item.steady && ids.len() == 1 { yen(item.last.amount) } else { SharedString::default() };
+        list(ids.iter().map(|id| Leg { account: app.index(*id), amount: amount.clone() }).collect::<Vec<_>>())
+    };
+    app.with(|_, data| {
+        data.invoke_open_entry(Entry::default());
+        data.set_entry(Entry {
+            date,
+            summary: item.summary(month).into(),
+            partner: (&item.last.partner).into(),
+            ..Default::default()
+        });
+        data.set_debits(side(&item.last.debits));
+        data.set_credits(side(&item.last.credits));
+        data.set_amount_first(true);
+        data.set_dirty(true);
     });
-    // 知らせる言葉は、名前と月のあとに続ける
-    let decide = |f: fn(&mut Ledger, &Recurring, Month) -> Result<()>, words: &'static str, undo: bool| {
+    Ok(())
+}
+
+pub fn wire(app: &Rc<App>, data: &Data) {
+    let going = Rc::new(RefCell::new(None));
+    let (a, go) = (app.clone(), going.clone());
+    data.on_enter_month(move |row, month| {
+        let Some((item, month)) = at(&a, row, month) else { return };
+        if let Err(e) = prepare(&a, &item, month) {
+            a.with(|_, data| data.set_entry_error(e.to_string().into()));
+        }
+        *go.borrow_mut() = Some((item.name, month));
+    });
+    let a = app.clone();
+    data.on_month_entered(move || {
+        let Some((name, month)) = going.borrow_mut().take() else { return };
+        a.with(|_, data| data.set_entry_notice("".into()));
+        let text = format!("「{name}」の{}月分を帳簿に入れました", month.number());
+        tell(&a, Ok((text, Some(Deed::Filled(a.entered.get())))));
+    });
+    let skip = |skip: bool, words: &'static str| {
         let a = app.clone();
         move |row, month| {
             let Some((item, month)) = at(&a, row, month) else { return };
-            let done = f(&mut a.ledger.borrow_mut(), &item, month);
+            let done = a.ledger.borrow_mut().skip_month(&item, month, skip);
             let text = format!("「{}」の{}月{words}", item.name, month.number());
-            tell(&a, done.map(|()| (text, undo.then_some(Deed::Excused(item, month)))));
+            tell(&a, done.map(|()| (text, Some(Deed::Skipped(item, month, skip)))));
         }
     };
-    data.on_skip_month(decide(Ledger::skip_month, "は、なしにしました", true));
-    data.on_stop_rule(decide(Ledger::stop_watching, "から後は、見張りません", true));
-    data.on_resume_rule(decide(Ledger::resume_watching, "を、抜けに戻しました", false));
+    data.on_skip_month(skip(true, "は、なしにしました"));
+    data.on_resume_month(skip(false, "を、抜けに戻しました"));
+    let a = app.clone();
+    data.on_hide_rule(move |row| {
+        let Some((item, _)) = at(&a, row, 0) else { return };
+        let done = a.ledger.borrow_mut().hide_item(&item.key, true);
+        tell(&a, done.map(|()| (format!("「{}」は、もう出しません", item.name), Some(Deed::Hidden(item.key, true)))));
+    });
 }

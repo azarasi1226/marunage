@@ -15,7 +15,7 @@ component Side inherits VerticalLayout {
     for leg[i] in root.legs: HorizontalLayout {
         spacing: 6px;
         AccountSelect { horizontal-stretch: 1; preferred-width: 0px; account: leg.account; chosen(id) => { leg.account = id; Data.dirty = true; } }
-        LineEdit { width: 92px; horizontal-alignment: right; text <=> leg.amount; edited(t) => { Data.type-amount(root.side, i, t); } accepted => { root.accepted(); } }
+        LineEdit { width: 92px; horizontal-alignment: right; text <=> leg.amount; edited(t) => { Data.type-amount(root.side, i, t); } accepted => { root.accepted(); } init => { if Data.amount-first && root.side == 0 && i == 0 { self.focus(); self.select-all(); } } }
         if root.legs.length > 1: Rectangle {
             width: 20px;
             border-radius: 4px;

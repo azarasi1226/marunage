@@ -1,6 +1,6 @@
 // ミスかもしれないものを見つける。表記ゆれ、二重登録、抜け漏れ
 import { ScrollView } from "std-widgets.slint";
-import { Theme, Label, Sub, Row, Line, Center, Button, LineEdit } from "parts.slint";
+import { Theme, Label, Sub, Row, Line, Center, Button, LineEdit, Bar, Tabs } from "parts.slint";
 import { Data } from "data.slint";
 
 // 摘要。違う文字だけに色を付ける
@@ -19,42 +19,101 @@ component Spelling inherits HorizontalLayout {
     Sub { text: root.count + "件"; }
 }
 
-component Heading inherits Label {
-    height: 34px;
-    font-weight: 700;
+// 主な操作ではないもの。枠を付けず、乗せたときだけ目立たせる
+component Quiet inherits Rectangle {
+    in property <string> text;
+    callback clicked();
+    width: 112px;
+    height: 32px;
+    border-radius: 4px;
+    background: area.has-hover ? Theme.panel : transparent;
+    accessible-role: button;
+    accessible-label: text;
+    accessible-action-default => { root.clicked(); }
+    Text { text: root.text; color: area.has-hover ? Theme.ink : Theme.sub; font-size: 14px; }
+    area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
+
+// 見出しと、その件数
+component Heading inherits HorizontalLayout {
+    in property <string> text;
+    in property <int> count;
+    height: 38px;
+    spacing: 8px;
+    alignment: start;
+    Label { text: root.text; font-weight: 700; }
+    if root.count > 0: Sub { text: root.count; }
+}
+
+// もう知らせないもののうち、1種類
+component Kept inherits VerticalLayout {
+    in property <string> text;
+    in property <int> kind;
+    in property <bool> first;
+    padding: 20px;
+    padding-top: first ? 20px : 52px;
+    padding-bottom: 0px;
+    Heading { text: root.text; count: Data.kept-counts[root.kind]; }
+    Line { }
+    for k[i] in Data.kept: VerticalLayout {
+        if k.kind == root.kind: Row {
+            Label { text: k.name; min-width: 0px; horizontal-stretch: 1; }
+            Sub { text: k.reason; }
+            Center { Quiet { width: 60px; text: "戻す"; clicked => { Data.unkeep(i); } } }
+        }
+    }
+}
+
+// 主な操作。どの行でも同じ幅にして、縦にそろえる
+component Main inherits Button { width: 132px; }
 
 export component MissingPage inherits VerticalLayout {
     // 選んでいるます
     property <int> picked: -1;
     property <int> month;
-    property <string> date;
-    property <string> amount;
-    property <string> error;
+    callback enter(int, int); // 行と月。仕訳の画面の入力欄に移る
+    in-out property <length> place; // 移る前に見ていたところ
     property <bool> any: Data.rules.length + Data.typos.length + Data.doubles.length > 0;
+    property <int> tab;
+    property <int> kept: Data.closed ? 0 : Data.kept.length;
+    property <bool> list: root.tab == 1 && root.kept > 0;
+    changed kept => { if root.kept == 0 { root.tab = 0; } }
+    changed tab => { root.picked = -1; }
     property <int> year: Data.year;
     changed year => { root.picked = -1; }
+    // 行を選んだときは、月は -1。同じところをもう一度押すと閉じる
     function pick(i: int, m: int) {
+        if root.picked == i && root.month == m { root.picked = -1; return; }
         root.picked = i;
         root.month = m;
-        root.date = Data.rules[i].dates[m];
-        root.amount = Data.rules[i].steady ? Data.rules[i].amount : "";
-        root.error = "";
     }
-    if !root.any: Center {
+    if root.kept > 0: Bar {
+        side: 8px;
+        Tabs { names: ["要確認 " + (Data.typos.length + Data.doubles.length + Data.missing), "除外済み " + root.kept]; current <=> root.tab; }
+    }
+    if !root.any && !root.list: Center {
         vertical-stretch: 1;
         spacing: 8px;
         Label { text: "ミスはありません"; horizontal-alignment: center; }
         if !Data.closed: Sub { text: "同じ支払いが3回入ると、抜け漏れも見張ります"; horizontal-alignment: center; }
     }
-    if root.any: ScrollView {
+    if root.any || root.list: scroll := ScrollView {
         vertical-stretch: 1;
+        // 仕訳を入れて戻ったら、前に見ていたところから
+        back := Timer {
+            interval: 20ms;
+            running: root.place < 0px;
+            triggered => { scroll.content-y = max(root.place, min(0px, scroll.height - scroll.content-height)); root.place = 0px; }
+        }
         VerticalLayout {
             alignment: start;
-            if Data.typos.length > 0: VerticalLayout {
+            if root.list && Data.kept-counts[0] > 0: Kept { text: "表記ゆれ"; kind: 0; first: true; }
+            if root.list && Data.kept-counts[1] > 0: Kept { text: "二重登録"; kind: 1; first: Data.kept-counts[0] == 0; }
+            if root.list && Data.kept-counts[2] > 0: Kept { text: "抜け漏れ"; kind: 2; first: Data.kept-counts[0] + Data.kept-counts[1] == 0; }
+            if !root.list && Data.typos.length > 0: VerticalLayout {
                 padding: 20px;
                 padding-bottom: 0px;
-                Heading { text: "表記ゆれ"; }
+                Heading { text: "表記ゆれ"; count: Data.typos.length; }
                 Line { }
                 for t[i] in Data.typos: Row {
                     height: 62px;
@@ -64,44 +123,41 @@ export component MissingPage inherits VerticalLayout {
                         Spelling { head: t.head; body: t.was; tail: t.tail; count: t.few; ink: Theme.remove; fill: Theme.remove-bg; }
                         Spelling { head: t.head; body: t.now; tail: t.tail; count: t.many; ink: Theme.add; fill: Theme.add-bg; }
                     }
-                    Center { Button { text: "下にそろえる"; clicked => { Data.align-typo(i); } } }
-                    Center { Button { text: "別のもの"; clicked => { Data.keep-typo(i); } } }
+                    Center { Main { text: "下にそろえる"; clicked => { Data.align-typo(i); } } }
+                    Center { Quiet { text: "このままでいい"; clicked => { Data.keep-typo(i); } } }
                 }
             }
-            if Data.doubles.length > 0: VerticalLayout {
+            if !root.list && Data.doubles.length > 0: VerticalLayout {
                 padding: 20px;
+                padding-top: Data.typos.length > 0 ? 52px : 20px;
                 padding-bottom: 0px;
-                Heading { text: "二重登録"; }
+                Heading { text: "二重登録"; count: Data.doubles.length; }
                 Line { }
+                // 日付、金額、科目はどれも同じなので、1回だけ書く
                 for d[i] in Data.doubles: Row {
-                    height: d.entries.length * 40px + 8px;
+                    height: d.entries.length * 38px + 16px;
+                    Sub { text: d.entries[0].date; width: 44px; }
+                    Center { Rectangle { width: 2px; height: d.entries.length * 38px - 10px; border-radius: 1px; background: Theme.line; } }
                     Center {
                         horizontal-stretch: 1;
-                        spacing: 6px;
-                        for e[n] in d.entries: HorizontalLayout {
-                            spacing: 12px;
-                            height: 34px;
-                            Sub { text: e.date; width: 44px; }
-                            Label { text: e.name; horizontal-stretch: 1; min-width: 0px; }
-                            Sub { text: e.accounts; min-width: 0px; }
-                            Label { text: e.amount; horizontal-alignment: right; }
-                            Center { Button { text: "消す"; clicked => { Data.remove-double(i, n); } } }
-                        }
+                        min-width: 0px;
+                        for e in d.entries: Label { height: 38px; text: e.name; min-width: 0px; }
                     }
-                    Center { Button { text: "別のもの"; clicked => { Data.keep-double(i); } } }
+                    Sub { text: d.entries[0].accounts; min-width: 0px; }
+                    Label { text: d.entries[0].amount; horizontal-alignment: right; }
+                    Center { for e[n] in d.entries: Center { height: 38px; Main { text: "この仕訳を消す"; clicked => { Data.remove-double(i, n); } } } }
+                    Center { Quiet { text: "このままでいい"; clicked => { Data.keep-double(i); } } }
                 }
             }
-            if Data.rules.length > 0: VerticalLayout { padding: 20px; padding-bottom: 0px; Heading { text: "抜け漏れ"; } }
-            if Data.rules.length > 0: Rectangle {
-                // まだ来ていない月。灰色にして、左の端に線を引く
-                shade := Rectangle {
-                    visible: Data.begun-months < 12;
-                    x: parent.width - 20px - 12px - 455px + Data.begun-months * 38px;
-                    y: 0px;
-                    width: parent.width - 20px - self.x;
-                    height: rows.preferred-height - 20px;
-                    background: Theme.sub.with-alpha(0.14);
+            if !root.list && Data.rules.length > 0: VerticalLayout {
+                padding: 20px;
+                padding-top: Data.typos.length + Data.doubles.length > 0 ? 52px : 20px;
+                padding-bottom: 0px;
+                HorizontalLayout {
+                    Heading { text: "抜け漏れ"; count: Data.missing; horizontal-stretch: 1; }
                 }
+            }
+            if !root.list && Data.rules.length > 0: Rectangle {
                 rows := VerticalLayout {
                     alignment: start;
                     padding: 20px;
@@ -122,63 +178,106 @@ export component MissingPage inherits VerticalLayout {
                             }
                         }
                     }
-                    for r[i] in Data.rules: Row {
-                        height: 58px;
-                        Center {
-                            horizontal-stretch: 1;
-                            min-width: 130px;
-                            Label { text: r.name; }
-                            Sub { text: r.accounts; }
-                        }
-                        HorizontalLayout {
-                            spacing: 2px;
-                            for s[m] in r.months: Center {
-                                Rectangle {
-                                    property <bool> chosen: root.picked == i && root.month == m;
-                                    width: 36px;
-                                    height: 36px;
-                                    border-radius: 4px;
-                                    border-width: chosen ? 2px : 0px;
-                                    border-color: s == 5 ? Theme.sub : Theme.remove;
-                                    background: s == 1 ? Theme.add-bg : s == 2 ? Theme.change-bg : s == 3 ? Theme.remove-bg : transparent;
-                                    if s == 1: Path {
-                                        accessible-role: image;
-                                        accessible-label: "済";
-                                        width: 24px;
-                                        height: 24px;
-                                        viewbox-width: 24;
-                                        viewbox-height: 24;
-                                        commands: "M 7.5 12.5 L 10.5 15.5 L 16.5 9";
-                                        stroke: Theme.add;
-                                        stroke-width: 1.6px;
-                                    }
-                                    if s != 1: Text {
-                                        text: s == 2 ? "承認\n待ち" : s == 3 ? "抜け" : s == 5 ? "なし" : "";
-                                        font-size: s == 2 ? 11px : 12px;
-                                        horizontal-alignment: center;
-                                        font-weight: s == 3 ? 700 : 400;
-                                        color: s == 2 ? Theme.change : s == 3 ? Theme.remove : Theme.sub;
-                                    }
-                                    TouchArea {
-                                        enabled: s == 2 || ((s == 3 || s == 5) && !Data.closed);
-                                        mouse-cursor: self.enabled ? pointer : default;
-                                        clicked => {
-                                            if s == 2 { Data.open-draft(i, m); } else { root.pick(i, m); }
+                    for r[i] in Data.rules: VerticalLayout {
+                        Row {
+                            property <bool> editing: root.picked == i && !Data.closed;
+                            clickable: !Data.closed;
+                            selected: editing && root.month < 0;
+                            clicked => { root.pick(i, -1); }
+                            height: 58px + (editing ? 44px : 0px);
+                            VerticalLayout {
+                                HorizontalLayout {
+                                    height: 58px;
+                                    spacing: 12px;
+                            Center {
+                                horizontal-stretch: 1;
+                                min-width: 130px;
+                                Label { text: r.name; }
+                                Sub { text: r.accounts; }
+                            }
+                            HorizontalLayout {
+                                spacing: 2px;
+                                for s[m] in r.months: Center {
+                                    Rectangle {
+                                        property <bool> chosen: root.picked == i && root.month == m;
+                                        width: 36px;
+                                        height: 36px;
+                                        border-radius: 4px;
+                                        border-width: chosen ? 2px : 0px;
+                                        border-color: s == 5 ? Theme.sub : Theme.remove;
+                                        background: s == 2 && cell.has-hover ? Theme.change-bg : s == 3 ? Theme.remove-bg : transparent;
+                                        if s == 1: Path {
+                                            accessible-role: image;
+                                            accessible-label: "済";
+                                            width: 24px;
+                                            height: 24px;
+                                            viewbox-width: 24;
+                                            viewbox-height: 24;
+                                            commands: "M 7.5 12.5 L 10.5 15.5 L 16.5 9";
+                                            stroke: Theme.add;
+                                            stroke-width: 1.6px;
                                         }
+                                        if s != 1: Text {
+                                            text: s == 2 ? "承認\n待ち" : s == 3 ? "抜け" : s == 5 ? "なし" : "";
+                                            font-size: s == 2 ? 11px : 12px;
+                                            horizontal-alignment: center;
+                                            font-weight: s == 3 ? 700 : 400;
+                                            color: s == 2 ? Theme.change : s == 3 ? Theme.remove : Theme.sub;
+                                        }
+                                        cell := TouchArea {
+                                            enabled: s == 2 || ((s == 3 || s == 5) && !Data.closed);
+                                            mouse-cursor: self.enabled ? pointer : default;
+                                            clicked => {
+                                                if s == 2 { Data.open-draft(i, m); } else { root.pick(i, m); }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                                }
+                                if editing: form := FocusScope {
+                                    property <bool> excused: root.month >= 0 && r.months[root.month] == 5;
+                                    height: 44px;
+                                    key-pressed(e) => {
+                                        if e.text == Key.Escape { root.picked = -1; return accept; }
+                                        return reject;
+                                    }
+                                    init => { form.focus(); }
+                                    // 画面の下にはみ出すなら、見えるところまで送る
+                                    look := Timer {
+                                        interval: 20ms;
+                                        running: true;
+                                        triggered => {
+                                            look.running = false;
+                                            scroll.content-y -= max(0px, form.absolute-position.y + form.height - scroll.absolute-position.y - scroll.height);
+                                        }
+                                    }
+                                    HorizontalLayout {
+                                        padding-bottom: 10px;
+                                        spacing: 6px;
+                                        if root.month < 0: Center { Button { text: "この行を出さない"; clicked => { root.picked = -1; Data.hide-rule(i); } } }
+                                        if root.month >= 0: Center { Button { text: "仕訳を入れる"; primary: true; init => { self.focus(); } clicked => { root.place = scroll.content-y; root.enter(i, root.month); } } }
+                                        if root.month >= 0 && !form.excused: Center { Quiet { width: 92px; text: "この月はなし"; clicked => { root.picked = -1; Data.skip-month(i, root.month); } } }
+                                        if form.excused: Center { Quiet { width: 92px; text: "抜けに戻す"; clicked => { root.picked = -1; Data.resume-month(i, root.month); } } }
+                                        Rectangle { horizontal-stretch: 1; }
                                     }
                                 }
                             }
                         }
                     }
                 }
-                if Data.begun-months < 12: Rectangle {
-                    x: shade.x - 1px;
+                // まだ来ていない月。灰色を重ねて、今月の終わりに線を引く。選んだ行でも見えるように、行の前に置く
+                shade := Rectangle {
+                    visible: Data.begun-months < 12;
+                    x: parent.width - 20px - 12px - 455px + Data.begun-months * 38px;
                     y: 0px;
-                    width: 2px;
-                    height: shade.height;
-                    background: Theme.accent;
+                    width: parent.width - 20px - self.x;
+                    height: rows.preferred-height - 20px;
+                    background: Theme.sub.with-alpha(0.14);
+                    Rectangle { x: -1px; width: 2px; background: Theme.accent; }
                 }
             }
+            Rectangle { height: 20px; }
         }
     }
     if Data.mistake-notice != "": Rectangle {
@@ -189,46 +288,7 @@ export component MissingPage inherits VerticalLayout {
             padding-right: 20px;
             spacing: 12px;
             Label { text: Data.mistake-notice; color: Theme.accent; horizontal-alignment: right; horizontal-stretch: 1; min-width: 0px; }
-            if Data.mistake-undo: Center { Button { text: "元に戻す"; clicked => { Data.undo-mistake(); } } }
-        }
-        Rectangle { y: 0; height: 1px; background: Theme.line; }
-    }
-    if root.picked >= 0 && !Data.closed: panel := Rectangle {
-        property <bool> excused: Data.rules[root.picked].months[root.month] == 5;
-        property <int> at: root.picked * 12 + root.month;
-        function ready() { amount.focus(); amount.select-all(); }
-        changed at => { self.ready(); }
-        init => { self.ready(); }
-        height: box.preferred-height;
-        background: Theme.side;
-        box := VerticalLayout {
-            padding: 14px;
-            padding-left: 20px;
-            padding-right: 20px;
-            spacing: 8px;
-            if root.error != "": Label { text: root.error; color: Theme.remove; font-weight: 700; horizontal-alignment: right; }
-            HorizontalLayout {
-                height: 36px;
-                spacing: 10px;
-                Label { text: Data.rules[root.picked].name + " " + (root.month + 1) + "月"; font-weight: 700; horizontal-stretch: 1; min-width: 0px; }
-                Center { Rectangle { width: 80px; height: 34px; LineEdit { width: 100%; text <=> root.date; placeholder-text: "日付"; accepted => { add.clicked(); } } } }
-                Center { Rectangle { width: 120px; height: 34px; amount := LineEdit { width: 100%; text <=> root.amount; placeholder-text: "金額"; horizontal-alignment: right; accepted => { add.clicked(); } } } }
-                Center {
-                    add := Button {
-                        text: "帳簿に入れる";
-                        primary: true;
-                        enabled: root.amount != "" && root.date != "";
-                        clicked => {
-                            root.error = Data.fill-month(root.picked, root.month, root.date, root.amount);
-                            if root.error == "" { root.picked = -1; }
-                        }
-                    }
-                }
-                if !panel.excused: Center { Button { text: "この月はなし"; clicked => { Data.skip-month(root.picked, root.month); root.picked = -1; } } }
-                if !panel.excused: Center { Button { text: "もう見張らない"; clicked => { Data.stop-rule(root.picked, root.month); root.picked = -1; } } }
-                if panel.excused: Center { Button { text: "抜けに戻す"; clicked => { Data.resume-rule(root.picked, root.month); root.picked = -1; } } }
-                Center { Button { text: "やめる"; clicked => { root.picked = -1; } } }
-            }
+            if Data.mistake-undo: Center { Button { text: "元に戻す"; clicked => { root.picked = -1; Data.undo-mistake(); } } }
         }
         Rectangle { y: 0; height: 1px; background: Theme.line; }
     }

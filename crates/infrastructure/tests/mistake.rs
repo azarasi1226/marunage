@@ -44,8 +44,12 @@ fn spellings_are_aligned_and_put_back() {
 
     let again = l.mistakes(2027).unwrap().typos.remove(0).typo;
     l.keep_typo(&again, true).unwrap();
-    assert!(l.mistakes(2027).unwrap().typos.is_empty());
-    l.keep_typo(&again, false).unwrap();
+    let mut found = l.mistakes(2027).unwrap();
+    assert!(found.typos.is_empty());
+    // 除外済みから戻す
+    let kept = found.kept_typos.remove(0);
+    assert_eq!((kept.name.as_str(), kept.right.as_str()), ("ChatGPT", "ChatGTP"));
+    l.keep_typo(&kept, false).unwrap();
     assert_eq!(l.mistakes(2027).unwrap().typos.len(), 1);
     l.close(2026).unwrap();
     l.close(2027).unwrap();
@@ -67,7 +71,12 @@ fn doubles_are_removed_or_kept() {
     l.restore(second).unwrap();
     assert_eq!(l.mistakes(2027).unwrap().doubles.len(), 1);
     l.keep_double(&found.double, true).unwrap();
-    assert!(l.mistakes(2027).unwrap().doubles.is_empty());
-    l.keep_double(&found.double, false).unwrap();
+    let mut view = l.mistakes(2027).unwrap();
+    assert!(view.doubles.is_empty());
+    // 除外済みから戻す
+    let kept = view.kept_doubles.remove(0);
+    assert_eq!(kept.entries.iter().map(|b| b.no).collect::<Vec<_>>(), [first, second]);
+    assert!(l.mistakes(2026).unwrap().kept_doubles.is_empty());
+    l.keep_double(&kept, false).unwrap();
     assert_eq!(l.mistakes(2027).unwrap().doubles.len(), 1);
 }

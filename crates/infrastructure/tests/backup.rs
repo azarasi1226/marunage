@@ -206,3 +206,24 @@ fn drafts_and_books_survive_the_rebuilding() {
     assert!(db.execute("DELETE FROM drafts WHERE id=1", []).is_err());
     assert!(all(&db, "SELECT name FROM sqlite_schema WHERE name LIKE '%recurring%' OR name LIKE 'saved%'").is_empty());
 }
+
+#[test]
+fn things_no_longer_watched_become_hidden() {
+    let dir = Folder::new("hidden");
+    let db = rusqlite::Connection::open(dir.0.join("ledger.db")).unwrap();
+    let mut files: Vec<_> = std::fs::read_dir("migrations").unwrap().map(|f| f.unwrap().path()).collect();
+    files.sort();
+    files.iter().take(18).for_each(|f| db.execute_batch(&std::fs::read_to_string(f).unwrap()).unwrap());
+    db.execute_batch(
+        "PRAGMA user_version=18; PRAGMA foreign_keys=ON;
+         INSERT INTO watches (id, name, accounts, stopped) VALUES (1,'電気代','23/10','2027-03'), (2,'ガス代','23/10',NULL);
+         INSERT INTO watch_skips (watch_id, month) VALUES (2,'2027-05');",
+    )
+    .unwrap();
+    drop(db);
+    drop(open(&dir.0));
+    let db = rusqlite::Connection::open(dir.0.join("ledger.db")).unwrap();
+    let read = |sql: &str| -> String { db.query_row(sql, [], |r| r.get(0)).unwrap() };
+    assert_eq!(read("SELECT group_concat(name || hidden) FROM (SELECT * FROM watches ORDER BY id)"), "電気代1,ガス代0");
+    assert_eq!(read("SELECT watch_id || month FROM watch_skips"), "22027-05");
+}

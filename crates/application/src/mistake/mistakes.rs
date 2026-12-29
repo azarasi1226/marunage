@@ -24,6 +24,10 @@ pub struct DoubleView {
 pub struct Mistakes {
     pub typos: Vec<TypoView>,
     pub doubles: Vec<DoubleView>,
+    /// 「このままでいい」と決めた表記ゆれ。仕訳は入っていない
+    pub kept_typos: Vec<Typo>,
+    /// 「このままでいい」と決めた、その年の二重登録
+    pub kept_doubles: Vec<Double>,
 }
 
 /// その年の、表記ゆれと二重登録。締めた年は直せないので、何も出さない
@@ -37,6 +41,7 @@ pub fn mistakes(
     let (accounts, distinct) = (store.accounts()?, store.distinct()?);
     // 年が変わったばかりでも、前の年の書き方と比べる
     let booked = store.booked(year - 1, year)?;
+    let kept_typos = distinct.typos(&booked);
     let typos = find_typos(&booked, year, &distinct);
     let of_year: Vec<Booked> = booked.into_iter().filter(|b| b.item.date.year() == year).collect();
     let view = |double: Double| {
@@ -46,5 +51,7 @@ pub fn mistakes(
     Ok(Mistakes {
         typos: typos.into_iter().map(|typo| TypoView { parts: typo.parts(), typo }).collect(),
         doubles: find_doubles(&of_year, &distinct).into_iter().filter_map(view).collect(),
+        kept_typos,
+        kept_doubles: distinct.doubles(&of_year),
     })
 }

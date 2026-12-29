@@ -358,7 +358,7 @@ pub(crate) fn wire(app: &Rc<App>, data: &Data) {
     });
     let a = app.clone();
     data.on_open_draft(move |row, month| {
-        let id = a.recurrings.borrow().get(row as usize).and_then(|r| r.months.get(month as usize)?.draft);
+        let id = a.recurrings.borrow().items.get(row as usize).and_then(|r| r.months.get(month as usize)?.draft);
         let mut desk = a.review.borrow_mut();
         let has = |s: &&DraftSet| s.drafts.iter().any(|d| Some(d.draft.id) == id);
         let Some(set) = desk.sets.iter().find(has).map(|s| s.id) else { return };

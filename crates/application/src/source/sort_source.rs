@@ -68,6 +68,8 @@ pub struct SortJob {
     accounts: Vec<Account>,
     past_items: Vec<PastItem>,
     past: Vec<Happened>,
+    /// 仕分ける行の、いちばん古い年
+    year: u16,
 }
 
 /// 科目の決まった下書き
@@ -94,7 +96,7 @@ where
     accounts.retain(|a| (a.shown && !a.is_auto()) || sources.iter().any(|s| s.account_id == a.id));
     // 領収書は、同じ店でも買ったものが違うので、前の科目をそのまま使わない
     let past_items = if kind == SourceKind::Receipt { vec![] } else { store.past_items()? };
-    Ok(SortJob { kind, sources, accounts, past_items, past })
+    Ok(SortJob { kind, sources, accounts, past_items, past, year: from.year() })
 }
 
 /// 下書きにする。全部できるか、何も変えないかのどちらか
@@ -210,7 +212,7 @@ impl SortJob {
         }
         // 相手の名前だけでは分からない家賃などを、日にちと金額で見分ける。摘要がそろうと、抜け漏れでも同じものになる
         text.push_str("\n決まって来るもの(摘要: 借方 / 貸方、間隔、いつもの日、前回の金額)\n");
-        for r in find_recurring(self.past.clone()) {
+        for r in find_recurring(self.past.clone(), self.year) {
             let (debits, credits) = (names(&r.key.debits), names(&r.key.credits));
             let every = if r.every == 1 { "毎月".into() } else { format!("{}か月ごと", r.every) };
             let _ = writeln!(text, "{}: {debits} / {credits}、{every}、{}日、{}円", r.name, r.day, r.last.amount);

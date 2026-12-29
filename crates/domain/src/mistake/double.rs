@@ -10,19 +10,23 @@ pub struct Double {
 
 /// 日付、金額、科目が同じ仕訳を探す。摘要は、書き方が違うことがあるので見ない
 pub fn find_doubles(booked: &[Booked], distinct: &Distinct) -> Vec<Double> {
+    alike(booked, |a, b| {
+        // 1つの明細に並ぶものは、本当に2回ある
+        let listed = a.set.is_some() && a.set == b.set;
+        !listed && !a.settled && !b.settled && !distinct.has_entries(a.no, b.no)
+    })
+}
+
+/// 日付、金額、科目が同じ仕訳のうち、`same` に合う相手がいるものをまとめる
+pub(super) fn alike(booked: &[Booked], same: impl Fn(&Booked, &Booked) -> bool) -> Vec<Double> {
     let mut groups = BTreeMap::<(Date, i64, Vec<i64>, Vec<i64>), Vec<&Booked>>::new();
     for b in booked {
         if let Some(RecurringKey { debits, credits, .. }) = RecurringKey::of(&b.item) {
             groups.entry((b.item.date, b.item.amount, debits, credits)).or_default().push(b);
         }
     }
-    let same = |a: &Booked, b: &Booked| {
-        // 1つの明細に並ぶものは、本当に2回ある
-        let listed = a.set.is_some() && a.set == b.set;
-        a.no != b.no && !listed && !a.settled && !b.settled && !distinct.has_entries(a.no, b.no)
-    };
     let read = |group: Vec<&Booked>| {
-        let hit = |a: &&&Booked| group.iter().any(|b| same(a, b));
+        let hit = |a: &&&Booked| group.iter().any(|b| a.no != b.no && same(a, b));
         let entries: Vec<Booked> = group.iter().filter(hit).map(|b| (*b).clone()).collect();
         (!entries.is_empty()).then_some(Double { entries })
     };
@@ -59,6 +63,7 @@ mod tests {
         assert_eq!(find(&all, &distinct), [[1, 2, 5]]);
         distinct.keep_double(&found[0], true);
         assert!(find(&all, &distinct).is_empty());
+        assert_eq!(distinct.doubles(&all), found);
         // あとから増えたものは、また知らせる
         all.push(booked(6, 14, "ガス代", 4902));
         assert_eq!(find(&all, &distinct), [[1, 2, 5, 6]]);

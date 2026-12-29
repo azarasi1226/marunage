@@ -1,12 +1,8 @@
 //! 抜け漏れ。
-mod fill_month;
+mod hide_item;
 mod recurrings;
-mod resume_watching;
 mod skip_month;
-mod stop_watching;
-pub(crate) use fill_month::fill_month;
+pub(crate) use hide_item::hide_item;
 pub(crate) use recurrings::recurrings;
-pub use recurrings::{HappenedQueryService, MonthView, RecurringView, Recurrings};
-pub(crate) use resume_watching::resume_watching;
+pub use recurrings::{HappenedQueryService, HiddenView, MonthView, RecurringView, Recurrings};
 pub(crate) use skip_month::skip_month;
-pub(crate) use stop_watching::stop_watching;

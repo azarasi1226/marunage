@@ -1,5 +1,5 @@
 //! 決まって来るもの。毎月の家賃や、2か月ごとの水道代。
-use crate::{Amount, Date, EntryBody, Error, Line, Month, Result, Side};
+use crate::{Date, Month, Result, text};
 use std::collections::BTreeSet;
 
 mod find;
@@ -14,6 +14,9 @@ pub use watch::Watch;
 
 /// 引き落としの日が、休みなどでずれてもよい日数
 const SLACK: i64 = 7;
+
+/// 年1回の間隔
+const YEARLY: i32 = 12;
 
 /// 帳簿にあった1件。決まって来るものを探す材料
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -63,18 +66,28 @@ impl Recurring {
             return Ok(MonthState::Came);
         }
         let expected = month > self.start && month.since(self.start) % self.every == 0;
-        Ok(if !expected || self.date(month)?.number() + SLACK >= today.number() {
+        Ok(if !expected || !self.is_over(month, today)? {
             MonthState::Blank
-        } else if watch.expects(month) {
-            MonthState::Missing
-        } else {
+        } else if watch.skipped.contains(&month) {
             MonthState::Excused
+        } else {
+            MonthState::Missing
         })
+    }
+
+    /// 来るのを待つのをやめる日を過ぎたか。年1回のものは、その月が終わるまで待つ
+    fn is_over(&self, month: Month, today: Date) -> Result<bool> {
+        let late = self.date(month)?.number() + SLACK < today.number();
+        Ok(late && (self.every != YEARLY || month < Month::of(today)))
     }
 
     /// 同じものなら、何月の分か
     pub fn month_of(&self, happened: &Happened) -> Option<Month> {
-        if RecurringKey::of(happened)? == self.key { slot(happened, self.day) } else { None }
+        if RecurringKey::of(happened)? == self.key { self.slot(happened) } else { None }
+    }
+
+    fn slot(&self, happened: &Happened) -> Option<Month> {
+        slot(happened, self.day, (self.every == YEARLY).then_some(self.start))
     }
 
     /// その月の、いつもの日
@@ -82,12 +95,12 @@ impl Recurring {
         month.day(self.day)
     }
 
-    /// 日付と金額だけを変えた仕訳を作る
-    pub fn entry(&self, date: Date, amount: Amount) -> Result<EntryBody> {
-        let ([debit], [credit]) = (&self.key.debits[..], &self.key.credits[..]) else {
-            return Err(Error::ManyAccounts);
+    /// その月の摘要。前の摘要に「6月分」のような月があれば、同じだけずらす
+    pub fn summary(&self, month: Month) -> String {
+        let moved = || {
+            let before = self.slot(&self.last)?;
+            text::move_month(&self.last.summary, self.last.date, month.since(before))
         };
-        let lines = vec![Line::new(Side::Debit, *debit, amount)?, Line::new(Side::Credit, *credit, amount)?];
-        EntryBody::new(date, &self.name, &self.last.partner, lines)
+        moved().unwrap_or_else(|| self.name.clone())
     }
 }

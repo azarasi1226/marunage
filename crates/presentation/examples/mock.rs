@@ -649,40 +649,110 @@ fn main() -> Result<(), slint::PlatformError> {
     };
     let clear = Rc::new(clear);
     let (weak, f) = (window.as_weak(), clear.clone());
-    data.on_fill_month(move |row, month, date, text| {
-        let Some(amount) = parse(&text) else { return "金額は1円以上の整数で入れてください".into() };
-        let rule = f(row, month as usize, Some(amount));
-        enter(&weak.unwrap().global::<Data>(), &rule, month as usize + 1, &date, amount);
-        "".into()
+    let going = Rc::new(std::cell::Cell::new((0, 0)));
+    let (go, w) = (going.clone(), weak.clone());
+    data.on_enter_month(move |row, month| {
+        go.set((row, month));
+        let window = w.unwrap();
+        let data = window.global::<Data>();
+        let rule = data.get_rules().row_data(row as usize).unwrap();
+        let amount = if rule.steady { parse(&rule.amount).unwrap_or(0) } else { 0 };
+        show_split(&data, &Split::new(&rule.accounts, amount));
+        data.set_entry(Entry {
+            date: rule.dates.row_data(month as usize).unwrap(),
+            summary: format!("{} {}月分", rule.name, month + 1).into(),
+            ..Default::default()
+        });
+        data.set_entry_error("".into());
+        data.set_entry_notice("".into());
+        data.set_amount_first(true);
+        data.set_dirty(true);
+    });
+    data.on_month_entered(move || {
+        let window = weak.unwrap();
+        let data = window.global::<Data>();
+        let (row, month) = going.get();
+        remember(&data);
+        let rule = f(row, month as usize, Some(1));
+        rule.months.set_row_data(month as usize, 1);
+        data.set_entry_notice("".into());
+        told(&data, format!("「{}」の{}月分を帳簿に入れました", rule.name, month + 1));
+        ENTERED.set(data.get_entries().iter().map(|e| e.no).max());
     });
     let (weak, f) = (window.as_weak(), clear);
     mistakes(&window);
     data.on_skip_month(move |row, month| {
-        f(row, month as usize, None).months.set_row_data(month as usize, 5);
-        count_missing(&weak.unwrap().global::<Data>());
+        let window = weak.unwrap();
+        let data = window.global::<Data>();
+        remember(&data);
+        let rule = f(row, month as usize, None);
+        rule.months.set_row_data(month as usize, 5);
+        told(&data, format!("「{}」の{}月は、なしにしました", rule.name, month + 1));
     });
-    // その月から後の「抜け」と「なし」を入れ替える
-    let turn_to = |from: i32, to: i32| {
-        let weak = window.as_weak();
-        move |row: i32, month: i32| {
-            let window = weak.unwrap();
-            let data = window.global::<Data>();
-            let months = data.get_rules().row_data(row as usize).unwrap().months;
-            for m in month as usize..months.row_count() {
-                if months.row_data(m) == Some(from) {
-                    months.set_row_data(m, to);
-                }
-            }
-            count_missing(&data);
+    // 行ごと除外済みに移す
+    let weak = window.as_weak();
+    data.on_hide_rule(move |row| {
+        let window = weak.unwrap();
+        let data = window.global::<Data>();
+        remember(&data);
+        let rule = data.get_rules().row_data(row as usize).unwrap();
+        HIDDEN.with_borrow_mut(|h| {
+            h.retain(|r| r.name != rule.name);
+            h.push(rule.clone());
+        });
+        data.set_rules(without(&data.get_rules(), row));
+        let added = kept(2, rule.name.to_string(), &rule.accounts);
+        let all: Vec<_> = data.get_kept().iter().filter(|k| k.name != rule.name).chain([added]).collect();
+        data.set_kept(ModelRc::new(VecModel::from(all)));
+        told(&data, format!("「{}」は、もう出しません", rule.name));
+    });
+    let weak = window.as_weak();
+    data.on_resume_month(move |row, month| {
+        let window = weak.unwrap();
+        let data = window.global::<Data>();
+        remember(&data);
+        let rule = data.get_rules().row_data(row as usize).unwrap();
+        rule.months.set_row_data(month as usize, 3);
+        told(&data, format!("「{}」の{}月を、抜けに戻しました", rule.name, month + 1));
+    });
+    // 今は6月の終わり。7月から後は、まだ来ていない
+    data.set_begun_months(6);
+    let half = [
+        ("水道代", [4, 1, 4, 3, 4, 1]),
+        ("国民年金", [1, 1, 3, 1, 5, 1]),
+        ("税理士", [1, 1, 1, 1, 3, 1]),
+        ("動画編集ソフト", [1, 1, 1, 3, 3, 3]),
+        ("Suicaチャージ", [1, 1, 3, 1, 3, 1]),
+        ("みなと企画 振込", [1, 1, 1, 3, 1, 1]),
+    ];
+    let cut = |rule: &Rule| {
+        let known = half.iter().find(|(name, _)| rule.name == *name);
+        for m in 0..12 {
+            let now = if m >= 6 { 4 } else { known.map_or_else(|| rule.months.row_data(m).unwrap(), |(_, r)| r[m]) };
+            rule.months.set_row_data(m, now);
         }
     };
-    data.on_stop_rule(turn_to(3, 5));
-    data.on_resume_rule(turn_to(5, 3));
+    // 本物と同じく、抜けのあるものを上に並べる
+    let mut sorted: Vec<_> = data.get_rules().iter().collect();
+    let more = |name: &str, accounts: &str, amount: &str, months: [i32; 12]| Rule {
+        name: name.into(),
+        accounts: accounts.into(),
+        amount: amount.into(),
+        months: ModelRc::new(VecModel::from_iter(months)),
+        ..Default::default()
+    };
+    // 見張らなくてよさそうなもの
+    sorted.insert(0, more("Suicaチャージ", "旅費交通費 / 現金", "3,000", [1, 1, 3, 1, 1, 1, 3, 1, 1, 1, 1, 1]));
+    sorted.insert(1, more("みなと企画 振込", "普通預金 / 売上", "55,000", [1, 1, 1, 1, 3, 1, 1, 1, 1, 3, 1, 1]));
+    sorted.iter().for_each(cut);
+    sorted.sort_by_key(|r| !r.months.iter().any(|m| m == 3));
+    data.set_rules(ModelRc::new(VecModel::from(sorted)));
+    count_missing(&data);
     let first: Vec<_> = data.get_rules().iter().map(|r| r.name).collect();
     for (i, name) in first.iter().enumerate() {
         let rules = data.get_rules();
         let dates = ModelRc::new(VecModel::from_iter((1..=12).map(|m| format!("{m}/28").into())));
-        let steady = !["電気代", "ガス代", "水道代"].contains(&name.as_str());
+        let steady = !["電気代", "ガス代", "水道代", "Suicaチャージ", "みなと企画 振込"].contains(&name.as_str());
         rules.set_row_data(i, Rule { dates, steady, ..rules.row_data(i).unwrap() });
     }
     let (weak, f) = (window.as_weak(), jump);
@@ -977,7 +1047,10 @@ fn show_waiting(data: &Data, state: &State) {
 }
 
 fn count_missing(data: &Data) {
-    let count: usize = data.get_rules().iter().map(|r| r.months.iter().filter(|m| *m == 3).count()).sum();
+    let kinds: Vec<_> = data.get_kept().iter().map(|k| k.kind).collect();
+    let count = |kind| kinds.iter().filter(|k| **k == kind).count() as i32;
+    data.set_kept_counts(ModelRc::new(VecModel::from_iter((0..3).map(count))));
+    let count = data.get_rules().iter().filter(|r| r.months.iter().any(|m| m == 3)).count();
     data.set_missing(count as i32);
     if data.get_year() == 2027 {
         data.set_last_missing(count as i32);
@@ -1271,6 +1344,7 @@ fn journal(window: &AppWindow, selected: i32) -> impl Fn(i32) + use<> {
         data.set_entry_error("".into());
         data.set_entry_notice("".into());
         data.set_dirty(false);
+        data.set_amount_first(false);
     });
     data.invoke_open_entry(entries.row_data(selected as usize).unwrap_or_default());
     let weak = window.as_weak();
@@ -1364,62 +1438,116 @@ fn journal(window: &AppWindow, selected: i32) -> impl Fn(i32) + use<> {
 /// ミスチェックの、表記ゆれと二重登録。見本なので、押した行を消すだけ
 fn mistakes(window: &AppWindow) {
     let data = window.global::<Data>();
-    let last = Rc::new(RefCell::new((ModelRc::default(), ModelRc::default())));
     let act = |typo: bool, text: &'static str| {
-        let (weak, last) = (window.as_weak(), last.clone());
+        let weak = window.as_weak();
         move |i: i32| {
             let window = weak.unwrap();
             let data = window.global::<Data>();
-            *last.borrow_mut() = (data.get_typos(), data.get_doubles());
+            remember(&data);
+            if text.starts_with("除外") {
+                let pair = if typo {
+                    data.get_typos().row_data(i as usize).map(|t| {
+                        let whole = |s: &str| format!("{}{s}{}", t.head, t.tail);
+                        kept(0, format!("{} と {}", whole(&t.was), whole(&t.now)), "")
+                    })
+                } else {
+                    let twins = data.get_doubles().row_data(i as usize).map(|d| d.entries);
+                    twins.and_then(|e| {
+                        Some(kept(
+                            1,
+                            format!("{} と {}", e.row_data(0)?.name, e.row_data(1)?.name),
+                            &format!("{}　{}円", e.row_data(0)?.date, e.row_data(0)?.amount),
+                        ))
+                    })
+                };
+                data.set_kept(ModelRc::new(VecModel::from_iter(data.get_kept().iter().chain(pair))));
+            }
             if typo {
                 data.set_typos(without(&data.get_typos(), i));
             } else {
                 data.set_doubles(without(&data.get_doubles(), i));
             }
-            data.set_mistake_notice(text.into());
-            data.set_mistake_undo(true);
+            told(&data, text.into());
         }
     };
     data.on_align_typo(act(true, "1件をそろえました"));
-    data.on_keep_typo(act(true, "別のものにしました"));
+    data.on_keep_typo(act(true, "除外しました"));
     let remove = act(false, "1件を消しました");
     data.on_remove_double(move |i, _| remove(i));
-    data.on_keep_double(act(false, "別のものにしました"));
+    data.on_keep_double(act(false, "除外しました"));
     let weak = window.as_weak();
     data.on_undo_mistake(move || {
         let window = weak.unwrap();
         let data = window.global::<Data>();
-        let (typos, doubles) = last.take();
-        data.set_typos(typos);
-        data.set_doubles(doubles);
-        data.set_mistake_notice("元に戻しました".into());
+        let list = data.get_entries();
+        if let Some(i) = ENTERED.take().and_then(|no| list.iter().position(|e| e.no == no)) {
+            list.as_any().downcast_ref::<VecModel<Entry>>().expect("仕訳の一覧").remove(i);
+        }
+        if let Some((typos, doubles, rules, kept)) = LAST.take() {
+            data.set_typos(typos);
+            data.set_doubles(doubles);
+            data.set_rules(rules);
+            data.set_kept(kept);
+        }
+        told(&data, "元に戻しました".into());
         data.set_mistake_undo(false);
     });
+    // 前に決めたものを2つ入れておく
+    let before = vec![
+        kept(0, "サーバー代 と サーバ代行".into(), ""),
+        kept(1, "コーヒー豆 と 来客用コーヒー".into(), "6/3　1,180円"),
+        kept(2, "駐車場".into(), "地代家賃 / 普通預金"),
+    ];
+    data.set_kept(ModelRc::new(VecModel::from(before)));
+    count_missing(&data);
+    let weak = window.as_weak();
+    data.on_unkeep(move |i| {
+        let window = weak.unwrap();
+        let data = window.global::<Data>();
+        remember(&data);
+        let name = data.get_kept().row_data(i as usize).unwrap().name;
+        if let Some(rule) = data.get_rules().iter().find(|r| r.name == name) {
+            let off: Vec<_> = rule.months.iter().enumerate().filter(|(_, m)| *m == 5).map(|(m, _)| m).collect();
+            off.into_iter().for_each(|m| rule.months.set_row_data(m, 3));
+        } else if let Some(rule) = HIDDEN.with_borrow(|h| h.iter().find(|r| r.name == name).cloned()) {
+            let mut all: Vec<_> = data.get_rules().iter().chain([rule]).collect();
+            all.sort_by_key(|r| !r.months.iter().any(|m| m == 3));
+            data.set_rules(ModelRc::new(VecModel::from(all)));
+        }
+        data.set_kept(without(&data.get_kept(), i));
+        told(&data, format!("「{name}」を、要確認に戻しました"));
+    });
+}
+
+type Snap = (ModelRc<Typo>, ModelRc<Double>, ModelRc<Rule>, ModelRc<Kept>);
+thread_local! {
+    static LAST: RefCell<Option<Snap>> = const { RefCell::new(None) };
+    /// 行ごと出さないことにしたもの
+    static HIDDEN: RefCell<Vec<Rule>> = const { RefCell::new(Vec::new()) };
+    /// ミスチェックから入れた仕訳の番号
+    static ENTERED: std::cell::Cell<Option<i32>> = const { std::cell::Cell::new(None) };
+}
+
+/// 元に戻すときのために、今の画面を写しておく
+fn remember(data: &Data) {
+    ENTERED.set(None);
+    let copy = |r: Rule| Rule { months: ModelRc::new(VecModel::from_iter(r.months.iter())), ..r };
+    let rules = ModelRc::new(VecModel::from_iter(data.get_rules().iter().map(copy)));
+    LAST.set(Some((data.get_typos(), data.get_doubles(), rules, data.get_kept())));
+}
+
+fn told(data: &Data, text: String) {
+    data.set_mistake_notice(text.into());
+    data.set_mistake_undo(true);
+    count_missing(data);
+}
+
+fn kept(kind: i32, name: String, reason: &str) -> Kept {
+    Kept { kind, name: name.into(), reason: reason.into() }
 }
 
 fn without<T: Clone + 'static>(rows: &ModelRc<T>, i: i32) -> ModelRc<T> {
     ModelRc::new(VecModel::from_iter(rows.iter().enumerate().filter(|(n, _)| *n != i as usize).map(|(_, r)| r)))
-}
-
-/// ミスチェックで入れた分を、仕訳の一覧に足す
-fn enter(data: &Data, rule: &Rule, month: usize, date: &str, amount: i64) {
-    let split = Split::new(&rule.accounts, amount);
-    let list = data.get_entries();
-    let first = Version { title: "1版 作成".into(), made: "1/10 11:20  本人が入力".into(), detail: "".into() };
-    let e = Entry {
-        no: list.iter().map(|o| o.no).max().unwrap_or(0) + 1,
-        date: date.into(),
-        summary: format!("{} {month}月分", rule.name).into(),
-        debits: legs(data, &split.debits),
-        credits: legs(data, &split.credits),
-        accounts: rule.accounts.clone(),
-        amount: yen(amount).into(),
-        by: "本人".into(),
-        history: ModelRc::new(VecModel::from(vec![first])),
-        ..Default::default()
-    };
-    let at = list.iter().position(|o| month_day(&o.date) <= month_day(&e.date)).unwrap_or(list.row_count());
-    list.as_any().downcast_ref::<VecModel<Entry>>().expect("仕訳の一覧").insert(at, e);
 }
 
 fn legs(data: &Data, legs: &[(String, i64)]) -> ModelRc<Leg> {

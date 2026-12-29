@@ -40,6 +40,8 @@ export struct Typo { head: string, was: string, now: string, tail: string, few: 
 // 二重登録かもしれない仕訳
 export struct Twin { date: string, name: string, accounts: string, amount: string }
 export struct Double { entries: [Twin] }
+// 除外済みのもの。kind は 0=表記ゆれ 1=二重登録 2=抜け漏れ。reason=日付と金額か、科目
+export struct Kept { kind: int, name: string, reason: string }
 // no=元の仕訳の番号
 export struct Posting { no: int, date: string, summary: string, other: string, debit: string, credit: string, balance: string }
 // 損益計算書の1行。edit=金額をその場で入れる行。value は棒の長さに使う金額。内訳には要らない。sign=内訳の中で足し引きがあるときの記号。formal=e-Taxでの名前。違うときだけ入れる
@@ -164,6 +166,7 @@ export global Data {
 
     // 入力中の仕訳
     in-out property <Entry> entry;
+    in-out property <bool> amount-first; // 金額から打ち始める
     in-out property <string> entry-error;
     in-out property <string> entry-notice;
     in-out property <bool> can-undo;
@@ -230,6 +233,7 @@ export global Data {
         { name: "国民年金", accounts: "事業主貸 / 普通預金", amount: "17,000", months: [1,1,1,1,1,1,1,3,1,1,1,1] },
         { name: "税理士", accounts: "支払手数料 / 普通預金", amount: "11,000", months: [4,4,4,1,1,1,1,1,1,1,1,3] },
         { name: "自動車税", accounts: "租税公課 / 普通預金", amount: "34,500", months: [4,4,4,4,1,4,4,4,4,4,4,4] },
+        { name: "動画編集ソフト", accounts: "通信費 / 普通預金", amount: "3,280", months: [1,1,1,1,1,1,1,1,3,3,3,3] },
     ];
     in-out property <int> missing: 4;
     // 開いている年の、もう始まっている月の数。過去の年なら 12
@@ -250,14 +254,18 @@ export global Data {
     callback keep-typo(int); // 別のものだと決める
     callback remove-double(int, int); // 何番目の組の、何番目の仕訳か
     callback keep-double(int);
+    in-out property <[Kept]> kept;
+    in-out property <[int]> kept-counts: [0, 0, 0]; // 種類ごとの件数
+    callback unkeep(int); // 要確認に戻す
     in-out property <string> mistake-notice; // 直前にしたこと
     in-out property <bool> mistake-undo;
     callback undo-mistake();
     // 抜けの操作。行と月で指す
-    callback fill-month(int, int, string, string) -> string; // 日付と金額。入れられなければ、その理由
+    callback enter-month(int, int); // 仕訳の入力欄に、金額のほかを入れておく
+    callback month-entered(); // その欄で登録した
     callback skip-month(int, int);
-    callback stop-rule(int, int); // その月から後は見張らない
-    callback resume-rule(int, int); // なくてよいと決めた月を、抜けに戻す
+    callback hide-rule(int); // 行ごと出さない
+    callback resume-month(int, int); // なくてよいと決めた月を、抜けに戻す
 
     in-out property <int> ledger; // 総勘定元帳で最初に開く科目
     pure callback postings(int, int) -> [Posting]; // その科目の元帳。月は 0 なら1年分

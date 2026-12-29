@@ -6,16 +6,26 @@
 <main>
 <h2>見つけるもの</h2>
 <div class="scroll"><table><thead><tr><th>名前</th><th>内容</th><th>直し方</th></tr></thead><tbody>
-<tr><td><a href="#typos">表記ゆれ</a></td><td>よくある摘要と、1、2文字だけ違う摘要</td><td>下にそろえる、別のもの</td></tr>
-<tr><td><a href="#doubles">二重登録</a></td><td>日付、金額、科目が同じ仕訳</td><td>消す、別のもの</td></tr>
-<tr><td><a href="#missing">抜け漏れ</a></td><td>決まって来るのに、まだない仕訳</td><td>帳簿に入れる、この月はなし、もう見張らない</td></tr>
+<tr><td><a href="#typos">表記ゆれ</a></td><td>よくある摘要と、1、2文字だけ違う摘要</td><td>下にそろえる、このままでいい</td></tr>
+<tr><td><a href="#doubles">二重登録</a></td><td>日付、金額、科目が同じ仕訳</td><td>この仕訳を消す、このままでいい</td></tr>
+<tr><td><a href="#missing">抜け漏れ</a></td><td>決まって来るのに、まだない仕訳</td><td>仕訳を入れる、この月はなし、この行を出さない</td></tr>
 </tbody></table></div>
+<h3>見る範囲</h3>
+<p>選んでいる年について、次の範囲の仕訳から見つける。範囲は変えられない。</p>
+<div class="scroll"><table><thead><tr><th>見つけるもの</th><th>仕訳の範囲</th><th>例: 2026年を見るとき</th></tr></thead><tbody>
+<tr><td>表記ゆれ</td><td>前の年とその年</td><td>2025年から2026年</td></tr>
+<tr><td>二重登録</td><td>その年</td><td>2026年</td></tr>
+<tr><td>抜け漏れ(毎月、2か月、3か月ごと)</td><td>前の年から翌年まで</td><td>2025年から2027年</td></tr>
+<tr><td>抜け漏れ(6か月ごと、年1回)</td><td>2年前から翌年まで</td><td>2024年から2027年</td></tr>
+</tbody></table></div>
+<p>抜け漏れで翌年も見るのは、12月の分が1月にずれることがあるため。</p>
+<h3>共通のこと</h3>
 <ul>
 <li>AIは使わない。</li>
 <li>帳簿の仕訳だけを見る。開始残高と、自動の仕訳は見ない。</li>
 <li>結果は保存せず、毎回仕訳から探す。</li>
-<li>メニューの数字は、表記ゆれの組、二重登録の組、抜けのある項目を足した数。何か月抜けていても、1つの項目は1と数える。</li>
-<li>締めた年は直せないので、表記ゆれと二重登録を出さない。抜け漏れは見るだけ。</li>
+<li>メニューの数字は、表記ゆれの組、二重登録の組、抜けのある項目を足した数。画面の「要確認」の数も同じ。何か月抜けていても、1つの項目は1と数える。</li>
+<li>締めた年は直せないので、表記ゆれと二重登録を出さない。抜け漏れは見るだけで、除外済みも出さない。</li>
 </ul>
 
 <h2>摘要の比べ方</h2>
@@ -43,7 +53,7 @@
 </tbody></table></div>
 <div class="scroll"><table><thead><tr><th>ボタン</th><th>動き</th></tr></thead><tbody>
 <tr><td>下にそろえる</td><td>その年の、少ないほうの仕訳を全部直す。変えるのは違う文字だけで、「6月分」や番号は残す。前の年の仕訳は変えない</td></tr>
-<tr><td>別のもの</td><td>2つの摘要の組を覚え、次から出さない</td></tr>
+<tr><td>このままでいい</td><td>2つの摘要の組を覚え、次から出さない。除外済みに移る</td></tr>
 </tbody></table></div>
 
 <h2 id="doubles">二重登録</h2>
@@ -53,8 +63,8 @@
 <li>承認するときに「二重ではない」を選んだ仕訳。</li>
 </ul>
 <div class="scroll"><table><thead><tr><th>ボタン</th><th>動き</th></tr></thead><tbody>
-<tr><td>消す</td><td>選んだ1件を削除する。履歴には残る</td></tr>
-<tr><td>別のもの</td><td>その組のどの2件も別のものと覚え、次から出さない。あとから同じ仕訳が増えれば、また出す</td></tr>
+<tr><td>この仕訳を消す</td><td>選んだ1件を削除する。履歴には残る</td></tr>
+<tr><td>このままでいい</td><td>その組のどの2件も別のものと覚え、次から出さない。除外済みに移る。あとから同じ仕訳が増えれば、また出す</td></tr>
 </tbody></table></div>
 <p>承認の前に見る「二重かも」とは規則が違う。</p>
 <div class="scroll"><table><thead><tr><th></th><th>二重かも</th><th>二重登録</th></tr></thead><tbody>
@@ -66,30 +76,46 @@
 
 <h2 id="missing">抜け漏れ</h2>
 <h3>決まって来るもの</h3>
-<p>2年前から翌年までの仕訳から見つける。毎月、2か月、3か月、6か月、年1回の順に試し、はじめに合ったものにする。</p>
+<p>毎月、2か月、3か月ごとの順に、前の年からの仕訳で試す。どれにも合わなければ、6か月ごと、年1回の順に、2年前からの仕訳で試す。はじめに合ったものにする。</p>
 <div class="scroll"><table><thead><tr><th>見ること</th><th>規則</th></tr></thead><tbody>
 <tr><td>回数</td><td>3回以上。年1回のものは2回以上</td></tr>
 <tr><td>いつもの日</td><td>ほかの日にちに一番近い日にち。月末と月初は近いとみなす</td></tr>
-<tr><td>何月の分か</td><td>いつもの日が一番近い月。月末の分が翌月の初めにずれても、前の月の分になる</td></tr>
-<tr><td>日にち</td><td>いつもの日から7日以内に来た月の数が、全部の件数の4分の3以上。ひと月に何度もあるものは、ここで外れる</td></tr>
+<tr><td>何月の分か</td><td>いつもの日が一番近い月。月末の分が翌月の初めにずれても、前の月の分になる。年1回のものは、いつもの月に払っていれば、日にちが離れていてもその月の分になる</td></tr>
+<tr><td>日にち</td><td>いつもの日から7日以内に来た月の数が、全部の件数の4分の3以上。ひと月に何度もあるものは、ここで外れる。年1回のものは日にちを見ない</td></tr>
 <tr><td>間隔</td><td>4分の3以上が間隔どおりで、最初から最後までの、来るはずの月の3分の2以上に来ている</td></tr>
 </tbody></table></div>
 <h3>月の表し方</h3>
+<p>見つけたものは、抜けのないものも全部並べる。</p>
 <div class="scroll"><table><thead><tr><th>表示</th><th>意味</th></tr></thead><tbody>
 <tr><td>チェック</td><td>帳簿にある</td></tr>
 <tr><td>承認待ち</td><td>その月の下書きがある。押すと下書きを開く</td></tr>
-<tr><td>抜け</td><td>来るはずの月になく、いつもの日を7日過ぎた。隣の月に余分にあれば、その分とみなして抜けにしない</td></tr>
-<tr><td>なし</td><td>「この月はなし」か「もう見張らない」を選んだ</td></tr>
+<tr><td>抜け</td><td>来るはずの月になく、いつもの日を7日過ぎた。年1回のものは、その月が終わるのも待つ。隣の月に余分にあれば、その分とみなして抜けにしない</td></tr>
+<tr><td>なし</td><td>「この月はなし」を選んだ</td></tr>
 <tr><td>空白</td><td>来ない月か、まだ7日過ぎていない</td></tr>
 <tr><td>灰色</td><td>まだ始まっていない月。今月の終わりに線を引く</td></tr>
 </tbody></table></div>
 <p>抜けのあるものを上に並べる。その中では、間隔の短い順、日にちの早い順。</p>
 <h3>抜けの直し方</h3>
-<div class="scroll"><table><thead><tr><th>ボタン</th><th>動き</th></tr></thead><tbody>
-<tr><td>帳簿に入れる</td><td>日付と金額を確かめて、すぐ仕訳にする。日付はいつもの日、金額は最近の3回が同じならその金額を入れておく。科目が3つ以上の仕訳は、ここからは入れられない</td></tr>
-<tr><td>この月はなし</td><td>その月だけ、抜けにしない</td></tr>
-<tr><td>もう見張らない</td><td>その月から後を、抜けにしない</td></tr>
-<tr><td>抜けに戻す</td><td>「この月はなし」と「もう見張らない」を取り消す</td></tr>
+<div class="scroll"><table><thead><tr><th>押す所</th><th>ボタン</th><th>動き</th></tr></thead><tbody>
+<tr><td>抜け</td><td>仕訳を入れる</td><td>仕訳の画面で入力欄を開く。登録するか、やめると、ミスチェックに戻る</td></tr>
+<tr><td>抜け</td><td>この月はなし</td><td>その月だけ、抜けにしない</td></tr>
+<tr><td>なし</td><td>抜けに戻す</td><td>「この月はなし」を取り消す</td></tr>
+<tr><td>行</td><td>この行を出さない</td><td>どの年にも、その項目を出さない。除外済みに移る</td></tr>
+</tbody></table></div>
+<p>「仕訳を入れる」で、入力欄に入れておくもの。</p>
+<div class="scroll"><table><thead><tr><th>欄</th><th>内容</th></tr></thead><tbody>
+<tr><td>日付</td><td>その月の、いつもの日</td></tr>
+<tr><td>摘要</td><td>最後の仕訳と同じ。「6月分」のような月は、その月に直す</td></tr>
+<tr><td>取引先、科目</td><td>最後の仕訳と同じ</td></tr>
+<tr><td>金額</td><td>最近の3回が同じなら、その金額。違えば空けておく。科目が3つ以上の仕訳も空けておく</td></tr>
+</tbody></table></div>
+
+<h2 id="kept">除外済み</h2>
+<p>「このままでいい」と「この行を出さない」を選んだもの。「戻す」を押すと、要確認にまた出る。1件もなければ、タブを出さない。</p>
+<div class="scroll"><table><thead><tr><th>種類</th><th>出すもの</th></tr></thead><tbody>
+<tr><td>表記ゆれ</td><td>2つの摘要。どの年でも出す</td></tr>
+<tr><td>二重登録</td><td>日付と金額。その年の分だけを出す</td></tr>
+<tr><td>抜け漏れ</td><td>摘要と科目。どの年でも出す</td></tr>
 </tbody></table></div>
 
 <h2>元に戻す</h2>
@@ -103,9 +129,9 @@
 <h2>保存するもの</h2>
 <p>人が決めたことだけを保存する。</p>
 <div class="scroll"><table><thead><tr><th>決めたこと</th><th>表</th><th>内容</th></tr></thead><tbody>
-<tr><td>表記ゆれの「別のもの」</td><td><a href="er.html#distinct_names"><code>distinct_names</code></a></td><td>摘要の組</td></tr>
-<tr><td>二重登録の「別のもの」</td><td><a href="er.html#distinct_entries"><code>distinct_entries</code></a></td><td>仕訳番号の組</td></tr>
-<tr><td>もう見張らない</td><td><a href="er.html#watches"><code>watches</code></a></td><td>摘要と科目、見張らない最初の月</td></tr>
+<tr><td>表記ゆれの「このままでいい」</td><td><a href="er.html#distinct_names"><code>distinct_names</code></a></td><td>摘要の組</td></tr>
+<tr><td>二重登録の「このままでいい」</td><td><a href="er.html#distinct_entries"><code>distinct_entries</code></a></td><td>仕訳番号の組</td></tr>
+<tr><td>この行を出さない</td><td><a href="er.html#watches"><code>watches</code></a></td><td>摘要と科目</td></tr>
 <tr><td>この月はなし</td><td><a href="er.html#watch_skips"><code>watch_skips</code></a></td><td>来なかった月</td></tr>
 </tbody></table></div>
 

@@ -1,5 +1,5 @@
 //! 抜け漏れ。見つける決まりそのものはdomainで確かめ、ここでは帳簿とのつながりを確かめる
-use application::{Date, EntryInput, Error, Ledger, LineInput, MonthState, RecurringView, Side};
+use application::{Date, EntryInput, Ledger, LineInput, MonthState, RecurringView, Side};
 use infrastructure::SqliteLedger;
 
 fn new() -> Ledger {
@@ -49,39 +49,45 @@ fn fills_and_excuses_missing_months() {
     let r = items[0].clone();
     assert_eq!((r.item.name.as_str(), r.accounts.as_str(), r.item.steady), ("家賃", "地代家賃 / 普通預金", true));
     assert_eq!(r.months[3].date.to_string(), "2027-04-27");
-    assert_eq!(l.fill_month(&r.item, 2027, "4/27", ""), Err(Error::BadAmount));
-    let no = l.fill_month(&r.item, 2027, "4/27", "80,000").unwrap();
-    let e = l.entries(2027).unwrap().into_iter().find(|e| e.no == no).unwrap();
-    assert_eq!((e.date.as_str(), e.summary.as_str(), e.partner.as_str()), ("2027-04-27", "家賃", "みほん不動産"));
-    assert_eq!((e.accounts_label().as_str(), e.total()), ("地代家賃 / 普通預金", 80_000));
+    assert_eq!(
+        (r.item.summary(r.months[3].month).as_str(), r.item.last.partner.as_str()),
+        ("家賃 4月分", "みほん不動産")
+    );
+    let no = rent(&mut l, 2027, "4/27");
     assert_eq!(look(&l, 2027).1, "ooooxo......");
 
-    l.skip_month(&r.item, r.months[4].month).unwrap();
+    l.skip_month(&r.item, r.months[4].month, true).unwrap();
     assert_eq!(look(&l, 2027).1, "oooo-o......");
-    l.resume_watching(&r.item, r.months[4].month).unwrap();
+    l.skip_month(&r.item, r.months[4].month, false).unwrap();
     assert_eq!(look(&l, 2027).1, "ooooxo......");
 
     // 消した仕訳は、来ていない
     l.remove(no, 1, "").unwrap();
     assert_eq!(look(&l, 2027).1, "oooxxo......");
-    l.close(2027).unwrap();
-    assert_eq!(l.fill_month(&r.item, 2027, "4/27", "80000"), Err(Error::Closed(2027)));
 }
 
 #[test]
-fn stopped_things_stay_quiet() {
+fn hidden_things_stay_away_until_put_back() {
     let mut l = new();
     for month in 7..=12 {
         rent(&mut l, 2026, &format!("{month}/27"));
     }
     let (items, signs) = look(&l, 2027);
     assert_eq!(signs, "xxxxxx......");
-    l.stop_watching(&items[0].item, items[0].months[1].month).unwrap();
-    assert_eq!(look(&l, 2027).1, "x-----......");
-    assert_eq!(look(&l, 2026).1, "......oooooo");
-    assert_eq!(look(&l, 2025).1, "");
-    l.resume_watching(&items[0].item, items[0].months[4].month).unwrap();
-    assert_eq!(look(&l, 2027).1, "xxxxxx......");
+    let key = items[0].item.key.clone();
+    l.skip_month(&items[0].item, items[0].months[1].month, true).unwrap();
+    l.hide_item(&key, true).unwrap();
+    // どの年にも出ない。名前は、近ごろの仕訳の書き方で出す
+    assert_eq!([2025, 2026, 2027].map(|y| look(&l, y).1), ["", "", ""]);
+    let hidden = |l: &Ledger, year| {
+        let all = l.recurrings(year, Date::new(2027, 8, 1).unwrap()).unwrap().hidden;
+        all.into_iter().map(|h| (h.name, h.accounts)).collect::<Vec<_>>()
+    };
+    assert_eq!(hidden(&l, 2027), [("家賃".into(), "地代家賃 / 普通預金".into())]);
+    assert_eq!(hidden(&l, 2035).len(), 1);
+    // 戻しても、「この月はなし」は覚えている
+    l.hide_item(&key, false).unwrap();
+    assert_eq!((look(&l, 2027).1.as_str(), hidden(&l, 2027).len()), ("x-xxxx......", 0));
 }
 
 #[test]
@@ -115,7 +121,7 @@ fn nothing_is_missing_until_its_day_has_passed() {
 }
 
 #[test]
-fn split_entries_need_the_full_form() {
+fn split_entries_are_found_too() {
     let mut l = new();
     for date in ["1/27", "2/27", "3/27"] {
         let legs = [
@@ -127,5 +133,5 @@ fn split_entries_need_the_full_form() {
     }
     let r = look(&l, 2027).0.remove(0);
     assert_eq!((r.item.last.amount, r.accounts.as_str()), (83_000, "水道光熱費、地代家賃 / 普通預金"));
-    assert_eq!(l.fill_month(&r.item, 2027, "4/27", "83000"), Err(Error::ManyAccounts));
+    assert_eq!((r.item.last.debits.len(), r.item.last.credits.len()), (2, 1));
 }

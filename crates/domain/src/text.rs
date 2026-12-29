@@ -1,3 +1,5 @@
+use crate::{Date, Month};
+
 /// 全角の数字と記号を半角にする
 pub fn half_width(s: &str) -> String {
     s.trim().chars().map(half).collect()
@@ -20,6 +22,25 @@ pub fn without_dates(summary: &str) -> String {
 pub(crate) fn letters(summary: &str) -> Vec<(usize, char)> {
     let lower = |(i, c): (usize, char)| Some((i, c.to_lowercase().next()?));
     undated(summary).into_iter().filter(|(_, c)| c.is_alphabetic()).filter_map(lower).collect()
+}
+
+/// 摘要の中の「6月」や「2027年6月」を、`by` か月ずらす。月が1つだけでなければ `None`
+pub(crate) fn move_month(summary: &str, date: Date, by: i32) -> Option<String> {
+    let all: Vec<_> = summary.char_indices().map(|(i, c)| (i, half(c))).collect();
+    // `end` の前に並ぶ数字の、始まり
+    let digits = |end: usize| end - all[..end].iter().rev().take_while(|(_, c)| c.is_ascii_digit()).count();
+    let read = |from: usize, to: usize| all[from..to].iter().map(|(_, c)| c).collect::<String>().parse::<u16>().ok();
+    let marks: Vec<usize> = (0..all.len()).filter(|i| all[*i].1 == '月' && digits(*i) < *i).collect();
+    let [mark] = marks[..] else { return None };
+    let from = digits(mark);
+    let number = u8::try_from(read(from, mark)?).ok()?;
+    let (start, year) = match from.checked_sub(1).filter(|i| all[*i].1 == '年') {
+        Some(i) => (digits(i), Some(read(digits(i), i).filter(|y| *y >= 1000)?)),
+        None => (from, None),
+    };
+    let to = Month::new(year.unwrap_or(date.year()), number).ok()?.plus(by);
+    let years = year.map(|_| format!("{}年", to.year())).unwrap_or_default();
+    Some(format!("{}{years}{}{}", &summary[..all[start].0], to.number(), &summary[all[mark].0..]))
 }
 
 /// 日付の部分を除いた文字と、元の文での位置。半角にそろえる
@@ -48,6 +69,22 @@ fn undated(summary: &str) -> Vec<(usize, char)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn months_in_a_summary_move_together() {
+        let move_by = |s, by| move_month(s, Date::new(2027, 11, 5).unwrap(), by);
+        for (from, by, to) in [
+            ("電気代 6月分", 1, "電気代 7月分"),
+            ("電気代１２月", 1, "電気代1月"),
+            ("2027年11月分 家賃", 3, "2028年2月分 家賃"),
+            ("家賃(3月) 第2ビル", -3, "家賃(12月) 第2ビル"),
+        ] {
+            assert_eq!(move_by(from, by).as_deref(), Some(to));
+        }
+        for none in ["電気代", "5月〜6月 水道代", "27年6月分", "毎月の家賃", "13月"] {
+            assert_eq!(move_by(none, 1), None, "{none}");
+        }
+    }
 
     #[test]
     fn names_do_not_depend_on_the_month() {

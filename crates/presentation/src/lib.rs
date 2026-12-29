@@ -1,7 +1,7 @@
 //! 画面(Slint)。入力を渡して機能を呼び、返ってきたものを表示するだけ。
 //! 決まりや計算をここに書かない。
 use application::{
-    Accent, Account, Ai, AutoEntryView, Backup, Ledger, Place, Printer, RecurringView, Result, SourceFiles, Theme,
+    Accent, Account, Ai, AutoEntryView, Backup, Ledger, Place, Printer, Recurrings, Result, SourceFiles, Theme,
     format_yen,
 };
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
@@ -64,7 +64,9 @@ struct App {
     /// 一覧に出しているバックアップ
     backups: RefCell<Vec<Backup>>,
     /// ミスチェックに出している、抜け漏れ
-    recurrings: RefCell<Vec<RecurringView>>,
+    recurrings: RefCell<Recurrings>,
+    /// 最後に登録した仕訳の番号
+    entered: Cell<i64>,
     mistakes: RefCell<mistake::Desk>,
     review: RefCell<review::Desk>,
     /// 最後に読んだときの、ほかのソフトによる変更の数
@@ -110,6 +112,7 @@ pub fn run(
         opening_rev: Cell::default(),
         backups: RefCell::default(),
         recurrings: RefCell::default(),
+        entered: Cell::default(),
         mistakes: RefCell::default(),
         review: RefCell::default(),
         outside: Cell::default(),

@@ -159,6 +159,7 @@ pub fn wire(app: &Rc<App>, data: &Data) {
             data.set_entry_notice("".into());
             data.set_can_undo(false);
             data.set_dirty(false);
+            data.set_amount_first(false);
         });
     });
     let a = app.clone();
@@ -166,6 +167,7 @@ pub fn wire(app: &Rc<App>, data: &Data) {
         a.with(|_, data| {
             data.set_entry(Entry { no: 0, rev: 0, history: ModelRc::default(), ..data.get_entry() });
             data.set_entry_error("".into());
+            data.set_amount_first(false);
             data.set_dirty(true);
         });
     });
@@ -224,7 +226,7 @@ fn save(app: &App, data: &Data, e: &Entry) -> Result<&'static str> {
         EntryInput { date: (&e.date).into(), summary: (&e.summary).into(), partner: (&e.partner).into(), lines };
     let (mut ledger, year) = (app.ledger.borrow_mut(), app.year.get());
     if e.no == 0 {
-        ledger.register(year, &input)?;
+        app.entered.set(ledger.register(year, &input)?);
         Ok("登録")
     } else {
         ledger.revise(e.no.into(), e.rev.into(), year, &input, "")?;

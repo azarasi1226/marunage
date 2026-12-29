@@ -13,7 +13,7 @@ pub struct RecurringKey {
 
 impl RecurringKey {
     /// 名前に文字がなければ、見分けられないので `None`
-    pub(crate) fn of(happened: &Happened) -> Option<Self> {
+    pub fn of(happened: &Happened) -> Option<Self> {
         let name: String = letters(&happened.summary).into_iter().map(|(_, c)| c).collect();
         let sorted = |ids: &[i64]| {
             let mut ids = ids.to_vec();

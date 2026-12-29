@@ -311,19 +311,19 @@ pub(crate) fn wire(app: &Rc<App>, window: &AppWindow) {
     });
     let a = app.clone();
     data.on_reject(move |id| {
-        act(&a, |ledger, _| ledger.reject(&[id.into()]).map(|()| "1件を却下しました".into()));
+        act(&a, |ledger, _| ledger.reject(&[id.into()]).map(|()| String::new()));
     });
     let a = app.clone();
     data.on_reject_bundle(move |id| {
         act(&a, |ledger, desk| {
             let ids: Vec<_> = desk.row(id.into()).iter().map(|d| d.draft.id).collect();
-            ledger.reject(&ids).map(|()| format!("{}件を却下しました", ids.len()))
+            ledger.reject(&ids).map(|()| String::new())
         });
     });
     let reject = |a: &Rc<App>, why: i32| {
         act(a, |ledger, desk| {
             let ids: Vec<_> = desk.drafts().iter().filter(|d| need(d).0 == why).map(|d| d.draft.id).collect();
-            ledger.reject(&ids).map(|()| format!("{}件を却下しました", ids.len()))
+            ledger.reject(&ids).map(|()| String::new())
         });
     };
     let a = app.clone();
@@ -334,7 +334,7 @@ pub(crate) fn wire(app: &Rc<App>, window: &AppWindow) {
     data.on_reject_set(move || {
         act(&a, |ledger, desk| {
             let ids: Vec<_> = desk.drafts().iter().map(|d| d.draft.id).collect();
-            ledger.reject(&ids).map(|()| format!("{}件を消しました", ids.len()))
+            ledger.reject(&ids).map(|()| String::new())
         });
     });
     let a = app.clone();

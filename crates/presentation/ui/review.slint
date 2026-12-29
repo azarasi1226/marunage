@@ -555,7 +555,6 @@ export component ReviewPage inherits Rectangle {
         if ReviewData.requests.length == 0: Center {
             vertical-stretch: 1;
             spacing: 8px;
-            if ReviewData.notice != "": Label { text: ReviewData.notice; color: Theme.accent; horizontal-alignment: center; }
             Label { text: "承認待ちはありません"; horizontal-alignment: center; }
         }
         if ReviewData.requests.length > 0: scroll := ScrollView {

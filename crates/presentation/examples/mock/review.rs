@@ -333,7 +333,7 @@ pub fn wire(window: &AppWindow, review: &Rc<Review>) {
     data.on_reject(move |id| {
         r.act(&|s| {
             s.drafts().retain(|d| d.id != id);
-            "1件を却下しました".into()
+            String::new()
         });
     });
     let r = review.clone();
@@ -341,15 +341,14 @@ pub fn wire(window: &AppWindow, review: &Rc<Review>) {
         r.act(&|s| {
             let row = s.row(id);
             s.drafts().retain(|d| !row.contains(&d.id));
-            format!("{}件を却下しました", row.len())
+            String::new()
         });
     });
     let r = review.clone();
     data.on_reject_set(move || {
         r.act(&|s| {
-            let count = s.drafts().len();
             s.drafts().clear();
-            format!("{count}件を消しました")
+            String::new()
         });
     });
     let choose = |s: &mut State, ids: &[i32], name: &str| {

@@ -6,9 +6,6 @@ use rusqlite::{Connection, TransactionBehavior};
 /// 新しい帳簿の形と、その版
 const INIT: &str = include_str!("../../migrations/0024_init.sql");
 const INIT_VERSION: usize = 24;
-/// `INIT` にまとめる前の、最後の版と、そこからの直し方
-const BEFORE: usize = 23;
-const FROM_BEFORE: &str = include_str!("../../migrations/from_0023.sql");
 /// `INIT` のあとの変更。形を変えるときは、ここに足す
 const LATER: &[&str] = &[];
 
@@ -24,7 +21,6 @@ fn version(db: &Connection) -> Result<usize> {
 fn steps(done: usize) -> Result<Vec<&'static str>> {
     let first = match done {
         0 => Some(INIT),
-        BEFORE => Some(FROM_BEFORE),
         INIT_VERSION..=LATEST => None,
         _ if done > LATEST => {
             return Err(Error::Storage("帳簿が、このソフトより新しい版で作られています".into()));

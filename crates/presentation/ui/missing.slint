@@ -226,7 +226,7 @@ export component MissingPage inherits VerticalLayout {
                                         }
                                         cell := TouchArea {
                                             enabled: s == 2 || ((s == 3 || s == 5) && !Data.closed);
-                                            mouse-cursor: self.enabled ? pointer : default;
+                                            mouse-cursor: pointer;
                                             clicked => {
                                                 if s == 2 { Data.open-draft(i, m); } else { root.pick(i, m); }
                                             }

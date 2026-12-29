@@ -39,7 +39,7 @@ component EntryForm inherits Rectangle {
         Rectangle {
             height: 56px;
             background: Theme.accent-bg;
-            TouchArea { clicked => { root.leave(); } }
+            TouchArea { mouse-cursor: pointer; clicked => { root.leave(); } }
             HorizontalLayout {
                 // 入力欄の中の文字が、閉じた行の文字と同じ位置に来る
                 padding-left: 8px;

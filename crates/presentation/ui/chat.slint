@@ -73,7 +73,7 @@ component Step inherits Rectangle {
                 if root.message.waiting > 0: Sub { text: root.message.waiting + "件"; }
                 Text { text: root.message.waiting > 0 ? "確認する" : "確認済み"; color: root.message.waiting > 0 ? Theme.accent : Theme.sub; font-weight: 700; vertical-alignment: center; }
             }
-            link := TouchArea { mouse-cursor: self.enabled ? pointer : default; enabled: root.message.waiting > 0; clicked => { root.open-review(); } }
+            link := TouchArea { mouse-cursor: pointer; enabled: root.message.waiting > 0; clicked => { root.open-review(); } }
         }
     }
 }
@@ -161,7 +161,7 @@ component Composer inherits Rectangle {
                                     if !ready: Sub { text: "見つかりません"; }
                                 }
                                 // 使えないAIを押したら、設定の「AI」を開く
-                                choice := TouchArea { clicked => { if ready { root.ai = name; } else { root.connect(); } } }
+                                choice := TouchArea { mouse-cursor: pointer; clicked => { if ready { root.ai = name; } else { root.connect(); } } }
                             }
                         }
                     }
@@ -226,7 +226,7 @@ export component ChatPanel inherits Rectangle {
                 // 押すと名前を直せる
                 title := TouchArea {
                     enabled: !Data.listing && Data.chat >= 0;
-                    mouse-cursor: self.enabled ? text : default;
+                    mouse-cursor: text;
                     clicked => { root.renaming = true; }
                 }
             }

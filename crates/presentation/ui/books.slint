@@ -34,7 +34,7 @@ component Link inherits Rectangle {
     property <int> account: Data.find-account(root.name);
     callback open(int);
     background: touch.has-hover ? Theme.panel : transparent;
-    touch := TouchArea { enabled: root.account >= 0; clicked => { root.open(root.account); } }
+    touch := TouchArea { enabled: root.account >= 0; mouse-cursor: pointer; clicked => { root.open(root.account); } }
     @children
 }
 

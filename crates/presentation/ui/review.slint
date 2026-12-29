@@ -82,7 +82,7 @@ component CardView inherits Rectangle {
         Timer { interval: 2s; triggered => { Data.focus = -1; } }
     }
     // カードのどこを押しても選べる
-    area := TouchArea { enabled: root.ready; clicked => { Data.toggle(root.card.id); } }
+    area := TouchArea { enabled: root.ready; mouse-cursor: pointer; clicked => { Data.toggle(root.card.id); } }
     // 種類の色の帯
     Rectangle {
         x: root.border-width;

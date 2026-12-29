@@ -146,7 +146,7 @@ export component Button inherits Rectangle {
     }
     // キーボードで選んでいるときの内側の線
     if root.primary && focus.has-focus: Rectangle { x: 2px; y: 2px; width: parent.width - 4px; height: parent.height - 4px; border-radius: 3px; border-width: 1px; border-color: Theme.page; }
-    area := TouchArea { enabled: root.enabled; mouse-cursor: root.enabled ? pointer : default; clicked => { root.clicked(); } }
+    area := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
     focus := FocusScope {
         width: 0px; // 押しただけでは選ばない
         enabled: root.enabled;
@@ -189,7 +189,7 @@ export component Check inherits Rectangle {
         }
         if root.text != "": Text { text: root.text; color: root.ink; font-weight: 700; vertical-alignment: center; }
     }
-    TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
+    TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
 // 表の1行
@@ -203,7 +203,7 @@ export component Row inherits Rectangle {
     callback clicked();
     min-height: head ? 34px : 44px;
     background: selected ? Theme.accent-bg : (head && !plain) || (clickable && touch.has-hover) ? Theme.panel : transparent;
-    touch := TouchArea { enabled: root.clickable; clicked => { root.clicked(); } }
+    touch := TouchArea { enabled: root.clickable; mouse-cursor: pointer; clicked => { root.clicked(); } }
     HorizontalLayout { padding-left: root.gap; padding-right: root.gap; spacing: root.gap; @children }
     Line { y: parent.height - 1px; }
     if root.plain && root.selected: Rectangle { x: 0; width: 4px; background: Theme.accent; }
@@ -225,7 +225,7 @@ export component Tabs inherits HorizontalLayout {
             Text { text: name; font-weight: id == root.current ? 700 : 400; color: id == root.current ? Theme.accent : Theme.ink; vertical-alignment: center; }
         }
         Rectangle { y: parent.height - 3px; height: 3px; background: id == root.current ? Theme.accent : transparent; }
-        area := TouchArea { clicked => { root.current = id; } }
+        area := TouchArea { mouse-cursor: pointer; clicked => { root.current = id; } }
     }
 }
 

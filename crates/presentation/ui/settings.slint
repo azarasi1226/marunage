@@ -38,7 +38,7 @@ component RatioRow inherits Row {
     Rectangle {
         width: 20px;
         Path { width: 10px; height: 10px; viewbox-width: 10; viewbox-height: 10; commands: "M 1 1 L 9 9 M 9 1 L 1 9"; stroke: area.has-hover ? Theme.ink : Theme.sub; stroke-width: 1.5px; }
-        area := TouchArea { enabled: !Data.closed; accessible-role: button; accessible-label: "按分をやめる"; clicked => { Data.set-ratio(root.ratio.account, "100"); } }
+        area := TouchArea { enabled: !Data.closed; accessible-role: button; accessible-label: "按分をやめる"; mouse-cursor: pointer; clicked => { Data.set-ratio(root.ratio.account, "100"); } }
     }
 }
 

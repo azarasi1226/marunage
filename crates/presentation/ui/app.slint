@@ -70,7 +70,7 @@ component NavItem inherits Rectangle {
             }
         }
     }
-    area := TouchArea { clicked => { root.clicked(); } }
+    area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
 component YearArrow inherits Rectangle {
@@ -92,7 +92,7 @@ component YearArrow inherits Rectangle {
         stroke: area.has-hover ? Theme.ink : Theme.sub;
         stroke-width: 1.8px;
     }
-    area := TouchArea { clicked => { root.clicked(); } }
+    area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
 // 見ている年と、前後の年への矢印。行ける年がない側には、矢印を出さない。今年は色を変える
@@ -123,7 +123,7 @@ component SettingsButton inherits Rectangle {
         stroke: root.current ? Theme.accent : Theme.sub;
         stroke-width: 1.6px;
     }
-    area := TouchArea { clicked => { root.clicked(); } }
+    area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
 export component AppWindow inherits Window {

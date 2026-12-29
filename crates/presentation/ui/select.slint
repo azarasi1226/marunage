@@ -64,7 +64,7 @@ export component Cell inherits Rectangle {
     accessible-label: text;
     name := Label { x: root.middle ? (parent.width - self.width) / 2 : 8px; width: min(self.preferred-width, parent.width - 10px); text: root.text; color: root.ink; font-size: 14px; }
     if root.note != "": Sub { x: name.x + name.width + 10px; width: parent.width - self.x - 2px; height: parent.height; text: root.note; font-size: 13px; }
-    area := TouchArea { enabled: root.text != ""; mouse-cursor: self.enabled ? pointer : default; clicked => { root.clicked(); } }
+    area := TouchArea { enabled: root.text != ""; mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
 // いくつかの中から1つを選ぶ欄

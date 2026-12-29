@@ -23,7 +23,7 @@ component Arrow inherits Rectangle {
         stroke: Theme.ink;
         stroke-width: 2px;
     }
-    area := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
+    area := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
 export component PrintView inherits Rectangle {
@@ -96,7 +96,7 @@ export component PrintView inherits Rectangle {
                 height: 42px;
                 border-radius: 6px;
                 background: self.current ? Theme.accent-bg : name.has-hover && s.start >= 0 ? Theme.line : transparent;
-                name := TouchArea { x: 40px; width: parent.width - 40px; enabled: s.start >= 0; clicked => { root.go(s.start); } }
+                name := TouchArea { x: 40px; width: parent.width - 40px; enabled: s.start >= 0; mouse-cursor: pointer; clicked => { root.go(s.start); } }
                 Check { x: 10px; width: 24px; checked: s.on; accessible-label: s.name; clicked => { Data.toggle-sheet(i); } }
                 Label { x: 42px; width: parent.width - 42px; text: s.name; font-weight: parent.current ? 700 : 400; opacity: s.on ? 1 : 0.5; }
             }

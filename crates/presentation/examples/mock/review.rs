@@ -25,6 +25,7 @@ pub struct Draft {
     pub need: Need,
     pub alert: &'static str,
     pub name: String,
+    pub partner: String,
     pub date: String,
     pub split: Split,
     pub before: String,
@@ -51,6 +52,7 @@ impl Draft {
             paper: false,
             alert: self.alert.into(),
             name: self.name.as_str().into(),
+            partner: self.partner.as_str().into(),
             date: self.date.trim_start_matches('0').replace("-0", "/").replace('-', "/").into(),
             amount: if self.split.total() == 0 {
                 "金額が不明".into()
@@ -163,6 +165,17 @@ impl Review {
     }
 }
 
+fn partner(name: &str) -> &'static str {
+    match name {
+        "ガス代" => "みほんガス",
+        "電気代" => "みほん電力",
+        "携帯電話" => "みほんモバイル",
+        "売上" => "あおば商事",
+        "プリンターのインク" => "みほん文具",
+        _ => "",
+    }
+}
+
 /// `count` 件を1年に散らす。`swing` は金額の変わり幅
 pub fn spread(
     name: &str,
@@ -179,6 +192,7 @@ pub fn spread(
         need: Need::None,
         alert: "",
         name: name.into(),
+        partner: partner(name).into(),
         date: format!("{:02}-{:02}", 1 + i * 12 / count, if count > 12 { day + (i % 2) * 14 } else { day }),
         split: Split::new(accounts, base + (i64::from(i) * 7 % 5) * swing),
         before: String::new(),
@@ -383,7 +397,12 @@ pub fn wire(window: &AppWindow, review: &Rc<Review>) {
         let data = window.global::<ReviewData>();
         let mut state = r.state.borrow_mut();
         let d = state.find(id);
-        data.set_form(DraftForm { date: d.card().date, summary: d.name.as_str().into(), reason: d.reason.into() });
+        data.set_form(DraftForm {
+            date: d.card().date,
+            summary: d.name.as_str().into(),
+            partner: d.partner.as_str().into(),
+            reason: d.reason.into(),
+        });
         show_split(&window, &d.split);
         data.set_form_error("".into());
         data.set_editing(id);
@@ -415,6 +434,7 @@ pub fn wire(window: &AppWindow, review: &Rc<Review>) {
                 d.settle();
             }
             (d.date, d.name) = (format!("{month:02}-{day:02}"), form.summary.to_string());
+            d.partner = form.partner.to_string();
             "1件を直しました".into()
         });
         layout::show_moved(&window, id);

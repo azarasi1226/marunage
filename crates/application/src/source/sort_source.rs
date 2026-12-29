@@ -20,6 +20,7 @@ pub struct PastItem {
     pub text: String,
     pub out: bool,
     pub summary: String,
+    pub partner: String,
     /// 口座の相手の科目
     pub account_id: i64,
 }
@@ -29,8 +30,8 @@ pub trait PastItemsQueryService {
     fn past_items(&self) -> Result<Vec<PastItem>>;
 }
 
-const GUIDE: &str = r#"個人事業主の青色申告の帳簿です。{what}。それぞれの科目と摘要を、JSONだけで答えてください。
-{"items": [{"no": 1, "account": "科目", "summary": "摘要", "reason": "理由"}]}
+const GUIDE: &str = r#"個人事業主の青色申告の帳簿です。{what}。それぞれの科目と摘要と取引先を、JSONだけで答えてください。
+{"items": [{"no": 1, "account": "科目", "summary": "摘要", "partner": "取引先", "reason": "理由"}]}
 - 全部の no に答えます。
 - account は、下の科目の一覧の名前をそのまま使います。過去の仕訳に同じ支払いがあれば、科目と摘要をそろえます。
 - 相手の名前が会社名などで違っていても、中身が同じ支払いなら、過去の摘要を一字も変えずに使います。
@@ -39,6 +40,7 @@ const GUIDE: &str = r#"個人事業主の青色申告の帳簿です。{what}。
 - 国民年金、国民健康保険、所得税、住民税は「事業主貸」です。
 {rule}- 家事按分は年末に自動で計算されるので、考えなくて構いません。
 - summary は、何のお金かが分かる短い言葉。例: 電気代。店の名前しか分からなければ、読みやすくした店の名前。日付、番号、金額は入れません。
+- partner は、お金を払ったか受け取った相手の、読みやすい名前。例: トウキヨウガス なら 東京ガス。過去の仕訳に同じ相手がいれば、その書き方にそろえます。支店や店の番号は入れません。書かれていなければ、推測せず null にします。
 - reason は、そう考えた理由を20字くらいで。"#;
 
 const UNSURE: &str = "- 何を買ったか分からない店(通販、コンビニ、スーパーなど)や、迷うものは、推測せず account を null にします。本人が選びます。\n";
@@ -54,7 +56,7 @@ const OWN: &str = "- この明細は、本人の個人の口座かカードで�
 - 取引先らしい相手からの入金は、過去の仕訳にそろえて「売上」か「売掛金」に、迷えば null にします。
 ";
 
-const RECEIPT: &str = "- 食事や食料品は、仕事の相手とのものか分からないので、account を null にします。\n- 領収書の summary は、店の名前と買ったものを短く並べます。例: ヨドバシカメラ プリンターのインク。\n";
+const RECEIPT: &str = "- 食事や食料品は、仕事の相手とのものか分からないので、account を null にします。\n- 領収書の summary は、買ったものを短く書きます。例: プリンターのインク、飲食代。何を買ったか分からなければ店の名前にします。店の名前は partner に書きます。\n";
 
 /// AIに見せる、過去の仕訳の種類の数
 const PAST: usize = 200;
@@ -114,6 +116,7 @@ struct Line {
     no: usize,
     account: Option<String>,
     summary: Option<String>,
+    partner: Option<String>,
     reason: Option<String>,
 }
 
@@ -133,6 +136,7 @@ impl SortJob {
             Some(past) => Sorting {
                 account_id: past.account_id,
                 summary: name(&past.summary),
+                partner: past.partner.clone(),
                 reason: self.reason(g, "前と同じ科目"),
             },
             None => self.read(g, answers.get(&(i + 1))),
@@ -168,6 +172,7 @@ impl SortJob {
         Sorting {
             account_id,
             summary: filled(line.and_then(|l| l.summary.as_ref())).unwrap_or_else(|| group.items[0].text.clone()),
+            partner: filled(line.and_then(|l| l.partner.as_ref())).unwrap_or_default(),
             reason: self.reason(group, &filled(line.and_then(|l| l.reason.as_ref())).unwrap_or_default()),
         }
     }
@@ -201,11 +206,12 @@ impl SortJob {
         for (label, kind) in kinds {
             let _ = writeln!(text, "{label}: {}", of(kind));
         }
-        text.push_str("\n過去の仕訳(摘要: 借方 / 貸方)\n");
+        text.push_str("\n過去の仕訳(摘要: 借方 / 貸方、取引先)\n");
         let mut seen = HashSet::new();
         let names = |ids: &[i64]| ids.iter().map(|id| self.account_name(*id)).collect::<Vec<_>>().join("、");
         for h in &self.past {
-            let line = format!("{}: {} / {}", name(&h.summary), names(&h.debits), names(&h.credits));
+            let partner = if h.partner.is_empty() { String::new() } else { format!("、{}", h.partner) };
+            let line = format!("{}: {} / {}{partner}", name(&h.summary), names(&h.debits), names(&h.credits));
             if seen.len() < PAST && seen.insert(line.clone()) {
                 let _ = writeln!(text, "{line}");
             }

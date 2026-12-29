@@ -107,6 +107,9 @@ impl Desk {
 
     fn card(&self, app: &App, d: &DraftView) -> Card {
         let (need, alert) = need(d);
+        // 店の名前しか分からないときは、摘要と取引先が同じになる。2回は出さない
+        let new = d.draft.body.as_ref().map(|b| b.partner.as_str());
+        let partner = new.or(d.before.as_ref().map(|b| b.partner.as_str())).filter(|p| *p != d.name());
         Card {
             id: d.draft.id as i32,
             kind: Self::group(d),
@@ -115,6 +118,7 @@ impl Desk {
             twin: d.twin.as_ref().map(|t| format!("{} {}", date(app, &t.date), t.summary)).unwrap_or_default().into(),
             paper: d.paper.is_some(),
             name: d.name().into(),
+            partner: partner.unwrap_or_default().into(),
             date: date(app, &d.date()),
             amount: amount(d).into(),
             debit: sides(d, Side::Debit),
@@ -419,6 +423,7 @@ fn wire_editor(app: &Rc<App>, window: &AppWindow) {
             data.set_form(DraftForm {
                 date: date(&a, &d.date()),
                 summary: (&body.summary).into(),
+                partner: (&body.partner).into(),
                 reason: (&d.draft.reason).into(),
             });
             data.set_form_error("".into());
@@ -459,8 +464,13 @@ fn wire_editor(app: &Rc<App>, window: &AppWindow) {
                 account_id: if l.side == on { a.account_id(account) } else { l.account_id },
                 amount: l.amount.to_string(),
             };
-            let input =
-                input(me, &date(&a, &me.date()), &me.draft.editable()?.summary, me.lines.iter().map(line).collect());
+            let body = me.draft.editable()?;
+            let input = EntryInput {
+                date: date(&a, &me.date()).into(),
+                summary: body.summary.clone(),
+                partner: body.partner.clone(),
+                lines: me.lines.iter().map(line).collect(),
+            };
             let others: Vec<_> = row.iter().filter(|d| d.draft.id != me.draft.id).map(|d| &d.draft).collect();
             ledger.edit_draft(&me.draft, a.year.get(), &input, &others)?;
             Ok(format!("{}件の科目を変えました", row.len()))
@@ -524,11 +534,6 @@ pub(crate) fn keep_typed(app: &App) -> bool {
     done
 }
 
-fn input(d: &DraftView, date: &str, summary: &str, lines: Vec<LineInput>) -> EntryInput {
-    let partner = d.draft.body.as_ref().map(|b| b.partner.clone()).unwrap_or_default();
-    EntryInput { date: date.into(), summary: summary.into(), partner, lines }
-}
-
 fn save(app: &App, window: &AppWindow) -> Result<()> {
     let desk = app.review.borrow();
     let form = window.global::<ReviewData>().get_form();
@@ -539,6 +544,7 @@ fn save(app: &App, window: &AppWindow) -> Result<()> {
     let lines = (split.get_debits().iter().map(line(Side::Debit)))
         .chain(split.get_credits().iter().map(line(Side::Credit)))
         .collect();
-    let input = input(d, &form.date, &form.summary, lines);
+    let input =
+        EntryInput { date: form.date.into(), summary: form.summary.into(), partner: form.partner.into(), lines };
     app.ledger.borrow_mut().edit_draft(&d.draft, app.year.get(), &input, &[])
 }

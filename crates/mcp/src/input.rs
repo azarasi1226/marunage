@@ -43,7 +43,7 @@ pub struct Body {
     pub date: Option<String>,
     /// 何のお金か。過去の同じ支払いとそろえる。例: 電気代
     pub summary: String,
-    /// 取引先
+    /// 取引先。払ったか受け取った相手の名前。過去の同じ相手とそろえる。分からなければ省く。例: 東京ガス
     pub partner: Option<String>,
     pub debits: Vec<Leg>,
     pub credits: Vec<Leg>,

@@ -6,7 +6,7 @@ impl PastItemsQueryService for SqliteLedger {
     fn past_items(&self) -> Result<Vec<PastItem>> {
         // 承認したあとに直していれば、直した科目を手本にする
         let sql = "
-            SELECT i.description, i.amount < 0, c.summary, l.account_id
+            SELECT i.description, i.amount < 0, c.summary, ifnull(c.partner, ''), l.account_id
               FROM source_items i
               JOIN sources s ON s.id = i.source_id AND s.kind='csv'
               JOIN drafts d ON d.source_item_id = i.id AND d.action='create' AND d.status='approved'
@@ -20,7 +20,13 @@ impl PastItemsQueryService for SqliteLedger {
             self.db
                 .prepare_cached(sql)?
                 .query_map([], |r| {
-                    Ok(PastItem { text: r.get(0)?, out: r.get(1)?, summary: r.get(2)?, account_id: r.get(3)? })
+                    Ok(PastItem {
+                        text: r.get(0)?,
+                        out: r.get(1)?,
+                        summary: r.get(2)?,
+                        partner: r.get(3)?,
+                        account_id: r.get(4)?,
+                    })
                 })?
                 .collect()
         };

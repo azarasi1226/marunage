@@ -73,9 +73,10 @@ fn height(card: &Card, many: bool, inside: bool) -> f32 {
         sides.iter().map(|s| lines(s)).max().unwrap_or(1) as f32 * 20.0
     };
     let days = if many { 32.0 } else { 0.0 };
+    let partner = if card.partner.is_empty() { 0.0 } else { 22.0 };
     let twin = if card.twin.is_empty() { 0.0 } else { 24.0 };
     let buttons = if card.kind == 3 || [2, 5, 6].contains(&card.need) { 42.0 } else { 0.0 };
-    days + twin + buttons + if inside { 92.0 } else { 136.0 + body }
+    days + partner + twin + buttons + if inside { 92.0 } else { 136.0 + body }
 }
 
 /// 束の表に出すカード。1件だけなら、そのカードのまま
@@ -91,8 +92,11 @@ fn face(name: &str, cards: &[Card], amounts: &[i64]) -> Card {
     };
     let total: i64 = amounts.iter().sum();
     let side = |s: CardSide| CardSide { amounts: "".into(), ..s };
+    let partner = first.partner.clone();
     Card {
         name: name.into(),
+        // 取引先は、全部同じときだけ束の表に出す
+        partner: if cards.iter().all(|c| c.partner == partner) { partner } else { "".into() },
         date: date.into(),
         amount: if total == 0 { "金額が不明".into() } else { format!("{}円", yen(total)).into() },
         twin: "".into(),
@@ -105,8 +109,11 @@ fn face(name: &str, cards: &[Card], amounts: &[i64]) -> Card {
 }
 
 /// 同じ科目で、同じ理由で並ぶカードを束ねる。`cards` は日付の順に1件以上。`amounts` はその金額
-pub fn bundle(name: &str, reason: &str, simple: bool, cards: Vec<Card>, amounts: &[i64]) -> Bundle {
+pub fn bundle(name: &str, reason: &str, simple: bool, mut cards: Vec<Card>, amounts: &[i64]) -> Bundle {
     let face = face(name, &cards, amounts);
+    if cards.len() > 1 && !face.partner.is_empty() {
+        cards.iter_mut().for_each(|c| c.partner = "".into());
+    }
     let [debit, credit] = [&face.debit, &face.credit].map(|s| format!("{}<{}", s.names, s.before));
     Bundle {
         key: format!("{} {} {} {name} {debit} {credit}", face.kind, face.need, face.alert).into(),

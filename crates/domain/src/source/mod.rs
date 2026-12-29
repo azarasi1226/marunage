@@ -88,12 +88,14 @@ pub struct SourceGroup<'a> {
     pub items: Vec<&'a SourceItem>,
 }
 
-/// まとまりに付ける科目と摘要
+/// まとまりに付ける科目と摘要と取引先
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Sorting {
     /// 分からなければ0
     pub account_id: i64,
     pub summary: String,
+    /// 分からなければ空
+    pub partner: String,
     pub reason: String,
 }
 
@@ -258,7 +260,7 @@ impl Source {
         let body = DraftBody {
             date: item.date,
             summary: sorting.summary.trim().into(),
-            partner: String::new(),
+            partner: sorting.partner.trim().into(),
             lines: vec![line(Side::Debit, debit), line(Side::Credit, credit)],
         };
         Ok(NewDraft::create(body, &sorting.reason)?.of_item(item.id))
@@ -304,7 +306,8 @@ mod tests {
         let mut s = source();
         let groups: Vec<_> = s.groups().iter().map(|g| g.items.len()).collect();
         assert_eq!(groups, [2, 1]);
-        let sorting = |account_id| Sorting { account_id, summary: "a".into(), reason: "r".into() };
+        let sorting =
+            |account_id| Sorting { account_id, summary: "a".into(), partner: " 店 ".into(), reason: "r".into() };
         let all = [sorting(7), sorting(9)];
         assert_eq!(s.drafts(&all, &[]).err(), Some(Error::NoWallet));
         s.account_id = 9;
@@ -316,6 +319,7 @@ mod tests {
                 (l[0].account_id, l[1].account_id, l[0].amount.unwrap().yen())
             })
             .collect();
+        assert!(set.iter().all(|d| d.body().unwrap().partner == "店"));
         // 入金の相手が口座と同じ科目になっているので、空ける
         assert_eq!(sides, [(7, 9, 500), (9, 0, 30000), (7, 9, 300)]);
     }

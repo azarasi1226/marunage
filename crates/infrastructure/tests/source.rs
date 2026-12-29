@@ -62,7 +62,7 @@ const LAYOUT: &str = r#"```json
   "money": {"kind": "split", "out": 2, "in": 3}}], "account": "普通預金"}
 ```"#;
 const SORTED: &str = r#"{"items": [
-    {"no": 1, "account": "水道光熱費", "summary": "電気代", "reason": "電力会社"},
+    {"no": 1, "account": "水道光熱費", "summary": "電気代", "partner": "東京電力", "reason": "電力会社"},
     {"no": 2, "account": null, "summary": "セブン", "reason": "買ったものが不明"},
     {"no": 3, "account": "ない科目", "summary": "", "reason": ""}]}"#;
 
@@ -120,6 +120,8 @@ fn a_statement_becomes_drafts() {
             row("2027-02-05", "電気代", "水道光熱費", "普通預金", 5200),
         ]
     );
+    let partner = |i: usize| set.drafts[i].draft.body.as_ref().unwrap().partner.as_str();
+    assert_eq!((partner(0), partner(1), partner(3)), ("東京電力", "", "東京電力"));
     assert!(set.drafts[0].draft.reason.contains("ﾄｳｷﾖｳ") && set.drafts[0].draft.problem().is_none());
     assert!(d.ledger.sources().unwrap().is_empty());
     assert_eq!(d.sort(id, &ai(SORTED)), Err(Error::SameFile));
@@ -144,6 +146,7 @@ fn approved_accounts_are_used_next_time() {
     let set = d.ledger.pending().unwrap().pop().unwrap();
     let power = &set.drafts[0];
     assert_eq!((power.name().as_str(), power.lines[0].account_name.as_str()), ("電気代", "水道光熱費"));
+    assert_eq!(power.draft.body.as_ref().unwrap().partner, "東京電力");
 }
 
 #[test]

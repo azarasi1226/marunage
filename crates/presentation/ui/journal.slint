@@ -301,14 +301,14 @@ export component JournalPage inherits VerticalLayout {
                         clickable: !YearData.closed;
                         clicked => { root.toggle(i, e); }
                         Label { text: e.date; width: 44px; }
-                        // 取引先は、あるときだけ摘要の下に出す
+                        // 取引先は、摘要と違うときだけ下に出す
                         VerticalLayout {
                             alignment: center;
                             spacing: 2px;
                             horizontal-stretch: 1;
                             min-width: 0px;
                             Label { text: e.summary; min-width: 0px; }
-                            if e.partner != "" || (e.auto > 0 && e.auto != 3): HorizontalLayout {
+                            if (e.partner != "" && e.partner != e.summary) || (e.auto > 0 && e.auto != 3): HorizontalLayout {
                                 spacing: 6px;
                                 if e.auto > 0 && e.auto != 3: AutoMark { kind: e.auto; }
                                 Sub { text: e.partner; horizontal-stretch: 1; min-width: 0px; }

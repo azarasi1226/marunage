@@ -90,20 +90,15 @@ export component Typing inherits TextInput {
     selection-background-color: Theme.accent.with-alpha(self.preedit-text == "" ? 0.35 : 0.12);
 }
 
-// 文字を打つところの、右クリックのメニュー。中に Typing を入れる
+// 文字を打つところの、右クリックのメニュー。中に Typing を入れる。元に戻すのはキー (Ctrl+Z) だけ
 export component EditMenu inherits ContextMenuArea {
     in property <bool> chosen; // 文字を選んでいるか
     in property <bool> filled; // 文字があるか
-    callback undo();
-    callback redo();
     callback cut();
     callback copy();
     callback paste();
     callback select-all();
     Menu {
-        MenuItem { title: "元に戻す"; activated => { root.undo(); } }
-        MenuItem { title: "やり直す"; activated => { root.redo(); } }
-        MenuSeparator { }
         MenuItem { title: "切り取り"; enabled: root.chosen; activated => { root.cut(); } }
         MenuItem { title: "コピー"; enabled: root.chosen; activated => { root.copy(); } }
         MenuItem { title: "貼り付け"; activated => { root.paste(); } }
@@ -154,8 +149,6 @@ export component LineEdit inherits Rectangle {
             enabled: root.enabled;
             chosen: input.has-selection;
             filled: root.text != "";
-            undo => { input.undo(); }
-            redo => { input.redo(); }
             cut => { input.cut(); }
             copy => { input.copy(); }
             paste => { input.paste(); }
@@ -458,8 +451,6 @@ export component Rename inherits Rectangle {
     EditMenu {
         chosen: input.has-selection;
         filled: input.text != "";
-        undo => { input.undo(); }
-        redo => { input.redo(); }
         cut => { input.cut(); }
         copy => { input.copy(); }
         paste => { input.paste(); }

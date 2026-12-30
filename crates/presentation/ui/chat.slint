@@ -160,8 +160,6 @@ component Composer inherits Rectangle {
             EditMenu {
                 chosen: input.has-selection;
                 filled: input.text != "";
-                undo => { input.undo(); }
-                redo => { input.redo(); }
                 cut => { input.cut(); }
                 copy => { input.copy(); }
                 paste => { input.paste(); }

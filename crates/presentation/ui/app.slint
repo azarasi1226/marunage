@@ -75,10 +75,12 @@ component NavItem inherits Rectangle {
     area := TouchArea { mouse-cursor: root.off ? default : pointer; clicked => { if !root.off { root.clicked(); } } }
 }
 
-// メニューに乗せたときの説明。左の三角でメニューを指す。通り過ぎただけでは出さない
+// メニューに乗せたときの説明。三角でメニューを指す。通り過ぎただけでは出さない
 component Tip inherits Rectangle {
     in property <string> text;
     in property <string> more; // 2行目
+    in property <length> aim; // 指すところの高さ
+    in property <bool> right; // 右の端を指す
     property <color> fill: Theme.dark ? #3a4441 : #27322e;
     property <bool> shown;
     width: 7px + min(box.preferred-width, 320px);
@@ -86,9 +88,10 @@ component Tip inherits Rectangle {
     opacity: shown ? 1 : 0;
     animate opacity { delay: 200ms; duration: 120ms; easing: ease-out; }
     init => { root.shown = true; }
-    Path { x: 0px; y: (parent.height - self.height) / 2; width: 8px; height: 14px; viewbox-width: 8; viewbox-height: 14; commands: "M 8 0 L 0 7 L 8 14 Z"; fill: root.fill; }
+    y: max(8px, root.aim - self.height / 2);
+    Path { x: root.right ? parent.width - self.width : 0px; y: root.aim - root.y - self.height / 2; width: 8px; height: 14px; viewbox-width: 8; viewbox-height: 14; commands: root.right ? "M 0 0 L 8 7 L 0 14 Z" : "M 8 0 L 0 7 L 8 14 Z"; fill: root.fill; }
     Rectangle {
-        x: 7px;
+        x: root.right ? 0px : 7px;
         width: parent.width - 7px;
         border-radius: 7px;
         background: root.fill;
@@ -206,6 +209,7 @@ export component AppWindow inherits Window {
     // 締めたか、締められない年に切り替えたら、帳簿と決算書へ移る
     property <bool> closable: YearData.closable;
     changed closable => { if !root.closable && root.page == Page.closing { root.page = Page.books; } }
+    property <bool> chat-tip; // 使えないチャットの説明を出しているか
     // 作られて最初の1回だけ true。画面ファイルを直して作り直されたことを知るため
     private property <bool> known;
     public function is-new() -> bool {
@@ -308,13 +312,32 @@ export component AppWindow inherits Window {
             if root.page == Page.settings: SettingsPage { tab: root.tab; }
         }
         // チャットは年ごとなので、設定では出さない
-        if AiData.connected && root.page != Page.settings: Divider { }
+        if root.page != Page.settings: Divider { }
         if root.chat && AiData.connected && root.page != Page.settings: ChatPanel { width: 340px; close => { root.chat = false; } connect => { root.open-ai(); } }
-        if !root.chat && AiData.connected && root.page != Page.settings: ChatEdge { clicked => { root.chat = true; } }
+        if !(root.chat && AiData.connected) && root.page != Page.settings: ChatEdge {
+            off: !AiData.connected;
+            property <bool> tipped: self.off && self.has-hover && !AiData.finding;
+            changed tipped => { root.chat-tip = self.tipped; }
+            clicked => {
+                if AiData.connected {
+                    root.chat = true;
+                } else if !AiData.finding {
+                    root.chat-tip = false;
+                    root.open-ai();
+                }
+            }
+        }
+    }
+    if root.chat-tip && root.page != Page.settings: Tip {
+        x: root.width - 46px - self.width;
+        aim: 24px;
+        right: true;
+        text: "「1〜12月のガス代を入れて」と頼むだけで、\n仕訳の下書きができます";
+        more: "AIをつなぐと、チャットが使えます";
     }
     if root.tip != "": Tip {
         x: 212px;
-        y: root.tip-y + 21px - self.height / 2;
+        aim: root.tip-y + 21px;
         text: root.tip;
         more: root.tip-ai ? "AIをつなぐと使えます" : "";
     }

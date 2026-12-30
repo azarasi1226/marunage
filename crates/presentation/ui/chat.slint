@@ -242,9 +242,11 @@ component Composer inherits Rectangle {
 
 // チャットを閉じている間の、右の端。押すと、同じ所からチャットが開く
 export component ChatEdge inherits Rectangle {
+    in property <bool> off; // AIをつなぐまで使えない
+    out property <bool> has-hover: area.has-hover;
     callback clicked();
     width: 48px;
-    background: area.has-hover ? Theme.accent-bg : Theme.side;
+    background: area.has-hover && !root.off ? Theme.accent-bg : Theme.side;
     accessible-role: button;
     accessible-label: "チャット";
     Path {
@@ -254,7 +256,7 @@ export component ChatEdge inherits Rectangle {
         viewbox-width: 24;
         viewbox-height: 24;
         commands: Shape.bubble;
-        stroke: Theme.accent;
+        stroke: root.off ? Theme.sub : Theme.accent;
         stroke-width: 1.8px;
     }
     area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }

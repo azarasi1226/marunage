@@ -1,6 +1,7 @@
 // 設定の「開始残高」
 import { AccountData, AccountSelect } from "accounts.slint";
-import { Button, Label, LineEdit, Row, Sub, Theme, Yen } from "parts.slint";
+import { AmountEdit } from "amount.slint";
+import { Button, Label, Row, Sub, Theme, Yen } from "parts.slint";
 import { Leg } from "split.slint";
 
 export global OpeningData {
@@ -19,7 +20,7 @@ component AmountRow inherits Row {
     in property <Leg> item;
     height: 52px;
     Label { text: AccountData.accounts[root.item.account].name; horizontal-stretch: 1; min-width: 0px; }
-    VerticalLayout { alignment: center; LineEdit { width: 150px; text: root.item.amount; horizontal-alignment: right; edited(t) => { OpeningData.type(root.at, t); } accepted => { OpeningData.save(); } } }
+    VerticalLayout { alignment: center; AmountEdit { width: 150px; text: root.item.amount; typed(t) => { OpeningData.type(root.at, t); } accepted => { OpeningData.save(); } } }
 }
 
 export component OpeningSettings inherits VerticalLayout {

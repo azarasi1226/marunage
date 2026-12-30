@@ -92,6 +92,7 @@ export component LineEdit inherits Rectangle {
     callback accepted(string);
     callback key-pressed(KeyEvent) -> EventResult;
     public function select-all() { edit.select-all(); }
+    public function select(from: int, to: int) { edit.set-selection-offsets(from, to); }
     vertical-stretch: 0;
     horizontal-stretch: 1;
     min-width: edit.min-width;

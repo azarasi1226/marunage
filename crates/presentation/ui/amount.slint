@@ -1,0 +1,29 @@
+// 金額の入力欄。数字とカンマだけが入る
+import { LineEdit } from "parts.slint";
+
+// 欄に残す文字と、カーソルの位置
+export struct Typed { text: string, cursor: int }
+
+export global AmountData {
+    callback pick(string, string) -> Typed; // 打ったあとの文字と、打つ前の文字
+}
+
+// typed は、数字とカンマだけにしたもの。弾いたときは呼ばない
+export component AmountEdit inherits LineEdit {
+    property <string> before;
+    callback typed(string);
+    horizontal-alignment: right;
+    init => { self.before = self.text; }
+    changed text => { self.before = self.text; }
+    edited(raw) => {
+        if raw == self.before { return; }
+        let picked = AmountData.pick(raw, self.before);
+        let same = picked.text == self.before;
+        if picked.text != raw {
+            self.text = picked.text;
+            self.select(picked.cursor, picked.cursor);
+        }
+        self.before = picked.text;
+        if !same { self.typed(picked.text); }
+    }
+}

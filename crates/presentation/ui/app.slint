@@ -1,5 +1,6 @@
 import { AccountData } from "accounts.slint";
 import { AiData } from "ai.slint";
+import { AmountData } from "amount.slint";
 import { BackupData, RestoreDialog } from "backup.slint";
 import { BooksData, BooksPage } from "books.slint";
 import { ChatData, ChatEdge, ChatPanel, RemoveChatDialog } from "chat.slint";
@@ -17,7 +18,7 @@ import { SettingsPage } from "settings.slint";
 import { SplitData } from "split.slint";
 import { BehindStrip, CloseDialog, ClosedStrip, ReopenDialog, YearData } from "year.slint";
 
-export { Page, Data, YearData, AccountData, SplitData, JournalData, ReviewData, MistakeData, BooksData, PrintData, SourceData, OpeningData, RatioData, ThemeData, BackupData, AiData, ChatData }
+export { Page, Data, YearData, AccountData, SplitData, JournalData, ReviewData, MistakeData, BooksData, PrintData, SourceData, OpeningData, RatioData, ThemeData, BackupData, AiData, ChatData, AmountData }
 
 // 左のメニューの1行。icon=24×24の枠に描く線 inner=上のメニューの中に入るもの tip=AIをつなぐ前に乗せたときの説明
 struct MenuItem { page: Page, text: string, icon: string, inner: bool, tip: string }

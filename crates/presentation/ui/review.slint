@@ -1,6 +1,7 @@
 // 承認待ち
 import { ScrollView } from "std-widgets.slint";
 import { AccountData, AccountSelect } from "accounts.slint";
+import { AmountEdit } from "amount.slint";
 import { Bar, Button, Center, Check, Dialog, DialogButtons, Divider, Field, Kind, Label, Line, LineEdit, Mark, Rename, Sub, Theme } from "parts.slint";
 import { SplitData, SplitEditor } from "split.slint";
 
@@ -279,7 +280,7 @@ component CardView inherits Rectangle {
                 spacing: 10px;
                 if root.many: Sub { text: "合計"; font-size: 14px; min-width: self.preferred-width; }
                 if root.card.need != Need.amount || root.many: Label { text: root.card.amount; font-size: root.inside ? 21px : 24px; horizontal-stretch: 1; min-width: 0px; }
-                if root.card.need == Need.amount && !root.many: Center { horizontal-stretch: 1; LineEdit { height: 32px; needed: true; placeholder-text: "金額を入れる"; accepted(t) => { ReviewData.fill(root.card.id, t); } } }
+                if root.card.need == Need.amount && !root.many: Center { horizontal-stretch: 1; AmountEdit { height: 32px; needed: true; horizontal-alignment: left; placeholder-text: "金額を入れる"; accepted(t) => { ReviewData.fill(root.card.id, t); } } }
                 if root.card.paper: Center { PaperButton { clicked => { ReviewData.open-paper(root.card.id); } } }
                 // 科目が分からないことは、選ぶ欄で分かる
                 if !root.ready && root.card.need != Need.account: Text { text: root.card.alert; color: root.ink; font-weight: 700; font-size: 14px; vertical-alignment: center; }

@@ -1,6 +1,7 @@
 // 借方と貸方の入力。どちらにも科目を足せる
 import { AccountSelect } from "accounts.slint";
-import { Divider, LineEdit, Sub, Theme } from "parts.slint";
+import { AmountEdit } from "amount.slint";
+import { Divider, Sub, Theme } from "parts.slint";
 
 // 借方か貸方の1行。account は accounts の番号。まだ選んでいなければ -1
 export struct Leg { account: int, amount: string }
@@ -30,7 +31,7 @@ component Side inherits VerticalLayout {
     for leg[i] in root.legs: HorizontalLayout {
         spacing: 6px;
         AccountSelect { horizontal-stretch: 1; preferred-width: 0px; account: leg.account; needed: root.marked && leg.account < 0; chosen(id) => { leg.account = id; SplitData.dirty = true; } }
-        LineEdit { width: 92px; needed: root.marked && leg.amount == ""; horizontal-alignment: right; text <=> leg.amount; edited(t) => { SplitData.type-amount(root.side, i, t); } accepted => { root.accepted(); } init => { if SplitData.amount-first && root.side == 0 && i == 0 { self.focus(); self.select-all(); } } }
+        AmountEdit { width: 92px; needed: root.marked && leg.amount == ""; text <=> leg.amount; typed(t) => { SplitData.type-amount(root.side, i, t); } accepted => { root.accepted(); } init => { if SplitData.amount-first && root.side == 0 && i == 0 { self.focus(); self.select-all(); } } }
         if root.legs.length > 1: Rectangle {
             width: 20px;
             border-radius: 4px;

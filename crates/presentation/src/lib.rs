@@ -14,6 +14,7 @@ use ui::{AppWindow, Data, JournalData, Page, ReviewData};
 
 mod accounts;
 mod ai;
+pub mod amount;
 mod backup;
 mod books;
 mod chat;
@@ -117,6 +118,7 @@ pub fn run(
         year::wire,
     ];
     wires.iter().for_each(|wire| wire(&app, &window));
+    amount::wire(&window);
     split::wire(&window);
     let a = app.clone();
     window.global::<Data>().on_keep_typed(move || {

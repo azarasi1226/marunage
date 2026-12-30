@@ -90,6 +90,7 @@
 <li>画面とMCPは機能を呼ぶだけ。計算、入力の読み取り、検査、SQLを書かない。</li>
 <li><code>Repository</code>(domain)は、保存と、直すための取り出しだけ。画面に出すための読み出しは<code>QueryService</code>(application)に、機能ごとに分けて書く。</li>
 <li>検査と計算は<code>domain</code>に書く。<code>application</code>には書かない。</li>
+<li>画面で打てる文字を絞るのは、使いやすくするため。画面で絞っていても、<code>domain</code>の検査は省かない。データベースの制約は、そのさらに後ろの守り。</li>
 <li><code>domain</code>は、まとまりごとにフォルダを分ける。本体は<code>aggregate.rs</code>、保存先への約束は<code>repository.rs</code>に書き、<code>mod.rs</code>は目次だけにする。</li>
 <li>決まりを持つ値は、テストと一緒に1つのファイルに書く。1つのまとまりの言葉はそのフォルダに(<code>entry/partner.rs</code>)、いくつかのまとまりで使うものは一番上に置く(<code>title.rs</code>)。たまたま同じ決まりは、共通にしない。</li>
 <li><code>application</code>は、まとまりごとにフォルダを分け、1つの機能を1つのファイルに書く。ファイル名は機能の名前と同じにする。</li>

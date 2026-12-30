@@ -56,6 +56,7 @@ fn main() -> Result<(), slint::PlatformError> {
     review::wire(&window, &review);
     source::wire(&window, &review);
     settings::wire(&window);
+    presentation::amount::wire(&window);
     presentation::split::wire(&window);
     let (named, used) = (review.clone(), review.clone());
     accounts::wire(

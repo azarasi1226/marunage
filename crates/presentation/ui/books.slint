@@ -1,8 +1,9 @@
 // 帳簿と決算書
 import { ScrollView } from "std-widgets.slint";
 import { AccountSelect } from "accounts.slint";
+import { AmountEdit } from "amount.slint";
 import { Data } from "data.slint";
-import { Bar, Button, Center, Label, Line, LineEdit, Row, Sub, Tabs, Theme, Yen } from "parts.slint";
+import { Bar, Button, Center, Label, Line, Row, Sub, Tabs, Theme, Yen } from "parts.slint";
 import { PrintData } from "print.slint";
 import { MonthSelect } from "select.slint";
 import { YearData } from "year.slint";
@@ -73,13 +74,12 @@ component Link inherits Rectangle {
 }
 
 // 年末の在庫を入れる欄。Enterを押すか、欄を離れたときに保存する
-component StockInput inherits LineEdit {
+component StockInput inherits AmountEdit {
     in property <string> saved;
     property <bool> focused: self.has-focus;
     text: root.saved;
-    horizontal-alignment: right;
     label: "年末の在庫";
-    edited(t) => { BooksData.type-stock(t, root.saved); }
+    typed(t) => { BooksData.type-stock(t, root.saved); }
     accepted(t) => { BooksData.set-stock(t); }
     changed focused => { if !self.focused { Data.keep-typed(); } }
 }

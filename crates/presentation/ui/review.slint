@@ -267,14 +267,15 @@ component OldView inherits Rectangle {
     in property <bool> inside;
     in property <bool> titled;
     in property <color> edge;
-    callback clicked();
     property <bool> many: count > 1;
     if root.many: Rectangle { x: 10px; y: 10px; width: parent.width; height: parent.height; border-radius: 9px; border-width: 1px; border-color: root.edge.with-alpha(0.25); background: Theme.panel; }
     if root.many: Rectangle { x: 5px; y: 5px; width: parent.width; height: parent.height; border-radius: 9px; border-width: 1px; border-color: root.edge.with-alpha(0.35); background: Theme.panel; }
     Rectangle {
         border-radius: 9px;
+        // 重なったカードと同じ色なので、線がないと1枚少なく見える
+        border-width: root.many ? 1px : 0px;
+        border-color: root.edge.with-alpha(0.45);
         background: Theme.panel;
-        TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
         VerticalLayout {
             padding: root.inside ? 16px : 20px;
             padding-top: root.inside ? 12px : 16px;
@@ -353,7 +354,6 @@ component CardView inherits Rectangle {
         inside: root.inside;
         titled: root.titled;
         edge: root.ink;
-        clicked => { root.press(); }
     }
     if root.paired: Path {
         x: root.stacked ? (parent.width - self.width) / 2 : root.face-x - 20px - self.width / 2;

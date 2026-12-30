@@ -141,7 +141,7 @@ fn write_body(db: &Connection, id: i64, body: &DraftBody) -> Result<()> {
     for (i, l) in body.lines.iter().enumerate() {
         let account = l.account_id.map(AccountId::get);
         if let Some(id) = account {
-            db.query_row("SELECT 1 FROM accounts WHERE id=? AND is_active=1", [id], |_| Ok(()))
+            db.query_row("SELECT 1 FROM accounts WHERE id=?", [id], |_| Ok(()))
                 .optional()
                 .map_err(storage)?
                 .ok_or(Error::UnknownAccount)?;

@@ -1,3 +1,4 @@
+use super::usable_accounts;
 use crate::{Account, AccountRepository, Result};
 use domain::text::half_width;
 
@@ -5,8 +6,7 @@ use domain::text::half_width;
 /// 空なら、選ぶときに出す科目だけを返す
 pub fn find_accounts(accounts: &dyn AccountRepository, text: &str) -> Result<Vec<Account>> {
     let text = hiragana(&half_width(text));
-    let mut hits = accounts.accounts()?;
-    hits.retain(|a| !a.is_auto());
+    let mut hits = usable_accounts(accounts)?;
     hits.retain(
         |a| {
             if text.is_empty() { a.shown } else { hiragana(&a.name).contains(&text) || a.reading.contains(&text) }

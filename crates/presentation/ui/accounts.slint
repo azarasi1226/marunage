@@ -168,7 +168,7 @@ component AccountForm inherits Rectangle {
                 HorizontalLayout {
                     height: 32px;
                     spacing: 8px;
-                    Check { text: "選ぶときに出さない"; checked: !AccountData.account-shown; clicked => { AccountData.account-shown = !AccountData.account-shown; AccountData.account-dirty = true; } }
+                    Check { text: "仕訳の候補に出さない"; checked: !AccountData.account-shown; clicked => { AccountData.account-shown = !AccountData.account-shown; AccountData.account-dirty = true; } }
                     VerticalLayout { alignment: center; OffMark { } }
                 }
             }
@@ -189,7 +189,7 @@ component AccountCell inherits Cell {
     in property <bool> own; // 自分で足した。名前の右に「追加」と付ける
     lead: 34px; // 目がなくても空けて、名前の頭をそろえる
     tail: own ? 46px : 0px;
-    accessible-description: (off ? "選ぶときに出さない " : "") + (own ? "追加した科目" : "");
+    accessible-description: (off ? "仕訳の候補に出さない " : "") + (own ? "追加した科目" : "");
     if root.off: OffMark { x: 8px; y: (parent.height - self.height) / 2; }
     if root.own: Rectangle {
         x: root.end;

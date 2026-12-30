@@ -74,7 +74,7 @@ impl Server {
     fn search_entries(&self, Parameters(q): Parameters<Search>) -> Reply {
         let assistant = self.open();
         let account_id = match &q.account {
-            Some(name) => Some(input::account_id(&assistant.accounts().map_err(text)?, name)?),
+            Some(name) => Some(input::account_id(&assistant.usable_accounts().map_err(text)?, name)?),
             None => None,
         };
         let filter = Filter { text: q.text.unwrap_or_default(), month: q.month, account_id };
@@ -127,7 +127,7 @@ impl Server {
     fn propose_changes(&self, Parameters(set): Parameters<ChangeSet>, context: RequestContext<RoleServer>) -> Reply {
         let mut assistant = self.open();
         assistant.set_name(&ai_name(&context));
-        let accounts = assistant.accounts().map_err(text)?;
+        let accounts = assistant.usable_accounts().map_err(text)?;
         let read = |(i, c): (usize, &input::Change)| c.read(&accounts).map_err(|e| format!("{}件目: {e}", i + 1));
         let inputs = set.changes.iter().enumerate().map(read).collect::<Result<Vec<DraftInput>, _>>()?;
         let set = assistant.propose(set.year, &set.title, &inputs).map_err(text)?;
@@ -143,7 +143,7 @@ impl Server {
         let sets = assistant.pending().map_err(text)?;
         let seen = sets.iter().flat_map(|s| &s.drafts).find(|d| d.draft.id == fix.id);
         let seen = seen.ok_or("承認待ちの中に、その案がありません")?;
-        let accounts = assistant.accounts().map_err(text)?;
+        let accounts = assistant.usable_accounts().map_err(text)?;
         assistant.edit_draft(seen, fix.year, &fix.body.read(&accounts)?).map_err(text)?;
         Ok("直しました".into())
     }

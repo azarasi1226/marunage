@@ -350,7 +350,7 @@ pub fn wire(window: &AppWindow, renamed: impl Fn(&str, &str) + 'static, drafted:
             .any(|e| e.debits.iter().chain(e.credits.iter()).any(|l| l.account == id));
         if entered || drafted(&account.name) {
             data.set_account_error(
-                "使っている仕訳があるので消せません。「選ぶときに出さない」にチェックを入れてください".into(),
+                "使っている仕訳があるので消せません。「仕訳の候補に出さない」にチェックを入れてください".into(),
             );
             return;
         }

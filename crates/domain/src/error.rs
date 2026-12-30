@@ -149,7 +149,7 @@ impl fmt::Display for Error {
             Self::StandardName => write!(f, "はじめからある科目の名前は変えられません"),
             Self::BadPlace => write!(f, "この科目は、そこには載せられません"),
             Self::AccountInUse => {
-                write!(f, "使っている仕訳があるので消せません。「選ぶときに出さない」にチェックを入れてください")
+                write!(f, "使っている仕訳があるので消せません。「仕訳の候補に出さない」にチェックを入れてください")
             }
             Self::Closed(year) => write!(f, "{year}年は締めています。直すには、先に締めを外してください"),
             Self::CloseFirst(year) => write!(f, "先に{year}年を締めてください"),

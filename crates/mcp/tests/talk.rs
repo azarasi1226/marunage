@@ -1,5 +1,5 @@
 //! AIアプリと同じように、1行ずつJSONでやり取りする
-use application::{Assistant, Date, Ledger};
+use application::{AccountInput, Assistant, Date, Ledger, Standard};
 use infrastructure::SqliteLedger;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream, Lines, ReadHalf, WriteHalf};
@@ -127,6 +127,19 @@ async fn talk() {
         assert!(ok, "{text}");
         assert_eq!(ledger.pending().unwrap()[0].drafts[0].draft.problem(), None);
         assert_eq!(c.read("entry_history", json!({"no": 1})).await[0]["action"], "作成");
+        // 候補に出さない科目は一覧にないが、入っている仕訳は探せるし、直せる
+        let utilities = ledger.all_accounts().unwrap().into_iter().find(|a| a.is(Standard::Utilities)).unwrap();
+        let off = AccountInput { name: utilities.name.to_string(), place: utilities.place, shown: false };
+        ledger.change_account(utilities.id, &off).unwrap();
+        let shown = c.read("list_accounts", json!({})).await;
+        assert!(!shown.as_array().unwrap().iter().any(|a| a["name"] == "水道光熱費"), "{shown}");
+        assert_eq!(c.read("search_entries", json!({"year": 2027, "account": "水道光熱費"})).await["count"], 3);
+        let fix = json!({"id": draft["id"], "year": 2027, "entry": power("2027-04-15")["entry"]});
+        let (ok, text) = c.call("update_draft", fix).await;
+        assert!(ok, "{text}");
+        // 自動の仕訳だけが使う科目は、AIにも使わせない
+        let (ok, text) = c.call("search_entries", json!({"year": 2027, "account": "期首商品棚卸高"})).await;
+        assert!(!ok && text.contains("期首商品棚卸高"), "{text}");
         // 名前を頼みごとに付けてくるAIもある
         let meta = json!({
             "io.modelcontextprotocol/protocolVersion": "2026-07-28",

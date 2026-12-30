@@ -39,6 +39,10 @@ impl Assistant {
         account::accounts(&*self.store)
     }
 
+    pub fn usable_accounts(&self) -> Result<Vec<Account>> {
+        account::usable_accounts(&*self.store)
+    }
+
     /// 案を作ったAIの名前を変える
     pub fn set_name(&mut self, name: &str) {
         name.clone_into(&mut self.name);

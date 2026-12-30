@@ -111,7 +111,6 @@ export component AccountSelect inherits SelectBox {
                                         property <int> id: at < g.ids.length ? g.ids[at] : -1;
                                         text: id < 0 ? "" : AccountData.accounts[id].name;
                                         note: id < 0 || !g.wide ? "" : AccountData.accounts[id].note;
-                                        ink: id < 0 || root.used || AccountData.accounts[id].shown ? Theme.ink : Theme.sub;
                                         current: id >= 0 && id == (AccountData.hit >= 0 ? AccountData.hit : root.account);
                                         clicked => { root.pick(id); }
                                     }

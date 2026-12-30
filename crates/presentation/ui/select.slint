@@ -54,6 +54,9 @@ export component Cell inherits Rectangle {
     in property <color> ink: Theme.ink;
     in property <bool> current;
     in property <bool> middle; // 文字を真ん中に置く
+    in property <length> lead: 8px; // 文字の前を空ける幅
+    in property <length> tail; // 文字の後ろに印を置く幅
+    out property <length> end: name.x + name.width + 10px; // 文字の後ろの位置
     callback clicked();
     height: 32px;
     horizontal-stretch: 1;
@@ -63,7 +66,7 @@ export component Cell inherits Rectangle {
     background: current ? Theme.accent-bg : area.has-hover && text != "" ? Theme.panel : transparent;
     accessible-role: button;
     accessible-label: text;
-    name := Label { x: root.middle ? (parent.width - self.width) / 2 : 8px; width: min(self.preferred-width, parent.width - 10px); text: root.text; color: root.ink; font-size: 14px; }
+    name := Label { x: root.middle ? (parent.width - self.width) / 2 : root.lead; width: min(self.preferred-width, parent.width - root.lead - 2px - root.tail); text: root.text; color: root.ink; font-size: 14px; }
     if root.note != "": Sub { x: name.x + name.width + 10px; width: parent.width - self.x - 2px; height: parent.height; text: root.note; font-size: 13px; }
     area := TouchArea { enabled: root.text != ""; mouse-cursor: pointer; clicked => { root.clicked(); } }
 }

@@ -12,8 +12,6 @@ export global AccountData {
     // 科目。消しても番号がずれないように、kind を -1 にして残す
     in-out property <[Account]> accounts;
     out property <[string]> kinds: ["収益", "費用", "資産", "負債", "資本"];
-    // 分類ごとの、載る帳票
-    out property <[string]> sheets: ["損益計算書", "損益計算書", "貸借対照表", "貸借対照表", "貸借対照表"];
     in-out property <[AccountGroup]> charts; // 設定に出す全部
     in-out property <[AccountGroup]> hits; // 選ぶ欄に出す分
     in-out property <int> hit: -1; // Enterで決まる科目
@@ -125,6 +123,17 @@ export component AccountSelect inherits SelectBox {
     }
 }
 
+// 斜線の目。選ぶときに出さない科目の印
+component OffMark inherits Path {
+    width: 18px;
+    height: 18px;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    commands: "M 2 12 C 4 8.5 7.5 5.5 12 5.5 C 16.5 5.5 20 8.5 22 12 C 20 15.5 16.5 18.5 12 18.5 C 7.5 18.5 4 15.5 2 12 Z M 9.2 12 A 2.8 2.8 0 1 0 14.8 12 A 2.8 2.8 0 1 0 9.2 12 M 4 20 L 20 4";
+    stroke: Theme.sub;
+    stroke-width: 1.5px;
+}
+
 // 開いた科目。名前と、決算書のどこに出すかを直す
 component AccountForm inherits Rectangle {
     background: Theme.accent-bg;
@@ -156,7 +165,12 @@ component AccountForm inherits Rectangle {
             }
             VerticalLayout {
                 alignment: end;
-                Check { height: 32px; text: "選ぶときに出す"; checked: AccountData.account-shown; clicked => { AccountData.account-shown = !AccountData.account-shown; AccountData.account-dirty = true; } }
+                HorizontalLayout {
+                    height: 32px;
+                    spacing: 8px;
+                    Check { text: "選ぶときに出さない"; checked: !AccountData.account-shown; clicked => { AccountData.account-shown = !AccountData.account-shown; AccountData.account-dirty = true; } }
+                    VerticalLayout { alignment: center; OffMark { } }
+                }
             }
         }
         if !AccountData.account-fixed: HorizontalLayout {
@@ -169,6 +183,26 @@ component AccountForm inherits Rectangle {
     }
 }
 
+// 一覧の1マス。ふつうと違う科目だけに印を付ける
+component AccountCell inherits Cell {
+    in property <bool> off; // 選ぶときに出さない。名前の左に斜線の目を付ける
+    in property <bool> own; // 自分で足した。名前の右に「追加」と付ける
+    lead: 34px; // 目がなくても空けて、名前の頭をそろえる
+    tail: own ? 46px : 0px;
+    accessible-description: (off ? "選ぶときに出さない " : "") + (own ? "追加した科目" : "");
+    if root.off: OffMark { x: 8px; y: (parent.height - self.height) / 2; }
+    if root.own: Rectangle {
+        x: root.end;
+        y: (parent.height - self.height) / 2;
+        width: 36px;
+        height: 20px;
+        border-radius: 4px;
+        border-width: 1px;
+        border-color: Theme.accent;
+        Text { text: "追加"; color: Theme.accent; font-size: 12px; }
+    }
+}
+
 // 1つの分類。最後のマスで科目を足す
 component KindSection inherits VerticalLayout {
     in property <AccountGroup> group;
@@ -176,23 +210,18 @@ component KindSection inherits VerticalLayout {
     // 開いているマス。なければ -1
     property <int> open: AccountData.account-kind != group.kind ? -1 : AccountData.account-open < 0 ? add : AccountData.account-at;
     spacing: 4px;
-    HorizontalLayout {
-        height: 28px;
-        spacing: 10px;
-        alignment: start;
-        Label { text: AccountData.kinds[root.group.kind]; font-weight: 700; }
-        Sub { text: AccountData.sheets[root.group.kind]; }
-    }
+    Label { height: 28px; text: AccountData.kinds[root.group.kind]; font-weight: 700; }
     Line { }
     for r in ceil((root.group.ids.length + (root.add >= 0 ? 1 : 0)) / 4): VerticalLayout {
         HorizontalLayout {
-            for c in 4: Cell {
+            for c in 4: AccountCell {
                 property <int> at: r * 4 + c;
                 property <int> id: at < root.group.ids.length ? root.group.ids[at] : -1;
                 height: 36px;
                 text: id >= 0 ? AccountData.accounts[id].name : at == root.add ? "+ 科目を足す" : "";
-                // 選ぶときに出さない科目は薄くする
-                ink: id < 0 ? Theme.accent : AccountData.accounts[id].shown ? Theme.ink : Theme.sub.with-alpha(0.7);
+                ink: id < 0 ? Theme.accent : Theme.ink;
+                off: id >= 0 && !AccountData.accounts[id].shown;
+                own: id >= 0 && AccountData.accounts[id].own;
                 current: at == root.open;
                 clicked => { AccountData.open-account(root.group.kind, id); }
             }

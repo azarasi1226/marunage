@@ -101,17 +101,20 @@ pub fn fill(window: &AppWindow) {
             });
         }
     }
-    list.push(Account {
-        note: "".into(),
-        name: "支払手数料".into(),
-        reading: "しはらいてすうりょう".into(),
-        kind: EXPENSE,
-        place: AS_IS.into(),
-        shown: true,
-        fixed: false,
+    let own = [
+        ("支払手数料", "しはらいてすうりょう", EXPENSE, AS_IS, true),
+        ("研修費", "けんしゅうひ", EXPENSE, AS_IS, false),
+        ("みどり銀行", "みどりぎんこう", ASSET, "その他の預金", true),
+    ];
+    list.extend(own.map(|(name, reading, kind, place, shown)| Account {
+        name: name.into(),
+        reading: reading.into(),
+        kind,
+        place: place.into(),
+        shown,
         own: true,
-        share: "".into(),
-    });
+        ..Default::default()
+    }));
     window.global::<BooksData>().set_ledger(list.iter().position(|a| a.name == "普通預金").unwrap_or(0) as i32);
     data.set_accounts(ModelRc::new(VecModel::from(list)));
     data.set_as_is(AS_IS.into());
@@ -345,7 +348,9 @@ pub fn wire(window: &AppWindow, renamed: impl Fn(&str, &str) + 'static, drafted:
             .iter()
             .any(|e| e.debits.iter().chain(e.credits.iter()).any(|l| l.account == id));
         if entered || drafted(&account.name) {
-            data.set_account_error("使っている仕訳があるので消せません。「選ぶときに出す」を外してください".into());
+            data.set_account_error(
+                "使っている仕訳があるので消せません。「選ぶときに出さない」にチェックを入れてください".into(),
+            );
             return;
         }
         accounts.set_row_data(id as usize, Account { kind: -1, ..account });

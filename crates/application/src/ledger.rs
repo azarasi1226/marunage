@@ -2,7 +2,7 @@
 //! 機能の説明は、同じ名前のファイルにある。
 use crate::{
     Accent, Account, AccountId, AccountInput, Backup, Books, Change, ChatSummary, ChatView, Date, Double, Draft,
-    DraftSet, EntryInput, EntryNo, EntryView, Filter, Found, Kind, Message, Mistakes, Month, Opening, Posting,
+    DraftSet, EntryInput, EntryNo, EntryView, Filter, Found, Glance, Kind, Message, Mistakes, Month, Opening, Posting,
     Printout, Prompt, Ratio, ReadJob, Recurring, RecurringKey, Recurrings, Result, Rev, SortJob, Sorted, Source,
     SourceFile, SourceView, Store, Theme, Typo, account, backup, chat, closing, draft, entry, mistake, opening, ratio,
     recurring, report, source, stock, sync, theme,
@@ -51,7 +51,7 @@ impl Ledger {
 
     // バックアップ
 
-    pub fn auto_backup(&self) -> Result<()> {
+    pub fn auto_backup(&self) -> Result<bool> {
         backup::auto_backup(&*self.store)
     }
 
@@ -63,8 +63,16 @@ impl Ledger {
         backup::backups(&*self.store)
     }
 
-    pub fn restore_backup(&mut self, backup: &Backup) -> Result<()> {
-        backup::restore_backup(&mut *self.store, backup)
+    pub fn backup_at(&self, file: &Path) -> Option<Backup> {
+        self.store.backup_at(file)
+    }
+
+    pub fn glance(&self, file: &Path) -> Result<(Glance, Glance)> {
+        backup::glance(&*self.store, file)
+    }
+
+    pub fn restore_backup(&mut self, file: &Path) -> Result<()> {
+        backup::restore_backup(&mut *self.store, file)
     }
 
     pub fn save_backup(&self) -> Result<()> {

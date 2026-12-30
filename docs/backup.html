@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>バックアップ</title><link rel="stylesheet" href="style.css"></head><body>
+<header><nav><a href="index.html">全体</a><a href="progress.html">進み具合</a><a href="features.html">機能</a><a href="accounting.html">会計の決まり</a><a href="domain.html">ドメインモデル</a><a href="review.html">承認画面</a><a href="editing.html">直すときの決まり</a><a href="mistakes.html">ミスチェック</a><a href="closing.html">年を締める</a><a href="backup.html" aria-current="page">バックアップ</a><a href="data-format.html">データ形式</a><a href="er.html">ER図</a><a href="tech.html">技術選定</a><a href="architecture.html">コードの構成</a></nav>
+<h1>バックアップ</h1></header>
+<main>
+<p>帳簿の全部(全部の年、設定、チャット)を1つのファイルに保存する。戻すときは、そのファイルを選ぶ。</p>
+
+<h2>自動で保存するとき</h2>
+<p>前に保存したときから帳簿が変わっていれば保存する。変わっていなければ何もしない。</p>
+<div class="scroll"><table><thead><tr><th>とき</th><th>理由</th></tr></thead><tbody>
+<tr><td>ソフトを閉じるとき</td><td>その日の作業を残す</td></tr>
+<tr><td>使っている間、1時間ごと</td><td>開いたままにしていても残す</td></tr>
+<tr><td>ソフトを開いたとき</td><td>前回、パソコンが落ちるなどして保存できなかった分を残す</td></tr>
+<tr><td>ソフトの更新で、帳簿の形を直す前</td><td>うまく直せなかったときに戻せるようにする。変わっていなくても保存する</td></tr>
+<tr><td>バックアップから戻す前</td><td>違うファイルに戻してしまっても、やり直せるようにする。変わっていなくても保存する</td></tr>
+</tbody></table></div>
+<p>保存しても知らせない。できなかったときだけ知らせる。</p>
+
+<h2>残す数</h2>
+<div class="scroll"><table><thead><tr><th>種類</th><th>残し方</th></tr></thead><tbody>
+<tr><td>自動</td><td>1日に1つ。同じ日なら新しいものに替える。更新の前と戻す前のものは、替えずに別に残す。全部で30個を超えたら、古いものから消す</td></tr>
+<tr><td>手動(「今すぐ保存」)</td><td>押すたびに1つ増やす。ソフトは消さない</td></tr>
+</tbody></table></div>
+
+<h2>履歴</h2>
+<ul>
+<li>保存先のフォルダにあるファイルを、新しい順に並べる。画面を開くたびに読み直す。</li>
+<li>帳簿には記録しない。ファイルを消したり、ほかのパソコンから写したりしても、いつもフォルダの中身と同じになる。</li>
+</ul>
+
+<h2>戻す</h2>
+<ol>
+<li>「ファイルから戻す」で、ファイルを選ぶ。最初に保存先のフォルダが開く。</li>
+<li>いまの帳簿と戻す帳簿の、年、仕訳の数、最後の仕訳を並べて見せる。</li>
+<li>「戻す」を押すと、いまの帳簿を保存してから、入れ替える。</li>
+</ol>
+<ul>
+<li>バックアップではないファイルや、壊れているファイルなら、理由を出して何も変えない。</li>
+<li>前の版のソフトで取ったものも戻せる。新しい版のソフトで取ったものは戻せない。</li>
+</ul>
+
+<h2>パソコンを替えるとき</h2>
+<ol>
+<li>古いパソコンで「今すぐ保存」を押し、できたファイルを新しいパソコンに写す。</li>
+<li>新しいパソコンで「ファイルから戻す」を押し、そのファイルを選ぶ。</li>
+</ol>
+<ul>
+<li>OneDriveなどの同じフォルダを保存先にしていても、ほかの帳簿のバックアップには上書きしない。同じ日のものがあれば、時刻の付いた別の名前で保存する。</li>
+<li>30個は、フォルダの中の自動のものを全部合わせて数える。</li>
+<li>帳簿は1台で使う。2台の帳簿を1つにまとめる機能はない。</li>
+</ul>
+
+<h2>ファイルの名前</h2>
+<div class="scroll"><table><thead><tr><th>種類</th><th>例</th></tr></thead><tbody>
+<tr><td>手動</td><td><code>marunage-20261228-153012.db</code></td></tr>
+<tr><td>自動(その日のもの)</td><td><code>marunage-20261228-auto.db</code></td></tr>
+<tr><td>自動(替えずに残すもの)</td><td><code>marunage-20261228-153012-auto.db</code></td></tr>
+</tbody></table></div>
+<p>名前を変えると履歴には出ないが、戻すことはできる。</p>
+
+<h2>変わったかの調べ方</h2>
+<p>帳簿を書き出したファイルの照合値を、前に保存したときのものと比べる。前の照合値と保存したファイルの場所は、帳簿の隣の<code>.saved</code>に残す。帳簿の中に残すと、それだけで帳簿が変わってしまう。</p>
+</main></body></html>

@@ -30,7 +30,7 @@ mod theme;
 
 pub use account::AccountInput;
 pub use assistant::{AI_GUIDE, Assistant};
-pub use backup::{Backup, BackupStore};
+pub use backup::{Backup, BackupStore, Glance};
 pub use chat::{
     Ai, ChatQueryService, ChatSummary, ChatView, ChatsQueryService, DraftedView, Heard, Paper, PaperKind, Prompt,
 };

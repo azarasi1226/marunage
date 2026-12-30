@@ -28,6 +28,11 @@ fn steps(done: usize) -> Result<Vec<&'static str>> {
     }
 }
 
+/// まだ何も入っていない、新しいファイルか
+pub(super) fn is_empty(db: &Connection) -> Result<bool> {
+    Ok(version(db)? == 0)
+}
+
 /// 前からある帳簿の形を変えるなら、今の版を返す
 pub(super) fn outdated(db: &Connection) -> Result<Option<usize>> {
     let done = version(db)?;

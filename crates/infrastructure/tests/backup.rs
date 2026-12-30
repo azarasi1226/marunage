@@ -37,7 +37,7 @@ fn restores_the_whole_ledger_and_keeps_the_present_one() {
 
     let backup = l.backups().unwrap().remove(0);
     assert_eq!((backup.made_at.as_str(), backup.auto), ("2026-01-02 03:04:05", false));
-    l.restore_backup(&backup).unwrap();
+    l.restore_backup(&backup.path).unwrap();
     assert_eq!(summaries(&l), ["前"]);
     // 戻したあとも、続きを入れて、開き直せる
     put(&mut l, "続き");
@@ -46,8 +46,9 @@ fn restores_the_whole_ledger_and_keeps_the_present_one() {
     assert_eq!(summaries(&l), ["前", "続き"]);
     // 戻す前の帳簿にも戻せる
     let before = l.backups().unwrap();
-    assert_eq!(before.len(), 2);
-    l.restore_backup(&before[0]).unwrap();
+    // 本人が押したものではないので、自動にする
+    assert_eq!(before.iter().map(|b| b.auto).collect::<Vec<_>>(), [true, false]);
+    l.restore_backup(&before[0].path).unwrap();
     assert_eq!(summaries(&l), ["前", "後"]);
 }
 
@@ -65,11 +66,14 @@ fn refuses_files_that_are_not_ours() {
     for (i, bytes) in [vec![], b"hello".to_vec(), good[..good.len() / 2].to_vec(), broken].into_iter().enumerate() {
         backup.path = dir.path().join(format!("bad{i}.db"));
         fs::write(&backup.path, bytes).unwrap();
-        assert_eq!(l.restore_backup(&backup), Err(Error::BadBackup), "{i}");
+        assert_eq!(l.restore_backup(&backup.path), Err(Error::BadBackup), "{i}");
+        assert_eq!(l.glance(&backup.path), Err(Error::BadBackup), "{i}");
     }
     backup.path = dir.path().join("ない.db");
-    assert_eq!(l.restore_backup(&backup), Err(Error::BadBackup));
+    assert_eq!(l.restore_backup(&backup.path), Err(Error::BadBackup));
     assert!(!backup.path.exists());
+    // 使えないファイルを選んでも、バックアップは増えない
+    assert_eq!(l.backups().unwrap().len(), 1);
     assert_eq!(summaries(&l), ["前"]);
 }
 
@@ -77,7 +81,7 @@ fn refuses_files_that_are_not_ours() {
 fn saves_by_itself_only_after_a_change() {
     let dir = Folder::new("auto");
     let mut l = dir.ledger();
-    l.auto_backup().unwrap();
+    assert!(!l.auto_backup().unwrap());
     assert!(l.backups().unwrap().is_empty());
     put(&mut l, "x");
     let folder = l.backup_folder().unwrap();
@@ -88,8 +92,10 @@ fn saves_by_itself_only_after_a_change() {
     for other in ["marunage-20200101-000000.db", "marunage-2020-auto.db", "写真.png"] {
         fs::write(folder.join(other), "").unwrap();
     }
-    l.auto_backup().unwrap();
-    l.auto_backup().unwrap(); // 同じ日なら増えない
+    assert!(l.auto_backup().unwrap());
+    assert!(!l.auto_backup().unwrap());
+    put(&mut l, "y");
+    assert!(l.auto_backup().unwrap()); // 同じ日なら増えない
     let backups = l.backups().unwrap();
     assert_eq!(backups.iter().filter(|b| b.auto).count(), 30);
     assert!(backups[0].auto && backups[0].made_at.as_str() > "2026");
@@ -128,7 +134,7 @@ fn folder_stays_after_restoring() {
     let other = dir.path().join("ほか's 場所");
     l.set_backup_folder(&other).unwrap();
     assert!(l.backups().unwrap().is_empty());
-    l.restore_backup(&backup).unwrap();
+    l.restore_backup(&backup.path).unwrap();
     assert_eq!(l.backup_folder().unwrap(), other);
     assert_eq!(l.backups().unwrap().len(), 1);
     l.set_backup_folder(&first).unwrap();
@@ -148,6 +154,64 @@ fn refuses_versions_it_does_not_know() {
         assert_eq!(left, other);
         assert!(!dir.path().join(format!("ledger.v{other}.db")).exists());
         let mut l = new_ledger();
-        assert!(l.restore_backup(&application::Backup { made_at: String::new(), auto: false, path }).is_err());
+        assert!(l.restore_backup(&path).is_err());
     }
+}
+
+#[test]
+fn picks_up_what_was_not_saved_last_time() {
+    let dir = Folder::new("again");
+    let mut l = dir.ledger();
+    put(&mut l, "x");
+    assert!(l.auto_backup().unwrap());
+    drop(l);
+    // 開き直しただけなら、何もしない
+    let mut l = dir.ledger();
+    assert!(!l.auto_backup().unwrap());
+    put(&mut l, "y");
+    drop(l); // 保存せずに終わった
+    let l = dir.ledger();
+    assert!(l.auto_backup().unwrap());
+    // ファイルを消されたら、変わっていなくても取り直す
+    let made = l.backups().unwrap();
+    assert_eq!(made.len(), 1);
+    fs::remove_file(&made[0].path).unwrap();
+    assert!(l.auto_backup().unwrap());
+    assert_eq!(l.backups().unwrap().len(), 1);
+}
+
+#[test]
+fn leaves_the_backup_of_another_ledger_alone() {
+    let (old, new) = (Folder::new("old-pc"), Folder::new("new-pc"));
+    let (mut a, mut b) = (old.ledger(), new.ledger());
+    let shared = a.backup_folder().unwrap();
+    put(&mut a, "古いPC");
+    a.auto_backup().unwrap();
+    let kept = fs::read(&a.backups().unwrap()[0].path).unwrap();
+    b.set_backup_folder(&shared).unwrap();
+    for summary in ["新しいPC", "続き"] {
+        put(&mut b, summary);
+        assert!(b.auto_backup().unwrap());
+    }
+    let made = b.backups().unwrap();
+    assert_eq!((made.len(), made.iter().filter(|m| fs::read(&m.path).unwrap() == kept).count()), (2, 1));
+}
+
+#[test]
+fn shows_what_is_inside_before_restoring() {
+    let dir = Folder::new("glance");
+    let mut l = dir.ledger();
+    put(&mut l, "前");
+    l.save_backup().unwrap();
+    let file = l.backups().unwrap().remove(0).path;
+    let moved = dir.path().join("友達から.db");
+    fs::copy(&file, &moved).unwrap();
+    put(&mut l, "後");
+    let (now, then) = l.glance(&moved).unwrap();
+    assert_eq!((now.entries, then.entries), (2, 1));
+    assert_eq!(then.years, Some((2027, 2027)));
+    assert_eq!(then.last, Some(("2027-01-05".into(), "前".into())));
+    assert!(l.backup_at(&file).is_some() && l.backup_at(&moved).is_none());
+    let empty = new_ledger().glance(&moved).unwrap().0;
+    assert_eq!(empty, application::Glance::default());
 }

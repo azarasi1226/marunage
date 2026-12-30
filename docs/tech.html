@@ -9,7 +9,7 @@
 .arch .c5{grid-column:5}.arch .c6{grid-column:6}.arch .c7{grid-column:7}
 @media(max-width:760px){.arch{grid-template-columns:minmax(0,1fr)}.arch>*{grid-column:1!important;grid-row:auto!important}.arch i{display:none}}
 </style></head><body>
-<header><nav><a href="index.html">全体</a><a href="progress.html">進み具合</a><a href="features.html">機能</a><a href="accounting.html">会計の決まり</a><a href="domain.html">ドメインモデル</a><a href="review.html">承認画面</a><a href="editing.html">直すときの決まり</a><a href="mistakes.html">ミスチェック</a><a href="closing.html">年を締める</a><a href="data-format.html">データ形式</a><a href="er.html">ER図</a><a href="tech.html" aria-current="page">技術選定</a><a href="architecture.html">コードの構成</a></nav>
+<header><nav><a href="index.html">全体</a><a href="progress.html">進み具合</a><a href="features.html">機能</a><a href="accounting.html">会計の決まり</a><a href="domain.html">ドメインモデル</a><a href="review.html">承認画面</a><a href="editing.html">直すときの決まり</a><a href="mistakes.html">ミスチェック</a><a href="closing.html">年を締める</a><a href="backup.html">バックアップ</a><a href="data-format.html">データ形式</a><a href="er.html">ER図</a><a href="tech.html" aria-current="page">技術選定</a><a href="architecture.html">コードの構成</a></nav>
 <h1>技術選定</h1></header>
 <main>
 <h2>構成</h2>
@@ -64,7 +64,7 @@
 <ul>
 <li>Windowsでは、帳簿ファイルをWindows側からだけ開く。WSLからは開かない。WALはOSをまたぐ同時利用に対応しないため、MCPサーバーもWindows用のexeにする。</li>
 <li>SQLiteは3.51.3以降を使う。それより前のWALには、同時書き込みでまれに壊れる不具合がある。rusqlite 0.44.0の同梱版は3.55.0。</li>
-<li>バックアップは、ファイルのコピーではなくSQLiteのバックアップ機能か<code>VACUUM INTO</code>で取る。</li>
+<li>バックアップは、ファイルのコピーではなく<code>VACUUM INTO</code>で取る。</li>
 <li>PCのファイルを操作できるAIは、MCPを通さず帳簿を開ける。帳簿のフォルダへの権限を与えない。</li>
 <li>チャット欄のAIには、このソフトのMCPだけを使わせる。会話は帳簿と同じファイルに残し、毎回それまでのやり取りを渡す。Codexで標準の道具をすべて切れるかは<span class="open">未確認</span>。</li>
 <li>チャット欄を付けて配布する前に、AnthropicとOpenAIの規約を確認する。</li>
@@ -79,7 +79,7 @@
 <tr><td>Windows用のビルド</td><td>WSLから<code>cargo-xwin</code>。<code>azarasi-voice</code>と同じ方法</td></tr>
 <tr><td>Mac用のビルド</td><td>GitHub Actions(<code>.github/workflows/mac.yml</code>)。Macがあれば<code>cargo build --release -p bootstrap</code></td></tr>
 <tr><td>画面のテスト</td><td>判断や計算は中核に置いて<code>cargo test</code>で確かめる。見た目と操作は、Windowsで動かして確認する</td></tr>
-<tr><td>データベースの更新</td><td>新しい帳簿は<code>crates/infrastructure/migrations/init.sql</code>で作る。はじめからある科目は、SQLには書かず、domainの一覧から入れる。前の版の帳簿は、<code>0025_</code>から番号を付けたSQLで直し、済んだ番号を<code>PRAGMA user_version</code>に残す。更新の前に、元の帳簿を隣に<code>.v24.db</code>のような名前で残す。24より前の帳簿は開けない</td></tr>
+<tr><td>データベースの更新</td><td>新しい帳簿は<code>crates/infrastructure/migrations/init.sql</code>で作る。はじめからある科目は、SQLには書かず、domainの一覧から入れる。前の版の帳簿は、<code>0025_</code>から番号を付けたSQLで直し、済んだ番号を<code>PRAGMA user_version</code>に残す。更新の前に、元の帳簿を<a href="backup.html">バックアップ</a>に残す。保存先に書けなければ、帳簿の隣に<code>.v24.db</code>のような名前で残す。24より前の帳簿は開けない</td></tr>
 </tbody></table></div>
 
 <h2>バージョン</h2>

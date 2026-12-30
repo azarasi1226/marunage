@@ -1,32 +1,58 @@
 // 設定の「バックアップ」
-import { AutoTag, Button, Center, Dialog, DialogButtons, Label, Row, Sub, Theme } from "parts.slint";
+import { AutoTag, Button, Center, Dialog, DialogButtons, Label, Line, Row, Sub, Theme } from "parts.slint";
 
 // 保存してあるバックアップ
 export struct Backup { made: string, auto: bool }
+// 帳簿の中身のあらまし。戻す前に、いまの帳簿と見比べる
+export struct Glance { years: string, count: string, last: string }
 
 export global BackupData {
-    // バックアップ。新しい順
+    // 保存した記録。新しい順
     in-out property <[Backup]> backups;
     in-out property <string> folder;
     in-out property <string> error;
-    in-out property <int> restoring: -1; // 戻すか確かめる窓を出しているバックアップ
+    // 選んだファイルに戻すか、確かめる窓
+    in-out property <bool> asking;
+    in-out property <string> made; // 選んだファイルを保存した日時。分からなければ空
+    in-out property <Glance> now; // いまの帳簿
+    in-out property <Glance> then; // 選んだファイルの帳簿
+    callback opened(); // 画面を開いた。アプリの外でファイルが変わっているかもしれない
     callback save();
     callback choose-folder();
-    callback restore(int);
+    callback choose-file();
+    callback restore();
+}
+
+component Compare inherits HorizontalLayout {
+    in property <string> name;
+    in property <string> now;
+    in property <string> then;
+    in property <bool> head;
+    height: 26px;
+    Sub { width: 96px; text: root.name; }
+    Label { width: 150px; text: root.now; color: root.head ? Theme.sub : Theme.ink; }
+    Label { horizontal-stretch: 1; min-width: 0px; text: root.then; font-weight: 700; }
 }
 
 // 帳簿をバックアップに戻すとき
 export component RestoreDialog inherits Dialog {
-    title: BackupData.backups[BackupData.restoring].made + "の帳簿に戻す";
-    text: "このあとに入れた仕訳や設定はなくなります。いまの帳簿は、戻す前に保存しておきます。";
+    title: (BackupData.made == "" ? "この" : BackupData.made + " の") + "帳簿に戻しますか？";
+    VerticalLayout {
+        Compare { now: "いまの帳簿"; then: "戻す帳簿"; head: true; }
+        Compare { name: "年"; now: BackupData.now.years; then: BackupData.then.years; }
+        Compare { name: "仕訳"; now: BackupData.now.count; then: BackupData.then.count; }
+        Compare { name: "最後の仕訳"; now: BackupData.now.last; then: BackupData.then.last; }
+    }
+    Sub { text: "いまの帳簿は、戻す前に保存しておきます。"; }
     DialogButtons {
-        Button { text: "やめる"; clicked => { BackupData.restoring = -1; } }
-        Button { text: "戻す"; primary: true; clicked => { BackupData.restore(BackupData.restoring); BackupData.restoring = -1; } }
+        Button { text: "やめる"; clicked => { BackupData.asking = false; } }
+        Button { text: "戻す"; primary: true; clicked => { BackupData.asking = false; BackupData.restore(); } }
     }
 }
 
 export component BackupSettings inherits VerticalLayout {
     spacing: 14px;
+    init => { BackupData.opened(); }
     Row {
         height: 52px;
         Label { text: "保存先"; }
@@ -35,17 +61,25 @@ export component BackupSettings inherits VerticalLayout {
     }
     HorizontalLayout {
         spacing: 8px;
-        Sub { text: "帳簿を変えた日は、ソフトを閉じるときに自動でも保存します"; horizontal-stretch: 1; min-width: 0px; }
+        alignment: end;
+        Button { text: "ファイルから戻す"; clicked => { BackupData.choose-file(); } }
         Button { text: "今すぐ保存"; primary: true; clicked => { BackupData.save(); } }
     }
     if BackupData.error != "": Text { text: BackupData.error; color: Theme.remove; wrap: word-wrap; }
     VerticalLayout {
-        for b[i] in BackupData.backups: Row {
-            height: 44px;
-            Label { text: b.made; }
-            if b.auto: Center { AutoTag { text: "自動"; } }
-            Rectangle { horizontal-stretch: 1; }
-            Center { Button { text: "戻す"; clicked => { BackupData.restoring = i; } } }
+        spacing: 4px;
+        Label { height: 28px; text: "履歴"; font-weight: 700; }
+        Line { }
+        if BackupData.backups.length == 0: Label { height: 44px; text: "まだありません。ソフトを閉じるときに、自動で保存します"; color: Theme.sub; }
+        VerticalLayout {
+            for b[i] in BackupData.backups: Row {
+                height: 44px;
+                Label { text: b.made; }
+                Center { AutoTag { text: b.auto ? "自動" : "手動"; ink: b.auto ? Theme.accent : Theme.sub; } }
+                // いちばん新しい1つだけに付ける
+                if i == 0: Center { AutoTag { text: "最新"; filled: true; } }
+                Rectangle { horizontal-stretch: 1; }
+            }
         }
     }
 }

@@ -27,8 +27,7 @@ mod theme;
 
 pub struct SqliteLedger {
     db: Connection,
-    /// 開いたときの、変更の数。いまと違えば、帳簿を変えている
-    opened_at: u64,
+    path: PathBuf,
     /// 選んでいないときの、バックアップの保存先
     backup_folder: PathBuf,
 }
@@ -79,32 +78,42 @@ fn added_id<T>(db: &Connection, new: fn(i64) -> Option<T>) -> Result<T> {
 }
 
 impl SqliteLedger {
+    /// バックアップは、帳簿の隣の `backup` に置く
     pub fn open(path: &Path) -> Result<Self> {
+        Self::open_with(path, path.with_file_name("backup"))
+    }
+
+    /// `backup_folder` は、保存先を選んでいないときに使うフォルダ
+    pub fn open_with(path: &Path, backup_folder: PathBuf) -> Result<Self> {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).map_err(file_error)?;
         }
         let db = Connection::open(path).map_err(storage)?;
         db.pragma_update(None, "journal_mode", "WAL").map_err(storage)?;
-        // 帳簿の形を変える前に、元のまま隣に残す
-        if let Some(version) = migrate::outdated(&db)? {
-            let old = path.with_extension(format!("v{version}.db"));
-            if !old.exists() {
-                backup::save(&db, &old)?;
-            }
+        let fresh = migrate::is_empty(&db)?;
+        let old = migrate::outdated(&db)?;
+        let mut ledger = Self { db, path: path.into(), backup_folder };
+        if let Some(version) = old {
+            ledger.keep_old(version)?;
         }
-        Self::setup(db, path.with_file_name("backup"))
+        ledger.setup()?;
+        if fresh {
+            ledger.note_fresh()?;
+        }
+        Ok(ledger)
     }
+
     pub fn in_memory() -> Result<Self> {
-        Self::setup(Connection::open_in_memory().map_err(storage)?, std::env::temp_dir().join("marunage-backup"))
+        let folder = std::env::temp_dir().join("marunage-backup");
+        let db = Connection::open_in_memory().map_err(storage)?;
+        let mut ledger = Self { db, path: folder.join("memory.db"), backup_folder: folder };
+        ledger.setup()?;
+        Ok(ledger)
     }
-    /// バックアップの保存先を選んでいないときに使うフォルダ
-    pub fn with_backup_folder(self, backup_folder: PathBuf) -> Self {
-        Self { backup_folder, ..self }
-    }
-    fn setup(mut db: Connection, backup_folder: PathBuf) -> Result<Self> {
-        db.busy_timeout(Duration::from_secs(5)).map_err(storage)?;
-        migrate::migrate(&mut db)?;
-        Ok(Self { opened_at: db.total_changes(), db, backup_folder })
+
+    fn setup(&mut self) -> Result<()> {
+        self.db.busy_timeout(Duration::from_secs(5)).map_err(storage)?;
+        migrate::migrate(&mut self.db)
     }
 
     /// ここから確定するまでを、1つのまとまりにする。途中でやめれば、何も変わらない

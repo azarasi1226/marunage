@@ -151,7 +151,9 @@ pub fn run(
             a.refresh();
         }
     });
+    let saving = backup::start(&app);
     window.run()?;
+    saving.stop();
     app.keep_typed();
     chat::stop_all(&app);
     source::stop(&app);

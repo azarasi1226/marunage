@@ -22,9 +22,11 @@ pub fn fill(window: &AppWindow) {
     let saved = |made: &str, auto| Backup { made: made.into(), auto };
     let backup = window.global::<BackupData>();
     backup.set_backups(ModelRc::new(VecModel::from(vec![
-        saved("2027-07-31 10:15", false),
-        saved("2027-07-30", true),
-        saved("2027-07-28", true),
+        saved("2027-07-31 01:46", true),
+        saved("2027-07-30 18:26", true),
+        saved("2027-07-29 23:35", false),
+        saved("2027-07-29 20:12", true),
+        saved("2027-07-28 14:50", true),
     ])));
     backup.set_folder("C:\\Users\\user\\Documents\\まるなげ会計".into());
 }
@@ -48,6 +50,35 @@ pub fn wire(window: &AppWindow) {
     });
     opening(window);
     ratio(window);
+    backup(window);
+}
+
+/// 見本では、ファイルを選ぶ窓を出さず、使えるファイルと違うファイルを交互に選んだことにする
+fn backup(window: &AppWindow) {
+    fn add(window: &AppWindow, made: &str, auto: bool) {
+        let data = window.global::<BackupData>();
+        let rows = data.get_backups();
+        let rows = rows.as_any().downcast_ref::<VecModel<Backup>>().expect("バックアップの記録");
+        rows.insert(0, Backup { made: made.into(), auto });
+        data.set_error("".into());
+    }
+    let data = window.global::<BackupData>();
+    data.set_made("2027-07-30 18:26".into());
+    data.set_now(Glance { years: "2027年".into(), count: "0件".into(), last: "なし".into() });
+    let last = "2027-07-28 ガス代".into();
+    data.set_then(Glance { years: "2026年〜2027年".into(), count: "312件".into(), last });
+    let weak = window.as_weak();
+    data.on_save(move || add(&weak.unwrap(), "2027-07-31 10:20", false));
+    let (weak, wrong) = (window.as_weak(), std::cell::Cell::new(false));
+    data.on_choose_file(move || {
+        let window = weak.unwrap();
+        let data = window.global::<BackupData>();
+        let bad = wrong.replace(!wrong.get());
+        data.set_error(if bad { "このソフトのバックアップではないか、壊れています" } else { "" }.into());
+        data.set_asking(!bad);
+    });
+    let weak = window.as_weak();
+    data.on_restore(move || add(&weak.unwrap(), "2027-07-31 10:21", true));
 }
 
 /// 家事按分。割合は年ごとに持つ。締められるのは2027年だけ

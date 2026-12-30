@@ -23,11 +23,10 @@ pub fn today() -> Result<Date> {
 }
 
 pub fn open_ledger(book: &Path) -> Result<SqliteLedger> {
-    let store = SqliteLedger::open(book)?;
-    Ok(match dirs::document_dir() {
+    match dirs::document_dir() {
         Some(documents) if book.parent() == Some(&folder()) => {
-            store.with_backup_folder(documents.join("まるなげ会計(試作)"))
+            SqliteLedger::open_with(book, documents.join("まるなげ会計(試作)"))
         }
-        _ => store,
-    })
+        _ => SqliteLedger::open(book),
+    }
 }

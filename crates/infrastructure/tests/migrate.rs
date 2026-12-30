@@ -52,7 +52,12 @@ fn version_24_becomes_the_present_form() {
     let before = accounts(&path, order);
     let l = dir.ledger();
     drop(fresh.ledger());
-    assert!(dir.path().join("ledger.v24.db").exists());
+    // 直す前の帳簿は、バックアップに残る
+    let kept = l.backups().unwrap();
+    assert!(kept.len() == 1 && kept[0].auto);
+    let version = Connection::open(&kept[0].path).unwrap().pragma_query_value(None, "user_version", |r| r.get(0));
+    assert_eq!(version, Ok(24));
+    assert!(!dir.path().join("ledger.v24.db").exists());
     assert_eq!(shape(&path), shape(&new));
     // 番号と並びは変わらない
     assert_eq!(accounts(&path, order), before);
@@ -113,4 +118,14 @@ fn a_ledger_opens_even_if_the_given_way_name_is_taken() {
     let all = dir.ledger().all_accounts().unwrap();
     assert!(Standard::ALL.iter().all(|s| all.iter().any(|a| a.is(*s) && a.name == s.name())));
     assert_eq!(all.iter().filter(|a| a.is_own() && a.name.starts_with("通信費(追加")).count(), 2);
+}
+
+#[test]
+fn the_old_ledger_stays_beside_when_the_folder_is_gone() {
+    let dir = Folder::new("beside");
+    old_ledger(&dir.path().join("ledger.db"));
+    // フォルダを作れないようにする
+    std::fs::write(dir.path().join("backup"), "").unwrap();
+    dir.ledger();
+    assert!(dir.path().join("ledger.v24.db").exists());
 }

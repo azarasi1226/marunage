@@ -325,7 +325,7 @@ export component Dialog inherits Rectangle {
             padding: 20px;
             spacing: 12px;
             Text { text: root.title; color: Theme.ink; font-size: 18px; font-weight: 700; wrap: word-wrap; }
-            Text { text: root.text; color: Theme.ink; wrap: word-wrap; }
+            if root.text != "": Text { text: root.text; color: Theme.ink; wrap: word-wrap; }
             @children
         }
     }
@@ -490,10 +490,13 @@ export component Center inherits VerticalLayout { alignment: center; @children }
 // 人が入れたのではないものに付ける、小さな枠
 export component AutoTag inherits Rectangle {
     in property <string> text;
+    in property <color> ink: Theme.accent;
+    in property <bool> filled;
     width: 34px;
     height: 18px;
     border-radius: 9px;
     border-width: 1px;
-    border-color: Theme.accent;
-    Text { text: root.text; color: Theme.accent; font-size: 11px; font-weight: 700; }
+    border-color: root.ink;
+    background: root.filled ? root.ink : transparent;
+    Text { text: root.text; color: root.filled ? Theme.page : root.ink; font-size: 11px; font-weight: 700; }
 }

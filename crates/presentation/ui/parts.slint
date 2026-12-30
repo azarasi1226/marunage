@@ -90,6 +90,28 @@ export component Typing inherits TextInput {
     selection-background-color: Theme.accent.with-alpha(self.preedit-text == "" ? 0.35 : 0.12);
 }
 
+// 文字を打つところの、右クリックのメニュー。中に Typing を入れる
+export component EditMenu inherits ContextMenuArea {
+    in property <bool> chosen; // 文字を選んでいるか
+    in property <bool> filled; // 文字があるか
+    callback undo();
+    callback redo();
+    callback cut();
+    callback copy();
+    callback paste();
+    callback select-all();
+    Menu {
+        MenuItem { title: "元に戻す"; activated => { root.undo(); } }
+        MenuItem { title: "やり直す"; activated => { root.redo(); } }
+        MenuSeparator { }
+        MenuItem { title: "切り取り"; enabled: root.chosen; activated => { root.cut(); } }
+        MenuItem { title: "コピー"; enabled: root.chosen; activated => { root.copy(); } }
+        MenuItem { title: "貼り付け"; activated => { root.paste(); } }
+        MenuItem { title: "すべて選ぶ"; enabled: root.filled; activated => { root.select-all(); } }
+    }
+    @children
+}
+
 // 1行の入力欄。標準の欄は、選んだ文字と下線の色を変えられないので使わない
 export component LineEdit inherits Rectangle {
     in-out property <string> text <=> input.text;
@@ -128,17 +150,16 @@ export component LineEdit inherits Rectangle {
             vertical-alignment: center;
             accessible-role: none;
         }
-        ContextMenuArea {
+        EditMenu {
             enabled: root.enabled;
-            Menu {
-                MenuItem { title: "元に戻す"; activated => { input.undo(); } }
-                MenuItem { title: "やり直す"; activated => { input.redo(); } }
-                MenuSeparator { }
-                MenuItem { title: "切り取り"; enabled: input.has-selection; activated => { input.cut(); } }
-                MenuItem { title: "コピー"; enabled: input.has-selection; activated => { input.copy(); } }
-                MenuItem { title: "貼り付け"; activated => { input.paste(); } }
-                MenuItem { title: "すべて選ぶ"; enabled: root.text != ""; activated => { input.select-all(); } }
-            }
+            chosen: input.has-selection;
+            filled: root.text != "";
+            undo => { input.undo(); }
+            redo => { input.redo(); }
+            cut => { input.cut(); }
+            copy => { input.copy(); }
+            paste => { input.paste(); }
+            select-all => { input.select-all(); }
             input := Typing {
                 // 長い文字は、カーソルが見えるように横へ送る
                 property <length> slide;
@@ -434,31 +455,41 @@ export component Rename inherits Rectangle {
     border-color: Theme.accent;
     background: Theme.page;
     clip: true;
-    input := Typing {
-        x: 7px;
-        width: parent.width - 14px;
-        font-size: 14px;
-        font-weight: 700;
-        single-line: true;
-        vertical-alignment: center;
-        accessible-label: "名前";
-        accepted => { root.finish(true); }
-        key-pressed(e) => {
-            if e.text == Key.Escape {
-                root.finish(false);
-                return accept;
+    EditMenu {
+        chosen: input.has-selection;
+        filled: input.text != "";
+        undo => { input.undo(); }
+        redo => { input.redo(); }
+        cut => { input.cut(); }
+        copy => { input.copy(); }
+        paste => { input.paste(); }
+        select-all => { input.select-all(); }
+        input := Typing {
+            x: 7px;
+            width: parent.width - 14px;
+            font-size: 14px;
+            font-weight: 700;
+            single-line: true;
+            vertical-alignment: center;
+            accessible-label: "名前";
+            accepted => { root.finish(true); }
+            key-pressed(e) => {
+                if e.text == Key.Escape {
+                    root.finish(false);
+                    return accept;
+                }
+                if e.text == Key.Tab {
+                    root.finish(true);
+                    return accept;
+                }
+                return reject;
             }
-            if e.text == Key.Tab {
-                root.finish(true);
-                return accept;
+            // 別のアプリに切り替えただけでは終わらせない
+            init => {
+                self.text = root.name;
+                self.focus();
+                self.select-all();
             }
-            return reject;
-        }
-        // 別のアプリに切り替えただけでは終わらせない
-        init => {
-            self.text = root.name;
-            self.focus();
-            self.select-all();
         }
     }
 }

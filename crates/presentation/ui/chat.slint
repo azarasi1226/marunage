@@ -2,7 +2,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { AiData } from "ai.slint";
 import { Data } from "data.slint";
-import { Button, Dialog, DialogButtons, Label, Line, Rename, Sub, Theme, Typing } from "parts.slint";
+import { Button, Dialog, DialogButtons, EditMenu, Label, Line, Rename, Sub, Theme, Typing } from "parts.slint";
 import { ReviewData } from "review.slint";
 
 // 前のチャット。waiting=作った下書きのうち、承認待ちの件数
@@ -128,24 +128,34 @@ component Composer inherits Rectangle {
             height: clamp(input.preferred-height, 44px, 132px);
             content-height: max(self.height, input.preferred-height);
             interactive: false;
-            input := Typing {
-                width: view.width;
-                height: view.content-height;
-                wrap: word-wrap;
-                single-line: false;
-                text <=> ChatData.asking;
-                accessible-label: "AIに頼むこと";
-                cursor-position-changed(p) => {
-                    if p.y + view.content-y < 0px { view.content-y = -p.y; }
-                    if p.y + 22px + view.content-y > view.height { view.content-y = view.height - p.y - 22px; }
-                }
-                key-pressed(e) => {
-                    // Enterで送り、Shift+Enterで改行
-                    if e.text == Key.Return && !e.modifiers.shift {
-                        root.submit();
-                        return accept;
+            EditMenu {
+                chosen: input.has-selection;
+                filled: input.text != "";
+                undo => { input.undo(); }
+                redo => { input.redo(); }
+                cut => { input.cut(); }
+                copy => { input.copy(); }
+                paste => { input.paste(); }
+                select-all => { input.select-all(); }
+                input := Typing {
+                    width: view.width;
+                    height: view.content-height;
+                    wrap: word-wrap;
+                    single-line: false;
+                    text <=> ChatData.asking;
+                    accessible-label: "AIに頼むこと";
+                    cursor-position-changed(p) => {
+                        if p.y + view.content-y < 0px { view.content-y = -p.y; }
+                        if p.y + 22px + view.content-y > view.height { view.content-y = view.height - p.y - 22px; }
                     }
-                    return reject;
+                    key-pressed(e) => {
+                        // Enterで送り、Shift+Enterで改行
+                        if e.text == Key.Return && !e.modifiers.shift {
+                            root.submit();
+                            return accept;
+                        }
+                        return reject;
+                    }
                 }
             }
             if input.text == "" && input.preedit-text == "": Text { x: 0; y: 0; text: "頼みたいこと"; color: Theme.sub; }

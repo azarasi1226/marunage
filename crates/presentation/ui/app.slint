@@ -190,7 +190,7 @@ export component AppWindow inherits Window {
     // 設定を開く前に見ていた画面
     property <Page> back-page: Page.journal;
     property <int> back-tab;
-    // AIは設定の「AI」でつなぐ
+    // AIは設定の「AI連携」でつなぐ
     function open-ai() {
         root.open(Page.settings, 3);
     }

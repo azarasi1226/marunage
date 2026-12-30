@@ -225,7 +225,7 @@ component Composer inherits Rectangle {
                                     Label { text: name; font-weight: name == root.ai ? 700 : 400; color: ready ? Theme.ink : Theme.sub; horizontal-stretch: 1; }
                                     if !ready: Sub { text: "見つかりません"; }
                                 }
-                                // 使えないAIを押したら、設定の「AI」を開く
+                                // 使えないAIを押したら、設定の「AI連携」を開く
                                 choice := TouchArea { mouse-cursor: pointer; clicked => { if ready { root.ai = name; } else { root.connect(); } } }
                             }
                         }

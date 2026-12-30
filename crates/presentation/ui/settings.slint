@@ -42,7 +42,7 @@ export component SettingsMenu inherits VerticalLayout {
     spacing: 4px;
     SettingsItem { text: "戻る"; back: true; clicked => { root.back(); } }
     Rectangle { height: 8px; }
-    for name[i] in ["開始残高", "勘定科目", "家事按分", "AI", "バックアップ", "表示"]: SettingsItem {
+    for name[i] in ["開始残高", "勘定科目", "家事按分", "AI連携", "バックアップ", "表示"]: SettingsItem {
         text: name;
         current: i == root.tab;
         clicked => { if i != root.tab && !Data.held() { root.tab = i; } }

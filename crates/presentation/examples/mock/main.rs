@@ -46,7 +46,7 @@ fn main() -> Result<(), slint::PlatformError> {
     state.current = arg(6, 0) as usize;
     chat::wire(&window, state.orders[1].id, state.orders[0].id);
     if arg(7, 1) != 1 {
-        window.global::<AiData>().set_claude(false);
+        window.global::<AiData>().set_chosen(-1);
     }
     if arg(7, 1) == 0 {
         without_ai(&window, &mut state);

@@ -38,8 +38,7 @@ pub fn keep_screen(window: &AppWindow) -> Option<Timer> {
         let data = window.global::<Data>();
         data.set_complete(data.get_complete());
         let ai = window.global::<AiData>();
-        ai.set_claude(ai.get_claude());
-        ai.set_codex(ai.get_codex());
+        ai.set_chosen(ai.get_chosen());
         let journal = window.global::<JournalData>();
         journal.set_adding(journal.get_adding());
         journal.set_selected(journal.get_selected());

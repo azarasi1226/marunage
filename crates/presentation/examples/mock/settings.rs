@@ -5,7 +5,7 @@ use slint::{ComponentHandle, Model, ModelRc, Timer, VecModel};
 use std::time::Duration;
 
 pub fn fill(window: &AppWindow) {
-    window.global::<AiData>().set_claude(true);
+    ai_choices(window);
     let accounts = window.global::<AccountData>().get_accounts();
     let find = |name: &str| accounts.iter().position(|a| a.name == name).map_or(-1, |i| i as i32);
     let leg = |name: &str, amount: &str| Leg { account: find(name), amount: amount.into() };
@@ -31,23 +31,89 @@ pub fn fill(window: &AppWindow) {
     backup.set_folder("C:\\Users\\user\\Documents\\まるなげ会計".into());
 }
 
-/// まだのAIを1つ見つけたことにする
-pub fn wire(window: &AppWindow) {
-    let weak = window.as_weak();
-    window.global::<AiData>().on_find(move || {
+fn ai_choices(window: &AppWindow) {
+    let ai = |name: &str, tool: &str, plan: &str, key: &str| AiChoice {
+        name: name.into(),
+        tool: tool.into(),
+        keyed: true,
+        plan_url: plan.into(),
+        key_url: key.into(),
+        ..Default::default()
+    };
+    let claude = ai(
+        "Claude",
+        "Claude Code",
+        "https://code.claude.com/docs/ja/setup",
+        "https://platform.claude.com/settings/keys",
+    );
+    let choices = vec![
+        AiChoice { link: AiLink::Plan, ..claude },
+        ai("ChatGPT", "Codex", "https://developers.openai.com/codex/cli", "https://platform.openai.com/api-keys"),
+        ai("Gemini", "", "", "https://aistudio.google.com/apikey"),
+        ai("Grok", "Grok Build", "https://docs.x.ai/build/overview", "https://console.x.ai"),
+        ai("DeepSeek", "", "", "https://platform.deepseek.com/api_keys"),
+        AiChoice { custom: true, ..ai("ほかのAI", "", "", "") },
+        AiChoice { home: true, keyed: false, ..ai("このPCの中のAI", "Ollama", "https://ollama.com/download", "") },
+    ];
+    let data = window.global::<AiData>();
+    data.set_choices(ModelRc::new(VecModel::from(choices)));
+    data.set_chosen(0);
+    let models = ["qwen3-vl:8b", "gemma4:12b"].map(slint::SharedString::from);
+    data.set_models(ModelRc::from(models));
+}
+
+/// つなぐと、1秒待ってつながったことにする。
+/// 契約で使うものは、1回目は見つからなかったことにする。キーは `x` だけを違うものとする
+fn ai(window: &AppWindow) {
+    fn join(weak: &slint::Weak<AppWindow>, i: i32, link: AiLink, error: &'static str) {
         weak.unwrap().global::<AiData>().set_finding(true);
         let weak = weak.clone();
         Timer::single_shot(Duration::from_secs(1), move || {
             let window = weak.unwrap();
             let data = window.global::<AiData>();
-            if data.get_claude() {
-                data.set_codex(true)
-            } else {
-                data.set_claude(true)
-            }
             data.set_finding(false);
+            data.set_error(error.into());
+            if error.is_empty() {
+                set_link(&data, i, link);
+                data.set_chosen(i);
+                data.set_joining(-1);
+            }
         });
+    }
+    fn set_link(data: &AiData, i: i32, link: AiLink) {
+        let (choices, i) = (data.get_choices(), i as usize);
+        let choice = choices.row_data(i).expect("選んだAI");
+        choices.set_row_data(i, AiChoice { link, ..choice });
+    }
+    let data = window.global::<AiData>();
+    let (weak, tried) = (window.as_weak(), std::cell::RefCell::new(std::collections::HashSet::new()));
+    data.on_check(move |i| {
+        let choice = weak.unwrap().global::<AiData>().get_choices().row_data(i as usize).expect("選んだAI");
+        let link = if choice.home { AiLink::Home } else { AiLink::Plan };
+        let error = if tried.borrow_mut().insert(i) {
+            "見つかりません。入れ終わっているか、確かめてください"
+        } else {
+            ""
+        };
+        join(&weak, i, link, error);
     });
+    let weak = window.as_weak();
+    data.on_put_key(move |i, key| {
+        join(&weak, i, AiLink::Key, if key == "x" { "このキーでは、つながりません" } else { "" });
+    });
+    let weak = window.as_weak();
+    data.on_drop_key(move |i| {
+        let window = weak.unwrap();
+        let data = window.global::<AiData>();
+        set_link(&data, i, AiLink::None);
+        if data.get_chosen() == i {
+            data.set_chosen(-1);
+        }
+    });
+}
+
+pub fn wire(window: &AppWindow) {
+    ai(window);
     opening(window);
     ratio(window);
     backup(window);

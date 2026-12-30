@@ -1,14 +1,51 @@
 // 設定の「AI連携」。つなぐ場所はここだけ
 import { Data } from "data.slint";
-import { Button, Center, Label, Row, Sub, Theme } from "parts.slint";
+import { Button, Center, Dialog, DialogButtons, Field, Label, LineEdit, Row, Sub, Theme } from "parts.slint";
+import { Select } from "select.slint";
+
+// AIとのつながり方
+export enum AiLink {
+    // まだつないでいない
+    none,
+    // 本人の月額の契約
+    plan,
+    // APIキー。使った分だけ払う
+    key,
+    // このPCの中で動かす
+    home,
+}
+
+// 選べるAI
+export struct AiChoice {
+    name: string,
+    link: AiLink,
+    tool: string, // 契約で使うのに、PCに入れるソフト。契約では使えないなら空
+    keyed: bool, // APIキーで使えるか
+    home: bool, // このPCの中で動かすものか
+    custom: bool, // アドレスを自分で入れるものか
+    plan-url: string, // ソフトの入れ方のページ
+    key-url: string, // キーを作るページ
+}
 
 export global AiData {
     // このPCで使えるAI。どれもなければ、AIの要る画面は出さない
     in-out property <bool> claude;
-    in-out property <bool> codex;
-    out property <bool> connected: claude || codex;
+    in-out property <[AiChoice]> choices;
+    in-out property <int> chosen: -1; // 使うAI。使わないなら -1
+    out property <bool> connected: claude || chosen >= 0;
     in-out property <bool> finding; // 探しているところ
+    // つなぐ窓。出していなければ -1
+    in-out property <int> joining: -1;
+    in-out property <string> error;
+    in-out property <[string]> models; // このPCに入っているモデル
+    in-out property <int> model;
     callback find();
+    callback check(int); // 入れたソフトを探して、つなぐ
+    callback put-key(int, string);
+    callback drop-key(int);
+    public function choose(i: int) {
+        if i < 0 || choices[i].link != AiLink.none { chosen = i; } else { error = ""; joining = i; }
+    }
 }
 
 component AiRow inherits Row {
@@ -26,7 +63,7 @@ component AiRow inherits Row {
     if !root.ready: Center { Button { text: "入れ方を見る"; clicked => { Platform.open-url(root.guide); } } }
 }
 
-export component AiSettings inherits VerticalLayout {
+component FoundList inherits VerticalLayout {
     spacing: 14px;
     if !AiData.connected: VerticalLayout {
         padding-left: 12px;
@@ -40,11 +77,172 @@ export component AiSettings inherits VerticalLayout {
     }
     VerticalLayout {
         AiRow { name: "Claude Code"; maker: "Anthropic"; ready: AiData.claude; guide: "https://code.claude.com/docs/ja/setup"; }
-        if Data.complete: AiRow { name: "Codex"; maker: "OpenAI"; ready: AiData.codex; guide: "https://developers.openai.com/codex/cli"; }
     }
     Sub { text: "頼んだこと、入れた明細や領収書、答えるのに要る仕訳だけがAIに送られます"; }
-    if !AiData.claude || (Data.complete && !AiData.codex): HorizontalLayout {
+    if !AiData.claude: HorizontalLayout {
         alignment: end;
-        Button { text: AiData.finding ? "探しています" : "入れたので、もう一度探す"; primary: !AiData.connected; enabled: !AiData.finding; clicked => { AiData.find(); } }
+        Button { text: AiData.finding ? "探しています" : "入れたので、もう一度探す"; primary: true; enabled: !AiData.finding; clicked => { AiData.find(); } }
     }
+}
+
+// 1つだけ選ぶ印
+component Dot inherits Center {
+    in property <bool> on;
+    Rectangle {
+        width: 18px;
+        height: 18px;
+        border-radius: 9px;
+        border-width: root.on ? 5px : 2px;
+        border-color: root.on ? Theme.accent : Theme.sub;
+    }
+}
+
+component ChoiceRow inherits Row {
+    in property <int> index;
+    in property <AiChoice> choice;
+    clickable: true;
+    quiet: act.has-hover;
+    clicked => { AiData.choose(root.index); }
+    height: 48px;
+    Dot { on: AiData.chosen == root.index; }
+    Label { text: root.choice.name; }
+    Sub {
+        horizontal-stretch: 1;
+        min-width: 0px;
+        text: root.choice.link == AiLink.plan ? "月額の契約で使う" : root.choice.link == AiLink.key ? "APIキーで使う" : root.choice.custom ? "アドレスとAPIキーを入れて使う" : root.choice.tool == "" ? "APIキーで使う" : "月額の契約か、APIキーで使う";
+    }
+    act := Rectangle {
+        out property <bool> has-hover: over.has-hover;
+        horizontal-stretch: 0;
+        over := TouchArea { }
+        Center {
+            if root.choice.link == AiLink.none: Button { text: "つなぐ"; clicked => { AiData.choose(root.index); } }
+            if root.choice.link == AiLink.key: Button { text: "キーを消す"; clicked => { AiData.drop-key(root.index); } }
+        }
+    }
+}
+
+// このPCの中のAI。ほかと違って何も外に送らないので、分けて見せる
+component HomeCard inherits Rectangle {
+    in property <int> index;
+    in property <AiChoice> choice;
+    property <bool> on: AiData.chosen == root.index;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: root.on ? Theme.accent : Theme.line;
+    background: root.on ? Theme.accent-bg : area.has-hover ? Theme.panel : transparent;
+    area := TouchArea { mouse-cursor: pointer; clicked => { AiData.choose(root.index); } }
+    HorizontalLayout {
+        padding: 14px;
+        padding-left: 12px;
+        spacing: 12px;
+        Dot { on: root.on; }
+        VerticalLayout {
+            alignment: center;
+            spacing: 6px;
+            horizontal-stretch: 1;
+            Label { text: root.choice.name; font-size: 16px; font-weight: 700; }
+            Sub { text: "無料。明細も領収書も仕訳も、このPCの外に出ません"; }
+        }
+        if root.choice.link == AiLink.none: Center { Button { text: "つなぐ"; clicked => { AiData.choose(root.index); } } }
+        if root.choice.link != AiLink.none: Sub { text: "モデル"; }
+        if root.choice.link != AiLink.none: Center {
+            width: 210px;
+            Select { label: "モデル"; names: AiData.models; current: AiData.model; chosen(i) => { AiData.model = i; } }
+        }
+    }
+}
+
+component ChoiceList inherits VerticalLayout {
+    spacing: 14px;
+    VerticalLayout {
+        Row { height: 48px; clickable: true; clicked => { AiData.choose(-1); } Dot { on: AiData.chosen == -1; } Label { text: "使わない"; horizontal-stretch: 1; } }
+        for c[i] in AiData.choices: VerticalLayout {
+            if !c.home: ChoiceRow { index: i; choice: c; }
+        }
+    }
+    Sub { text: "頼んだこと、入れた明細や領収書、答えるのに要る仕訳だけがAIに送られます"; }
+    VerticalLayout {
+        padding-top: 14px;
+        for c[i] in AiData.choices: VerticalLayout {
+            if c.home: HomeCard { index: i; choice: c; }
+        }
+    }
+}
+
+component Step inherits HorizontalLayout {
+    in property <int> no;
+    in property <string> text;
+    spacing: 12px;
+    min-height: 34px;
+    Label { width: 14px; text: root.no; color: Theme.sub; }
+    Label { text: root.text; horizontal-stretch: 1; min-width: 0px; }
+    @children
+}
+
+component Way inherits Rectangle {
+    in property <string> text;
+    in property <string> note;
+    in property <bool> on;
+    callback clicked();
+    border-radius: 6px;
+    background: area.has-hover ? Theme.panel : transparent;
+    area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    HorizontalLayout {
+        padding: 8px;
+        spacing: 12px;
+        Dot { on: root.on; }
+        VerticalLayout { spacing: 4px; horizontal-stretch: 1; Label { text: root.text; } Sub { text: root.note; } }
+    }
+}
+
+// AIのつなぎ方。1つずつ順にやれば終わる
+export component JoinDialog inherits Dialog {
+    property <int> at: AiData.joining;
+    property <AiChoice> ai: AiData.choices[at];
+    property <bool> by-key: ai.tool == "";
+    property <string> key;
+    property <string> address;
+    property <string> model;
+    title: ai.custom ? "ほかのAIをつなぐ" : ai.name + "をつなぐ";
+    if ai.tool != "" && ai.keyed: VerticalLayout {
+        Way { text: "月額の契約で使う"; note: "追加の料金はかかりません"; on: !root.by-key; clicked => { root.by-key = false; AiData.error = ""; } }
+        Way { text: "APIキーで使う"; note: "月額の契約とは別に、使った分の料金がかかります"; on: root.by-key; clicked => { root.by-key = true; AiData.error = ""; } }
+    }
+    if !root.by-key: VerticalLayout {
+        spacing: 6px;
+        Step { no: 1; text: ai.tool + " を入れる"; Center { Button { text: "入れ方のページを開く"; clicked => { Platform.open-url(ai.plan-url); } } } }
+        Step { no: 2; text: ai.home ? ai.tool + " で、使うモデルを入れる" : ai.tool + " を開いて、" + ai.name + " にログインする"; }
+        Step { no: 3; text: "下の「つなぐ」を押す"; }
+    }
+    if root.by-key && ai.custom: VerticalLayout {
+        spacing: 10px;
+        Sub { text: "OpenAI互換のAIなら、つなげます"; }
+        Field { label: "アドレス"; LineEdit { label: "アドレス"; text <=> root.address; placeholder-text: "https://"; needed: self.text == ""; } }
+        Field { label: "モデルの名前"; LineEdit { label: "モデルの名前"; text <=> root.model; needed: self.text == ""; } }
+    }
+    if root.by-key && !ai.custom: Step { no: 1; text: "APIキーを作る"; Center { Button { text: "作るページを開く"; clicked => { Platform.open-url(ai.key-url); } } } }
+    if root.by-key && !ai.custom: Step { no: 2; text: "できたキーを、下に貼る"; }
+    if root.by-key: VerticalLayout {
+        spacing: 6px;
+        if ai.custom: Sub { text: "APIキー"; }
+        LineEdit { label: "APIキー"; placeholder-text: ai.custom ? "" : "APIキー"; text <=> root.key; needed: self.text == ""; }
+        Sub { text: "キーは帳簿には入れず、このPCのパスワードの保管場所に入れます"; }
+    }
+    if AiData.error != "": Text { text: AiData.error; color: Theme.remove; wrap: word-wrap; }
+    DialogButtons {
+        Button { text: "やめる"; clicked => { AiData.joining = -1; } }
+        Button {
+            text: AiData.finding ? "確かめています" : "つなぐ";
+            primary: true;
+            enabled: !AiData.finding && (!root.by-key || (root.key != "" && (!ai.custom || (root.address != "" && root.model != ""))));
+            clicked => { if root.by-key { AiData.put-key(root.at, root.key); } else { AiData.check(root.at); } }
+        }
+    }
+}
+
+export component AiSettings inherits VerticalLayout {
+    // 使うAIを選ぶ画面。いまは見本だけ
+    if Data.complete: ChoiceList { }
+    if !Data.complete: FoundList { }
 }

@@ -47,8 +47,11 @@ struct Run {
     thread: JoinHandle<()>,
 }
 
+/// AIを動かしているスレッドから届くもの
 enum Event {
+    /// AIから届いたもの
     Heard(Heard),
+    /// AIが終わった。失敗なら、その理由
     End(Result<()>),
 }
 

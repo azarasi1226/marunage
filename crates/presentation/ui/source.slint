@@ -5,8 +5,21 @@ import { AiData } from "ai.slint";
 import { Button, Center, Label, Row, Sub, Theme } from "parts.slint";
 import { YearData } from "year.slint";
 
-// ready=これから仕分ける same=同じファイルを取り込み済み reading=読んでいる failed=読めない other-year=ほかの年の分だけ waiting=読む順番を待っている
-export enum FileState { ready, same, reading, failed, other-year, waiting }
+// ファイルの様子
+export enum FileState {
+    // これから仕分ける
+    ready,
+    // 同じファイルを取り込み済み
+    same,
+    // 読んでいる
+    reading,
+    // 読めない
+    failed,
+    // ほかの年の分だけ
+    other-year,
+    // 読む順番を待っている
+    waiting,
+}
 // 明細か領収書のファイル。size=明細の件数か、領収書の金額 days=期間か日付 note=店の名前や、読めなかった理由など warn=ほかの年の分は取り込まないことの知らせ account=どの口座か。accounts の番号 receipt=領収書か
 export struct File { id: int, name: string, size: string, days: string, note: string, warn: string, state: FileState, account: int, receipt: bool }
 

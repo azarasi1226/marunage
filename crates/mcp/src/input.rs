@@ -49,11 +49,15 @@ pub struct Body {
     pub credits: Vec<Leg>,
 }
 
+// 案の種類。`///` で書くとAIに渡すツールの形が変わるので、ここだけ `//` にする
 #[derive(Deserialize, JsonSchema, Clone, Copy)]
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
+    // 仕訳を足す
     Create,
+    // 仕訳を直す
     Update,
+    // 仕訳を消す
     Delete,
 }
 

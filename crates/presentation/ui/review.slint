@@ -10,8 +10,23 @@ export struct DraftForm { date: string, summary: string, partner: string, reason
 export struct CardSide { names: string, amounts: string, before: string, unknown: bool }
 // 並べる場所。column は左から何枚目か、span は横に何枚分か
 export struct Place { column: int, y: length, span: int, height: length }
-// 確認が必要な理由。none=なし account=科目を選ぶ twin=二重か確かめる amount=金額を入れる edit=開いて直す stale=仕訳が変わったので却下するだけ private=私用とみた
-export enum Need { none, account, twin, amount, edit, stale, private }
+// 確認が必要な理由
+export enum Need {
+    // なし
+    none,
+    // 科目を選ぶ
+    account,
+    // 二重か確かめる
+    twin,
+    // 金額を入れる
+    amount,
+    // 開いて直す
+    edit,
+    // 仕訳が変わったので却下するだけ
+    stale,
+    // 私用とみた
+    private,
+}
 // 1枚のカード。下書き1件か、束の表
 export struct Card {
     id: int, // 束の表なら、中の最初の1件の番号

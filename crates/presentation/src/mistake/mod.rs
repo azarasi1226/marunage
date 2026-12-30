@@ -24,11 +24,13 @@ pub struct Desk {
 
 /// 直前にしたこと。元に戻すときに使う
 enum Deed {
+    /// 表記をそろえた
     Aligned(Typo),
     /// 「このままでいい」。`false` なら、除外済みから戻した
     KeptTypo(Typo, bool),
     /// 消した仕訳の番号
     Removed(EntryNo),
+    /// 「二重ではない」。`false` なら、除外済みから戻した
     KeptDouble(Double, bool),
     /// 抜けていた月に入れた仕訳の番号
     Filled(EntryNo),

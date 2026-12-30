@@ -1,11 +1,16 @@
 use super::EntryBody;
 use crate::{Date, EntryNo, Reason, Result, Rev, check_open};
 
+/// 仕訳にした操作。1回ごとに版が1つ増える
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
+    /// 作成
     Create,
+    /// 変更
     Update,
+    /// 削除。版を足すだけで、前の内容は残る
     Delete,
+    /// 復元。消した仕訳を元に戻す
     Restore,
 }
 

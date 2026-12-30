@@ -1,8 +1,11 @@
 use crate::{AccountId, Amount};
 
+/// 仕訳の左右
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Side {
+    /// 借方。左側
     Debit,
+    /// 貸方。右側
     Credit,
 }
 

@@ -53,9 +53,11 @@ impl Passing {
     }
 }
 
+/// 裏で動かすAIの仕事
 enum Task {
     /// ファイルと、取り込む年
     Read(PathBuf, u16),
+    /// 仕分けるファイルの番号
     Sort(Vec<i64>),
 }
 
@@ -66,8 +68,11 @@ struct Run {
     thread: JoinHandle<()>,
 }
 
+/// 裏の仕事の結果
 enum Done {
+    /// ファイルを1つ読み終わった
     Read(Result<Source>),
+    /// 仕分けが終わった
     Sorted(Result<Sorted>),
 }
 

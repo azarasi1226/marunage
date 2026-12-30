@@ -1,25 +1,32 @@
 use crate::EntryNo;
 use std::fmt;
 
+/// できなかった理由。画面に出す文は `Display` に書く
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
+    /// 日付として読めない
     BadDate,
+    /// 金額が1円以上の整数でない
     BadAmount,
+    /// 摘要が空
     EmptySummary,
+    /// 借方か貸方の行がない
     MissingSide,
     /// 借方と貸方に同じ科目がある
     SameSides,
-    Unbalanced {
-        debit: i64,
-        credit: i64,
-    },
+    /// 借方と貸方の合計が合わない
+    Unbalanced { debit: i64, credit: i64 },
     /// 見ていた版のあとに、ほかで変更された
     Conflict,
+    /// 仕訳が見つからない
     NotFound,
+    /// 勘定科目が見つからない
     UnknownAccount,
     /// 科目を選んでいない
     NoAccount,
+    /// 題名が空
     EmptyTitle,
+    /// 提案の理由が空
     EmptyReason,
     /// 何も選ばれていない、または案が1件もない
     Empty,
@@ -27,32 +34,43 @@ pub enum Error {
     SameEntry(EntryNo),
     /// 同じお金の動きが、もう帳簿にあるかもしれない
     Twin(EntryNo),
+    /// 個人のお金どうしの動き。帳簿には入れない
     Private,
     /// 費用でない科目を按分しようとした
     NotExpense,
+    /// 割合が0から100までの数字でない
     BadPercent,
+    /// 在庫が0円以上の整数でない
     BadStock,
     /// 開始残高に入れられない科目
     NotOpening,
+    /// 開始残高に、同じ科目が2つある。中身は科目の名前
     SameAccount(String),
     /// 締めた年を変えようとした
     Closed(u16),
+    /// 科目の名前が空
     EmptyName,
     /// 欄の名前と、入れられる文字の数
     TooLong(&'static str, usize),
+    /// 科目の名前に、使えない文字がある
     BadName,
+    /// 同じ名前の科目がもうある
     TakenName,
     /// 計算で使う科目や、足せない分類を変えようとした
     FixedAccount,
+    /// その分類の科目を載せられない場所
     BadPlace,
+    /// 使っている仕訳や下書きがあるので、科目を消せない
     AccountInUse,
     /// 先に締める年が残っている
     CloseFirst(u16),
+    /// 締めていない年の締めを外そうとした
     NotClosed(u16),
     /// 何も入っていない年を締めようとした
     NothingToClose(u16),
     /// 削除の案を直そうとした
     DeleteDraft,
+    /// このソフトのバックアップではないか、壊れている
     BadBackup,
     /// 何も書かずに、AIに頼もうとした
     NothingAsked,
@@ -76,6 +94,7 @@ pub enum Error {
     SameFile,
     /// どの口座の明細か決まっていない
     NoWallet,
+    /// 口座に選べない科目
     NotWallet,
     /// ファイルを開けなかった理由
     File(String),
@@ -85,6 +104,7 @@ pub enum Error {
     Stopped,
     /// AIが動かなかった理由
     Ai(String),
+    /// 帳簿のファイルを読み書きできなかった理由
     Storage(String),
 }
 

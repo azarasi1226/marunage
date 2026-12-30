@@ -10,8 +10,21 @@ import { YearData } from "year.slint";
 
 // 仕訳の版。title=「1版 作成」など
 export struct Version { title: string, made: string, detail: string }
-// 自動で計算した行の種類。none=人が入れた share=家事按分 carry-over=前の年からの繰り越し opening=使い始めの残高 stock=年末の在庫 folded=年末の自動の仕訳をたたんだ行
-export enum Auto { none, share, carry-over, opening, stock, folded }
+// 自動で計算した行の種類
+export enum Auto {
+    // 人が入れた
+    none,
+    // 家事按分
+    share,
+    // 前の年からの繰り越し
+    carry-over,
+    // 使い始めの残高
+    opening,
+    // 年末の在庫
+    stock,
+    // 年末の自動の仕訳をたたんだ行
+    folded,
+}
 // 仕訳。rev=見ている版
 export struct Entry { no: int, rev: int, date: string, summary: string, partner: string, debits: [Leg], credits: [Leg], accounts: string, amount: string, by: string, history: [Version], auto: Auto }
 

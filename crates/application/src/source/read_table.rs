@@ -58,17 +58,17 @@ struct Table {
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum Money {
+    /// 出金と入金が別の列
     Split {
         out: usize,
         #[serde(rename = "in")]
         into: usize,
     },
-    Signed {
-        column: usize,
-    },
-    Spent {
-        column: usize,
-    },
+    /// 1つの列で、出金がマイナス
+    Signed { column: usize },
+    /// 1つの列で、使った金額
+    Spent { column: usize },
+    /// 金額は1つの列で、出金か入金かは `mark` の列に言葉で書いてある
     Marked {
         column: usize,
         mark: usize,

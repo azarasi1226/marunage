@@ -20,9 +20,12 @@ pub struct Paper {
     pub data: Vec<u8>,
 }
 
+/// ファイルの形式
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PaperKind {
+    /// 画像。PNGなども、JPEGに直してから渡す
     Jpeg,
+    /// PDF
     Pdf,
 }
 
@@ -31,6 +34,7 @@ pub enum PaperKind {
 pub enum Heard {
     /// 返事の続き。書き終わると、全文が [`Message::Answered`] で届く
     More(String),
+    /// 書き終わった返事や、AIがした作業
     Message(Message),
 }
 

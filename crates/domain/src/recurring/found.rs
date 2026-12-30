@@ -32,9 +32,11 @@ pub struct Recurring {
 pub enum MonthState {
     /// 来ない月か、まだ日が来ていない
     Blank,
+    /// 仕訳がある
     Came,
     /// 承認待ちの下書きがある
     Waiting,
+    /// 来るはずなのに、仕訳がない
     Missing,
     /// 来なくてよいと、人が決めた
     Excused,

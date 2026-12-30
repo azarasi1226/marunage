@@ -33,7 +33,9 @@ pub trait SourceFiles: Send + Sync {
 
 /// AIに読んでもらうところ。時間がかかるので、保存先とは切り離して動かせる
 pub enum ReadJob {
+    /// CSVやExcelなどの表。AIには列の意味だけを聞く
     Table(TableJob),
+    /// 写真やPDF。AIに中身を読んでもらう
     Paper(Box<PaperJob>),
 }
 

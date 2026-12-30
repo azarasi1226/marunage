@@ -5,8 +5,11 @@ use domain::{NewDraft, NewDraftSet, Reason, Title, check_year};
 /// 帳簿への提案。`rev` は案を作るときに見ていた版
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Proposal {
+    /// 仕訳を足す
     Create(EntryInput),
+    /// 仕訳を直す。`after` は直したあとの内容の全部
     Update { no: EntryNo, rev: Rev, after: EntryInput },
+    /// 仕訳を消す
     Delete { no: EntryNo, rev: Rev },
 }
 

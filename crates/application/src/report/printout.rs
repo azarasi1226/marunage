@@ -32,9 +32,13 @@ pub struct LedgerAccount {
 /// 紙に出す表。並びは紙面の順
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Sheet {
+    /// 損益計算書
     ProfitStatement,
+    /// 貸借対照表
     BalanceSheet,
+    /// 仕訳帳
     Journal,
+    /// 総勘定元帳
     Ledger,
 }
 

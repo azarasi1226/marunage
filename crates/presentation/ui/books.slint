@@ -84,10 +84,9 @@ component StockInput inherits LineEdit {
     changed focused => { if !self.focused { Data.keep-typed(); } }
 }
 
-// 損益計算書の1項目。符号、名前、金額、棒を大きく出し、すぐ下に内訳を並べる。棒が多いと読めないので、内訳は数字だけにする
+// 損益計算書の1項目。名前、金額、棒を大きく出し、すぐ下に内訳を並べる。棒が多いと読めないので、内訳は数字だけにする
 component Term inherits VerticalLayout {
-    in property <string> sign;
-    in property <color> ink;
+    in property <color> ink; // 緑は増える分、赤は引く分
     in property <Figure> figure;
     in property <[Figure]> parts;
     in property <float> start;
@@ -102,7 +101,6 @@ component Term inherits VerticalLayout {
             padding-left: 16px;
             padding-right: 16px;
             spacing: 12px;
-            Text { text: root.sign; color: root.ink; font-size: 26px; font-weight: 700; width: 20px; horizontal-alignment: center; vertical-alignment: center; }
             Label { text: root.figure.name; font-size: 17px; font-weight: 700; width: 90px; }
             Text { text: root.figure.amount; color: root.ink; font-size: 24px; font-weight: 700; width: 152px; horizontal-alignment: right; vertical-alignment: center; }
             if root.end > root.start || root.rest != transparent: Piece { start: root.start; end: root.end; ink: root.ink; rest: root.rest; }
@@ -114,7 +112,7 @@ component Term inherits VerticalLayout {
         name: f.name;
         open(id) => { root.open(id); }
         HorizontalLayout {
-            padding-left: 48px;
+            padding-left: 16px;
             padding-right: 16px;
             spacing: 12px;
             Label { text: f.name; width: 90px; }
@@ -141,10 +139,9 @@ component Profit inherits VerticalLayout {
         min-height: 0px;
         terms := VerticalLayout {
             alignment: start;
-            Term { sign: "+"; ink: Theme.add; figure: BooksData.sales; end: BooksData.sales.value / root.full; open(id) => { root.open(id); } }
+            Term { ink: Theme.add; figure: BooksData.sales; end: BooksData.sales.value / root.full; open(id) => { root.open(id); } }
             if BooksData.uses-stock: Line { }
             if BooksData.uses-stock: Term {
-                sign: BooksData.goods.value < 0 ? "+" : "−";
                 ink: BooksData.goods.value < 0 ? Theme.add : Theme.remove;
                 figure: BooksData.goods;
                 open(id) => { root.open(id); }
@@ -154,7 +151,6 @@ component Profit inherits VerticalLayout {
             }
             Line { }
             Term {
-                sign: "−";
                 ink: Theme.remove;
                 figure: BooksData.cost;
                 open(id) => { root.open(id); }
@@ -164,7 +160,6 @@ component Profit inherits VerticalLayout {
             }
             if BooksData.family.value > 0: Line { }
             if BooksData.family.value > 0: Term {
-                sign: "−";
                 ink: Theme.remove;
                 figure: BooksData.family;
                 open(id) => { root.open(id); }
@@ -173,7 +168,6 @@ component Profit inherits VerticalLayout {
             }
             if BooksData.reserve.value != 0: Line { }
             if BooksData.reserve.value != 0: Term {
-                sign: BooksData.reserve.value > 0 ? "−" : "+";
                 ink: BooksData.reserve.value > 0 ? Theme.remove : Theme.add;
                 figure: BooksData.reserve;
                 open(id) => { root.open(id); }
@@ -193,7 +187,7 @@ component Profit inherits VerticalLayout {
     // 申告はe-Taxでするので、どの金額と同じかを書く
     HorizontalLayout {
         height: 22px;
-        padding-left: 48px;
+        padding-left: 16px;
         Label { text: "e-Taxの「青色申告特別控除前の所得金額」"; font-size: 14px; }
     }
     Rectangle { vertical-stretch: 1; preferred-height: 0px; }

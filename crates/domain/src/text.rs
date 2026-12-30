@@ -82,7 +82,10 @@ fn undated(summary: &str) -> Vec<(usize, char)> {
     while let Some(first) = rest.first() {
         let digits = count(rest, |c| c.is_ascii_digit());
         let units = count(&rest[digits..], |c| matches!(c, '年' | '月' | '日'));
-        if digits > 0 && units > 0 {
+        let slashed = if digits == 4 { slashed(&rest[4..]) } else { None };
+        if let Some(more) = slashed {
+            rest = &rest[digits + more..];
+        } else if digits > 0 && units > 0 {
             rest = &rest[digits + units..];
             rest = &rest[usize::from(rest.first().is_some_and(|(_, c)| matches!(c, '分' | '度')))..];
         } else if digits > 0 {
@@ -94,6 +97,17 @@ fn undated(summary: &str) -> Vec<(usize, char)> {
         }
     }
     out
+}
+
+/// 「2027/6/5」の、年のあとの長さ
+fn slashed(s: &[(usize, char)]) -> Option<usize> {
+    let part = |s: &[(usize, char)]| {
+        let (_, '/') = s.first()? else { return None };
+        let digits = s[1..].iter().take_while(|(_, c)| c.is_ascii_digit()).count();
+        (1..=2).contains(&digits).then_some(1 + digits)
+    };
+    let month = part(s)?;
+    Some(month + part(&s[month..])?)
 }
 
 #[cfg(test)]
@@ -118,11 +132,18 @@ mod tests {
 
     #[test]
     fn names_do_not_depend_on_the_month() {
-        for s in ["電気代", "電気代 6月分", "2027年6月分 電気代", "電気代\u{3000}１２月", "電気代 6月度"]
-        {
+        for s in [
+            "電気代",
+            "電気代 6月分",
+            "2027年6月分 電気代",
+            "電気代\u{3000}１２月",
+            "電気代 6月度",
+            "電気代 2027/5/18 2027/6/17",
+        ] {
             assert_eq!(without_dates(s), "電気代", "{s}");
         }
         assert_eq!(without_dates("第2ビル 家賃"), "第2ビル 家賃");
+        assert_eq!(without_dates("1/2サイズ 2027/6"), "1/2サイズ 2027/6");
         assert_eq!(without_dates("6月分"), "");
     }
 

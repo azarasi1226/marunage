@@ -2,9 +2,10 @@
 mod book;
 
 use application::{Error, Paper, PaperKind, Result, SourceContent, SourceFile, SourceFiles};
+use domain::text::half_width;
 use image::{DynamicImage, ImageDecoder, ImageReader, codecs::jpeg::JpegEncoder};
 use sha2::{Digest, Sha256};
-use std::{io::Cursor, path::Path};
+use std::{collections::BTreeMap, io::Cursor, path::Path};
 
 pub struct LocalFiles;
 
@@ -85,7 +86,62 @@ fn rows(text: &str) -> Result<Vec<Vec<String>>> {
     let mut reader =
         csv::ReaderBuilder::new().has_headers(false).flexible(true).delimiter(delimiter).from_reader(text.as_bytes());
     let row = |r: csv::Result<csv::StringRecord>| r.map(|r| r.iter().map(Into::into).collect());
-    reader.records().map(row).collect::<csv::Result<_>>().map_err(|_| Error::NotStatement)
+    let mut rows: Vec<Vec<String>> =
+        reader.records().map(row).collect::<csv::Result<_>>().map_err(|_| Error::NotStatement)?;
+    if delimiter == b',' {
+        mend(&mut rows);
+    }
+    Ok(rows)
+}
+
+/// マスに書いてあるものの種類
+#[derive(PartialEq)]
+enum Shape {
+    Empty,
+    Date,
+    Number,
+    Text,
+}
+
+fn shape(cell: &str) -> Shape {
+    let cell = half_width(cell);
+    let only = |marks: &str| cell.chars().all(|c| c.is_ascii_digit() || marks.contains(c));
+    match cell.as_str() {
+        "" => Shape::Empty,
+        s if !s.contains(|c: char| c.is_ascii_digit()) => Shape::Text,
+        _ if only("-+△▲,¥\\円") => Shape::Number,
+        _ if only("/-.年月日: ") => Shape::Date,
+        _ => Shape::Text,
+    }
+}
+
+/// 「A, INC.」のような名前を `"` で囲まずに書くカード会社があり、その行だけ列が増える。
+/// ほかの行と同じ並びになるつなぎ方が1つだけなら、元の1つのマスに戻す
+fn mend(rows: &mut [Vec<String>]) {
+    let mut widths = BTreeMap::<usize, usize>::new();
+    rows.iter().for_each(|r| *widths.entry(r.len()).or_default() += 1);
+    let Some(usual) = widths.iter().max_by_key(|(_, count)| **count).map(|(width, _)| *width) else { return };
+    let shapes = |row: &[String]| row.iter().map(|c| shape(c)).collect::<Vec<_>>();
+    let plain = |s: &Vec<Shape>| s.iter().all(|s| matches!(s, Shape::Text | Shape::Empty));
+    let known: Vec<_> = rows.iter().filter(|r| r.len() == usual).map(|r| shapes(r)).filter(|s| !plain(s)).collect();
+    let fits = |row: &[String]| {
+        let row = shapes(row);
+        // 備考などは、空のこともある
+        let same = |(a, b)| a == b || matches!((a, b), (&Shape::Text, &Shape::Empty) | (&Shape::Empty, &Shape::Text));
+        known.iter().any(|k| k.iter().zip(&row).all(same))
+    };
+    let join = |row: &[String]| {
+        let more = row.len() - usual;
+        let joined = |at: usize| [&row[..at], &[row[at..=at + more].join(",")], &row[at + more + 1..]].concat();
+        let mut fit = (0..usual).map(joined).filter(|r| fits(r));
+        fit.next().filter(|_| fit.next().is_none())
+    };
+    for width in widths.into_keys().filter(|w| *w > usual) {
+        let wide = || (0..rows.len()).filter(|i| rows[*i].len() == width);
+        // 1行でも戻せなければ、列の多い別の表とみなす
+        let Some(mended) = wide().map(|i| Some((i, join(&rows[i])?))).collect::<Option<Vec<_>>>() else { continue };
+        mended.into_iter().for_each(|(i, row)| rows[i] = row);
+    }
 }
 
 #[cfg(test)]
@@ -101,6 +157,16 @@ mod tests {
             assert_eq!(rows, [vec!["日付", "内容", "金額"], vec!["2027/1/5", "東京,電力", "1,234"], vec!["計"]]);
         }
         assert_eq!(rows("a\tb,c\td").unwrap(), [["a", "b,c", "d"]]);
+        // カンマのある名前を囲んでいない行
+        let card = "山田 様,1234\n2027/2/1,本屋,980,１,１,980,\n2027/2/6,ABC, INC. (ABC.COM ),1500,１,１,1500,10.00 USD\n2027/2/7,駅,500,１,１,500,\n,,,,,2980,\n";
+        let read = super::rows(card).unwrap();
+        assert_eq!(read[2], ["2027/2/6", "ABC, INC. (ABC.COM )", "1500", "１", "１", "1500", "10.00 USD"]);
+        assert_eq!(read[0].len(), 2);
+        // 列の多い別の表は、つながない
+        let two = "日,名前,円\n2027/2/1,a,100\n2027/2/2,b,200\n日,名前,場所,円\n2027/2/3,c,d,300\n";
+        assert_eq!(super::rows(two).unwrap()[4], ["2027/2/3", "c", "d", "300"]);
+        // 桁区切りのカンマかもしれなければ、つながない
+        assert_eq!(super::rows("2027/2/1,a,100\n2027/2/2,b,200\n2027/2/3,c,1,300\n").unwrap()[2].len(), 4);
         assert!(decode(b"PK\x03\x04\x00\x00").is_err());
     }
 

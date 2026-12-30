@@ -235,8 +235,9 @@ impl SortJob {
     /// 承認するときに、もとの文章も読めるようにする
     fn reason(&self, group: &SourceGroup, why: &str) -> Result<Reason> {
         let text = &group.items[0].text;
-        // 料金の一覧は、使用期間が月ごとに違うので出さない
-        let text = if self.kind == SourceKind::Bill { name_of(text) } else { text.clone() };
+        // 「利息 6月分」のように月ごとに違うものは、同じ理由になるように、月を出さない
+        let same = group.items.iter().all(|i| i.text == *text);
+        let text = if same && self.kind != SourceKind::Bill { text.clone() } else { name_of(text) };
         Reason::cut(&format!("{}「{text}」 {why}", self.what())).ok_or(Error::EmptyReason)
     }
 

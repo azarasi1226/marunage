@@ -101,7 +101,7 @@ fn a_statement_becomes_drafts() {
     let mut d = Desk::new("flow");
     let id = d.read("bank.csv", BANK, &ai(LAYOUT)).unwrap().unwrap();
     let s = d.first();
-    assert_eq!((s.count, s.from.as_str(), s.to.as_str(), s.unread), (4, "2027-01-05", "2027-02-05", 1));
+    assert_eq!((s.count, s.from.as_str(), s.to.as_str(), s.unread), (4, "2027-01-05", "2027-02-05", 0));
     assert_ne!(s.account_id, None);
     assert_eq!(d.read("copy.csv", BANK, &ai(LAYOUT)), Err(Error::SameFile));
 

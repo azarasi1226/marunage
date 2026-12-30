@@ -39,23 +39,30 @@ impl Layout {
     }
 
     /// 日付と金額の両方が読める行だけを明細にする。片方しか読めない行の数も返す。
-    /// 見出しや、日付も金額もない行は数えない
+    /// 見出しや、日付も金額もない行と、ここまでの合計と同じ金額の行は数えない
     pub(super) fn read(&self, rows: &[Vec<String>]) -> (Vec<SourceItem>, usize) {
         let (mut items, mut unread) = (vec![], 0);
         let (from, to) = self.rows;
+        // 出ていったお金の合計と、入金を引いた合計
+        let (mut paid, mut rest) = (0, 0);
         for (i, row) in rows.iter().enumerate().take(to).skip(from.saturating_sub(1)) {
             let date = read_date(&join(row, &self.date, "/"));
             match (date, self.money.read(row)) {
-                (Some(date), Some((amount, out))) => items.push(SourceItem {
-                    id: 0,
-                    row: i as i64 + 1,
-                    date: Some(date),
-                    amount: Some(amount),
-                    out,
-                    text: cut(&format!("{} {}", self.label, join(row, &self.text, " ")), TEXT),
-                    done: false,
-                }),
+                (Some(date), Some((amount, out))) => {
+                    paid += if out { amount.yen() } else { 0 };
+                    rest += if out { amount.yen() } else { -amount.yen() };
+                    items.push(SourceItem {
+                        id: 0,
+                        row: i as i64 + 1,
+                        date: Some(date),
+                        amount: Some(amount),
+                        out,
+                        text: cut(&format!("{} {}", self.label, join(row, &self.text, " ")), TEXT),
+                        done: false,
+                    });
+                }
                 (None, None) => {}
+                (None, Some((total, _))) if [paid, rest.abs()].contains(&total.yen()) => {}
                 _ => unread += 1,
             }
         }
@@ -202,11 +209,15 @@ mod tests {
     #[test]
     fn money_has_a_direction() {
         let d = "2027/1/5";
-        // 見出しは数えず、合計のように日付のない行は、読めなかった行にする
+        // 見出しは数えず、日付のない行は、読めなかった行にする
         let split = MoneyColumns::Split { out: 2, into: 3 };
         let rows =
-            [["日付", "内容", "出金", "入金"], [d, "a", "100", "0"], [d, "b", "", "200"], ["", "計", "100", "200"]];
+            [["日付", "内容", "出金", "入金"], [d, "a", "100", "0"], [d, "b", "", "200"], ["", "計", "100", "250"]];
         assert_eq!(read(split, &rows), (vec![(100, true), (200, false)], 1));
+        // 合計が合っていれば数えない
+        let total = |yen| [[d, "a", "100", ""], [d, "b", "30", ""], ["", "合計", yen, ""]];
+        assert_eq!(read(MoneyColumns::Spent(2), &total("130")).1, 0);
+        assert_eq!(read(MoneyColumns::Spent(2), &total("131")).1, 1);
         assert_eq!(read(MoneyColumns::Signed(2), &[[d, "a", "-100", ""]]).0, [(100, true)]);
         assert_eq!(
             read(MoneyColumns::Spent(2), &[[d, "a", "100", ""], [d, "a", "-30", ""]]).0,

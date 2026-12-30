@@ -188,12 +188,12 @@ pub fn wire(window: &AppWindow, renamed: impl Fn(&str, &str) + 'static, drafted:
     let data = window.global::<AccountData>();
     let weak = window.as_weak();
     data.on_part(|kind, place| part(kind, &place).into());
-    data.on_search_account(move |text, all, scope| {
+    data.on_search_account(move |text, used, scope| {
         let window = weak.unwrap();
         let data = window.global::<AccountData>();
         let text = text.trim();
         let mut hits = groups(&window, |a| {
-            (all || a.shown || !text.is_empty()) && (a.name.contains(text) || a.reading.contains(text))
+            (used || a.shown || !text.is_empty()) && (a.name.contains(text) || a.reading.contains(text))
         });
         hits.retain(|g| {
             g.ids.row_count() > 0

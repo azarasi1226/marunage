@@ -17,7 +17,7 @@ export global AccountData {
     in-out property <[AccountGroup]> charts; // 設定に出す全部
     in-out property <[AccountGroup]> hits; // 選ぶ欄に出す分
     in-out property <int> hit: -1; // Enterで決まる科目
-    // true なら、選ぶときに出さない科目も最初から並べる。最後は、並べる分類 0=すべて 1=資産と負債 2=費用 3=支払い方法
+    // true なら、その年の仕訳に出てくる科目だけを並べる。最後は、並べる分類 0=すべて 1=資産と負債 2=費用 3=支払い方法
     callback search-account(string, bool, int);
     callback show-account(int); // 次から選ぶときに出す
     callback move-hit(int);
@@ -50,18 +50,18 @@ export component AccountSelect inherits SelectBox {
     in property <string> hint: "科目を選ぶ";
     in property <string> extra; // 科目のほかに選べるもの
     in property <int> scope; // 並べる分類。0=すべて 1=資産と負債 2=費用 3=支払い方法
-    in property <bool> all; // 選ぶときに出さない科目も最初から並べる。帳簿を見るときに使う
+    in property <bool> used; // その年の仕訳に出てくる科目だけを並べる。帳簿を見るときに使う
     callback chosen(int); // extra を選んだら -1
     label: "科目";
     text: root.account < 0 ? root.hint : AccountData.accounts[root.account].name;
     opened => {
-        AccountData.search-account("", root.all, root.scope);
+        AccountData.search-account("", root.used, root.scope);
         popup.show();
     }
     function pick(i: int) {
         popup.close();
         // 検索で出した科目は、一度使ったら次から並べる
-        if i >= 0 && !root.all { AccountData.show-account(i); }
+        if i >= 0 && !root.used { AccountData.show-account(i); }
         root.chosen(i);
     }
     popup := PopupWindow {
@@ -78,8 +78,8 @@ export component AccountSelect inherits SelectBox {
                 spacing: 8px;
                 input := LineEdit {
                     horizontal-stretch: 1;
-                    placeholder-text: root.all ? "科目を検索" : "検索(ここにない科目も出ます)";
-                    edited(t) => { AccountData.search-account(t, root.all, root.scope); }
+                    placeholder-text: root.used ? "科目を検索" : "検索(ここにない科目も出ます)";
+                    edited(t) => { AccountData.search-account(t, root.used, root.scope); }
                     accepted => { if AccountData.hit >= 0 { root.pick(AccountData.hit); } }
                     key-pressed(e) => {
                         if e.text == Key.Escape { popup.close(); return accept; }
@@ -95,7 +95,7 @@ export component AccountSelect inherits SelectBox {
                 height: min(list.preferred-height, 460px);
                 list := VerticalLayout {
                     alignment: start;
-                    padding-right: root.all ? 14px : 0px;
+                    padding-right: root.used ? 14px : 0px;
                     spacing: 6px;
                     for g in AccountData.hits: VerticalLayout {
                         spacing: 6px;
@@ -111,7 +111,7 @@ export component AccountSelect inherits SelectBox {
                                         property <int> id: at < g.ids.length ? g.ids[at] : -1;
                                         text: id < 0 ? "" : AccountData.accounts[id].name;
                                         note: id < 0 || !g.wide ? "" : AccountData.accounts[id].note;
-                                        ink: id < 0 || AccountData.accounts[id].shown ? Theme.ink : Theme.sub;
+                                        ink: id < 0 || root.used || AccountData.accounts[id].shown ? Theme.ink : Theme.sub;
                                         current: id >= 0 && id == (AccountData.hit >= 0 ? AccountData.hit : root.account);
                                         clicked => { root.pick(id); }
                                     }
@@ -121,7 +121,7 @@ export component AccountSelect inherits SelectBox {
                     }
                 }
             }
-            if AccountData.hits.length == 0: Sub { text: "見つかりません"; height: 32px; }
+            if AccountData.hits.length == 0: Sub { text: root.used && input.text == "" ? "仕訳がありません" : "見つかりません"; height: 32px; }
         }
     }
 }

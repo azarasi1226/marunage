@@ -2,7 +2,7 @@
 //!
 //! 残高は「借方の合計 − 貸方の合計」で持つ。資産と費用はプラス、負債・資本・収益はマイナスになる。
 use crate::{Account, AccountId, BusinessRatio, Ratio, Result, Role, Side, Stock, carry_over, role_id};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// 科目の番号ごとの残高
 pub type Balances = BTreeMap<AccountId, i64>;
@@ -131,6 +131,12 @@ impl Year {
     pub fn profit(&self) -> Result<i64> {
         let closing = self.closing()?;
         Ok(self.accounts.iter().filter(|a| a.kind.in_profit()).filter_map(|a| closing.get(&a.id)).map(|n| -n).sum())
+    }
+
+    /// 自動の分も含めて、この年の仕訳に出てくる科目。差し引き0円でも含める
+    pub fn used(&self) -> Result<BTreeSet<AccountId>> {
+        let auto = self.auto()?.into_iter().flat_map(|e| e.lines).map(|l| l.account_id);
+        Ok(self.totals.keys().copied().chain(auto).collect())
     }
 
     pub fn auto(&self) -> Result<Vec<AutoEntry>> {

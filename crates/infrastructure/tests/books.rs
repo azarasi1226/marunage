@@ -412,3 +412,16 @@ fn stock_moves_the_cost_of_unsold_goods_to_the_next_year() {
     assert_eq!(goods(&l, 2028), (vec![], 0, 0));
     assert!(l.stock_missing(2028).unwrap());
 }
+
+/// 差し引き0円の科目と、自動の仕訳だけに出る科目も数える。ほかの年の科目は数えない
+#[test]
+fn accounts_in_use() {
+    let mut l = sample();
+    put(&mut l, 2027, "8/1", "消耗品費 / 現金", 500);
+    put(&mut l, 2027, "8/2", "現金 / 消耗品費", 500);
+    put(&mut l, 2028, "1/5", "通信費 / 現金", 100);
+    let used = |year, name| l.books(year).unwrap().used.contains(&id(&l, name));
+    assert!(["普通預金", "消耗品費", "車両運搬具", "事業主貸"].iter().all(|name| used(2027, name)));
+    assert!(!used(2027, "通信費") && !used(2027, "旅費交通費"));
+    assert!(used(2028, "通信費") && used(2028, "車両運搬具") && !used(2028, "消耗品費"));
+}

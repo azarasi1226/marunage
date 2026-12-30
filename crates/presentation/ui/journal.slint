@@ -255,7 +255,7 @@ export component JournalPage inherits VerticalLayout {
     Bar {
         Center { horizontal-stretch: 1; LineEdit { placeholder-text: "摘要、取引先、金額で検索"; text <=> JournalData.query; edited => { root.filter(); } } }
         Center { MonthSelect { month: JournalData.month; months: JournalData.months; chosen(m) => { JournalData.month = m; root.filter(); } } }
-        Center { AccountSelect { width: 140px; all: true; hint: "すべての科目"; extra: "すべての科目"; account: JournalData.filter; chosen(id) => { JournalData.filter = id; root.filter(); } } }
+        Center { AccountSelect { width: 140px; used: true; hint: "すべての科目"; extra: "すべての科目"; account: JournalData.filter; chosen(id) => { JournalData.filter = id; root.filter(); } } }
         Center { adder := Button { text: "仕訳を入れる"; primary: true; enabled: !YearData.closed; clicked => { root.add(); } } }
     }
     VerticalLayout {

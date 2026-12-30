@@ -276,7 +276,7 @@ export component BooksPage inherits VerticalLayout {
         if root.tab == 2: HorizontalLayout {
             alignment: start;
             spacing: 10px;
-            AccountSelect { width: 180px; all: true; account: root.account; chosen(id) => { root.account = id; } }
+            AccountSelect { width: 180px; used: true; account: root.account; chosen(id) => { root.account = id; } }
             MonthSelect { month: root.month; months: BooksData.posting-months(root.account); chosen(m) => { root.month = m; } }
         }
         if root.tab == 0: Profit { open(id) => { root.open(id); } }

@@ -1,6 +1,7 @@
 //! 帳簿と決算書。金額は保存せず、毎回仕訳から計算する。
-use crate::{Account, AutoKind, LineView, Place};
+use crate::{Account, AccountId, AutoKind, LineView, Place};
 use domain::{BusinessRatio, Stock};
+use std::collections::BTreeSet;
 
 mod auto_entries;
 mod balance_form;
@@ -73,6 +74,8 @@ pub struct Books {
     pub stock: Option<Stock>,
     /// 日付の古い順
     pub auto: Vec<AutoEntryView>,
+    /// この年の仕訳に出てくる科目。見る科目を選ぶ欄に並べるのに使う
+    pub used: BTreeSet<AccountId>,
 }
 
 /// まとめの1行。1つの科目に当たる

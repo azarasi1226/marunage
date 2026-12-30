@@ -82,12 +82,13 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
     let a = app.clone();
     data.on_part(move |kind, name| part(&a, KINDS[kind.clamp(0, 4) as usize], &name).into());
     let a = app.clone();
-    data.on_search_account(move |text, all, scope| {
+    data.on_search_account(move |text, used, scope| {
         a.with(|window| {
             let data = window.global::<AccountData>();
             let blank = text.trim().is_empty();
             let found =
-                if blank && all { Ok(a.accounts.borrow().clone()) } else { a.ledger.borrow().find_accounts(&text) };
+                if blank && used { Ok(a.accounts.borrow().clone()) } else { a.ledger.borrow().find_accounts(&text) };
+            let books = &a.books.borrow().now;
             let keep = |account: &Account| match scope {
                 1 => matches!(account.kind, Kind::Asset | Kind::Liability) && !account.is_fixed(),
                 2 => account.kind == Kind::Expense,
@@ -97,7 +98,8 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
                 3 => matches!(account.kind, Kind::Asset | Kind::Liability) && !account.is_fixed(),
                 _ => true,
             };
-            let found: Vec<_> = found.unwrap_or_default().into_iter().filter(keep).collect();
+            let seen = |account: &Account| !used || books.used.contains(&account.id);
+            let found: Vec<_> = found.unwrap_or_default().into_iter().filter(|a| keep(a) && seen(a)).collect();
             // Enterで決まる科目
             data.set_hit(found.first().filter(|_| !blank).map_or(-1, |first| a.index(first.id)));
             let groups = groups(&a, &found, scope == 3, |k| found.iter().any(|a| a.kind == *k));

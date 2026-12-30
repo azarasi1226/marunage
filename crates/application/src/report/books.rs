@@ -29,6 +29,7 @@ impl Books {
             .map(|a| Balance { opening: a.balance_in(&y.opening), amount: a.balance_in(&closing), account: a.clone() })
             .filter(|b| b.opening != 0 || b.amount != 0)
             .collect();
-        Ok(Self { balances, profit: y.profit()?, provisional, stock: y.stock, auto: auto_entries(y)? })
+        let (profit, auto, used) = (y.profit()?, auto_entries(y)?, y.used()?);
+        Ok(Self { balances, profit, provisional, stock: y.stock, auto, used })
     }
 }

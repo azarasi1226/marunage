@@ -1,4 +1,4 @@
-// 年を締める画面。残っている仕事を並べ、押すとその画面へ移る
+// 年を締める画面。残っていることを見る順に並べ、終わるまで締められないものだけを赤い枠で囲む。残っていないものは出さない
 import { BooksData } from "books.slint";
 import { Page } from "data.slint";
 import { MistakeData } from "mistake.slint";
@@ -7,61 +7,70 @@ import { ReviewData } from "review.slint";
 import { SourceData } from "source.slint";
 import { YearData } from "year.slint";
 
-// 確かめることの中の、細かい種類
-struct Kindred { name: string, count: int }
-
-// 確かめることの1つ
-component Task inherits Row {
+// 残っていることの1つ。行のどこを押しても、その画面へ移る
+component Task inherits Rectangle {
     in property <string> name;
-    in property <string> left; // 残っていること。なければ空
-    in property <[Kindred]> kinds; // 種類ごとに分けて出すとき。0件のものは出さない
+    in property <string> left;
     in property <bool> stops; // 終わるまで締められない
-    in property <string> action: "見る";
     callback go();
-    plain: true;
-    min-height: 56px;
-    Label { text: root.name; width: 110px; font-weight: root.left == "" ? 400 : 700; color: root.left == "" ? Theme.sub : Theme.ink; }
-    if root.left == "": Label { text: "✓"; color: Theme.accent; font-weight: 700; horizontal-stretch: 1; }
-    if root.left != "" && root.kinds.length == 0: Label { text: root.left; horizontal-stretch: 1; min-width: 0px; }
-    if root.kinds.length > 0 && root.left != "": VerticalLayout {
-        horizontal-stretch: 1;
-        padding-top: 12px;
-        padding-bottom: 12px;
-        for k in root.kinds: HorizontalLayout {
-            height: k.count > 0 ? 30px : 0px;
-            visible: k.count > 0;
-            Label { text: k.name; width: 90px; }
-            Label { text: k.count + "件"; }
-        }
+    height: stops ? 64px : 48px;
+    accessible-role: button;
+    accessible-label: name + " " + left;
+    accessible-action-default => { root.go(); }
+    // 赤い枠は、上下の行から少し離す
+    Rectangle {
+        y: root.stops ? 5px : 0px;
+        height: root.height - 2 * self.y;
+        border-radius: root.stops ? 6px : 0px;
+        border-width: root.stops ? 2px : 0px;
+        border-color: Theme.need;
+        background: area.has-hover ? Theme.panel : transparent;
     }
-    if root.left != "" && root.stops: Sub { text: "終わるまで締められません"; color: Theme.remove; }
-    if root.left != "": Center { Button { text: root.action; clicked => { root.go(); } } }
+    area := TouchArea { mouse-cursor: pointer; clicked => { root.go(); } }
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 12px;
+        Label { text: root.name; width: 100px; font-weight: 700; }
+        Label { text: root.left; horizontal-stretch: 1; min-width: 0px; }
+        if root.stops: Sub { text: "終わるまで締められません"; color: Theme.remove; }
+        Center { Path { width: 7px; height: 12px; viewbox-width: 7; viewbox-height: 12; commands: "M 1 1 L 6 6 L 1 11"; stroke: Theme.sub; stroke-width: 1.6px; } }
+    }
+    if !root.stops: Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
 }
 
 export component ClosingPage inherits VerticalLayout {
-    callback open(Page);
+    callback open(Page, int); // 画面と、その中のタブ
+    property <int> typos: MistakeData.typos.length;
+    property <int> doubles: MistakeData.doubles.length;
     property <bool> stopped: ReviewData.waiting > 0 || YearData.behind > 0;
+    // 0件の種類は書かない。before は、この前に書いた件数
+    pure function part(before: int, name: string, count: int) -> string {
+        return count == 0 ? "" : (before > 0 ? "、" : "") + name + " " + count + "件";
+    }
     alignment: start;
     padding: 20px;
     HorizontalLayout {
         alignment: start;
         VerticalLayout {
             width: 640px;
-            spacing: 20px;
+            spacing: 24px;
             VerticalLayout {
-                if YearData.behind > 0: Task { name: "前の年"; left: YearData.behind + "年をまだ締めていません"; stops: true; action: YearData.behind + "年へ"; go => { YearData.switch-year(YearData.behind); } }
-                Task { name: "承認待ち"; left: ReviewData.waiting > 0 ? ReviewData.waiting + "件" : ""; stops: true; go => { root.open(Page.review); } }
-                Task { name: "AIまるなげ"; left: SourceData.left > 0 ? "仕分けていないファイル " + SourceData.left + "件" : ""; go => { root.open(Page.source); } }
-                Task {
+                if YearData.behind > 0: Task { name: "前の年"; left: YearData.behind + "年をまだ締めていません"; stops: true; go => { YearData.switch-year(YearData.behind); } }
+                // 仕分けると承認待ちが増えるので、承認待ちより先に置く
+                if SourceData.left > 0: Task { name: "AIまるなげ"; left: "仕分けていないファイル " + SourceData.left + "件"; go => { root.open(Page.source, 0); } }
+                if ReviewData.waiting > 0: Task { name: "承認待ち"; left: ReviewData.waiting + "件"; stops: true; go => { root.open(Page.review, 0); } }
+                if root.typos + root.doubles + MistakeData.missing > 0: Task {
                     name: "ミスチェック";
-                    left: MistakeData.typos.length + MistakeData.doubles.length + MistakeData.missing > 0 ? "あり" : "";
-                    kinds: [{ name: "表記ゆれ", count: MistakeData.typos.length }, { name: "二重登録", count: MistakeData.doubles.length }, { name: "抜け漏れ", count: MistakeData.missing }];
-                    go => { root.open(Page.mistakes); }
+                    left: root.part(0, "表記ゆれ", root.typos) + root.part(root.typos, "二重登録", root.doubles) + root.part(root.typos + root.doubles, "抜け漏れ", MistakeData.missing);
+                    go => { root.open(Page.mistakes, 0); }
                 }
-                if BooksData.uses-stock: Task { name: "年末の在庫"; left: YearData.stock-missing ? "まだ入っていません" : ""; action: "入れる"; go => { root.open(Page.books); } }
+                if BooksData.uses-stock && YearData.stock-missing: Task { name: "年末の在庫"; left: "まだ入っていません"; go => { root.open(Page.books, 0); } }
+                // 合っているかはプログラムには分からないので、いつも出す
+                Task { name: "残高"; left: "通帳や手元の現金と同じですか？"; go => { root.open(Page.books, 1); } }
             }
             if YearData.changes.length > 0: VerticalLayout {
-                Row { head: true; plain: true; Label { text: "前に締めたときから、残高が変わりました"; font-weight: 700; } }
+                Sub { text: "前に締めたときから、残高が変わりました"; height: 28px; }
                 for c in YearData.changes: Row {
                     plain: true;
                     min-height: 40px;
@@ -71,10 +80,20 @@ export component ClosingPage inherits VerticalLayout {
                     Yen { text: c.after; }
                 }
             }
-            Text { text: "締めると、" + YearData.year + "年は直せなくなり、残高が" + (YearData.year + 1) + "年に引き継がれます。あとから外して直すこともできます。"; color: Theme.ink; wrap: word-wrap; }
-            HorizontalLayout {
-                alignment: end;
-                Button { text: YearData.year + "年を締める"; primary: true; enabled: !root.stopped; clicked => { YearData.close-year(YearData.year); } }
+            Rectangle {
+                border-radius: 8px;
+                background: root.stopped ? Theme.panel : Theme.accent-bg;
+                HorizontalLayout {
+                    padding: 16px;
+                    spacing: 16px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 4px;
+                        Label { text: YearData.year + "年の帳簿を確定します"; font-size: 16px; font-weight: 700; }
+                        Sub { text: "直したくなったら、いつでも締めを外せます。"; }
+                    }
+                    Center { Button { text: YearData.year + "年を締める"; primary: true; enabled: !root.stopped; clicked => { YearData.close-year(YearData.year); } } }
+                }
             }
         }
     }

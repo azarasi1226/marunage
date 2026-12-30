@@ -295,7 +295,7 @@ export component AppWindow inherits Window {
                 }
             }
             if root.page == Page.source: SourcePage { }
-            if root.page == Page.closing: ClosingPage { open(to) => { root.open(to, 0); } }
+            if root.page == Page.closing: ClosingPage { open(to, tab) => { root.open(to, tab); } }
             if root.page == Page.settings: SettingsPage { tab <=> root.tab; }
         }
         if AiData.connected: Divider { }

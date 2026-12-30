@@ -200,7 +200,7 @@ global Columns {
     out property <length> amount: max(90px, root.digits * 10px);
 }
 
-// 貸借対照表の金額の行。年初といまの2列
+// 貸借対照表の金額の行。年初と、いま(終わった年なら年末)の2列
 component Amounts inherits HorizontalLayout {
     in property <string> name;
     in property <string> opening;
@@ -242,7 +242,7 @@ component Balance inherits HorizontalLayout {
             spacing: 8px;
             Rectangle { }
             Sub { text: "年初"; width: Columns.opening; horizontal-alignment: right; }
-            Sub { text: "いま"; width: Columns.amount; horizontal-alignment: right; }
+            Sub { text: YearData.year < YearData.newest ? "年末" : "いま"; width: Columns.amount; horizontal-alignment: right; }
         } }
         if side == 0: PartView { part: BooksData.assets; open(id) => { root.open(id); } }
         if side == 1: PartView { part: BooksData.debts; open(id) => { root.open(id); } }

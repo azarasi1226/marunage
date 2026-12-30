@@ -138,9 +138,10 @@ component Step inherits Rectangle {
 
 component Composer inherits Rectangle {
     property <string> ai: AiData.chosen < 0 ? "" : AiData.choices[AiData.chosen].name;
+    property <bool> blocked: !AiData.connected && !AiData.finding; // AIをつなぐまで頼めない
     callback connect();
     function submit() {
-        if !ChatData.working && input.text != "" {
+        if AiData.connected && !ChatData.working && input.text != "" {
             ChatData.send(input.text);
             input.text = "";
         }
@@ -149,7 +150,7 @@ component Composer inherits Rectangle {
     border-width: 1px;
     border-color: input.has-focus ? Theme.accent : Theme.line;
     background: Theme.page;
-    TouchArea { mouse-cursor: text; clicked => { input.focus(); } }
+    TouchArea { enabled: !root.blocked; mouse-cursor: root.blocked ? default : text; clicked => { input.focus(); } }
     VerticalLayout {
         padding: 10px;
         spacing: 8px;
@@ -170,6 +171,7 @@ component Composer inherits Rectangle {
                     height: view.content-height;
                     wrap: word-wrap;
                     single-line: false;
+                    enabled: !root.blocked;
                     text <=> ChatData.asking;
                     accessible-label: "AIに頼むこと";
                     cursor-position-changed(p) => {
@@ -186,12 +188,13 @@ component Composer inherits Rectangle {
                     }
                 }
             }
-            if input.text == "" && input.preedit-text == "": Text { x: 0; y: 0; text: "頼みたいこと"; color: Theme.sub; }
+            if input.text == "" && input.preedit-text == "": Text { x: 0; y: 0; text: root.blocked ? "AIをつなぐと、ここから頼めます" : "頼みたいこと"; color: Theme.sub; }
         }
         HorizontalLayout {
             spacing: 4px;
-            if Data.complete: IconButton { icon: "M 17.5 11 L 11.5 17 C 10 18.5 7.6 18.5 6.2 17 C 4.8 15.6 4.8 13.3 6.2 11.9 L 12.4 5.7 C 13.4 4.7 15 4.7 15.9 5.7 C 16.9 6.7 16.9 8.2 15.9 9.2 L 10 15.1 C 9.5 15.6 8.7 15.6 8.2 15.1 C 7.7 14.6 7.7 13.9 8.2 13.4 L 13.5 8.1"; label: "ファイルを付ける"; }
-            if Data.complete: Rectangle {
+            if root.blocked: Button { text: "AIをつなぐ"; primary: true; clicked => { root.connect(); } }
+            if Data.complete && !root.blocked: IconButton { icon: "M 17.5 11 L 11.5 17 C 10 18.5 7.6 18.5 6.2 17 C 4.8 15.6 4.8 13.3 6.2 11.9 L 12.4 5.7 C 13.4 4.7 15 4.7 15.9 5.7 C 16.9 6.7 16.9 8.2 15.9 9.2 L 10 15.1 C 9.5 15.6 8.7 15.6 8.2 15.1 C 7.7 14.6 7.7 13.9 8.2 13.4 L 13.5 8.1"; label: "ファイルを付ける"; }
+            if Data.complete && !root.blocked: Rectangle {
                 width: chosen.preferred-width + 16px;
                 border-radius: 6px;
                 background: pick.has-hover ? Theme.line : transparent;
@@ -226,7 +229,7 @@ component Composer inherits Rectangle {
                 label: "送る";
                 ink: Theme.page;
                 fill: Theme.accent;
-                enabled: input.text != "";
+                enabled: input.text != "" && AiData.connected;
                 clicked => { root.submit(); }
             }
             if ChatData.working: IconButton {
@@ -242,11 +245,9 @@ component Composer inherits Rectangle {
 
 // チャットを閉じている間の、右の端。押すと、同じ所からチャットが開く
 export component ChatEdge inherits Rectangle {
-    in property <bool> off; // AIをつなぐまで使えない
-    out property <bool> has-hover: area.has-hover;
     callback clicked();
     width: 48px;
-    background: area.has-hover && !root.off ? Theme.accent-bg : Theme.side;
+    background: area.has-hover ? Theme.accent-bg : Theme.side;
     accessible-role: button;
     accessible-label: "チャット";
     Path {
@@ -256,7 +257,7 @@ export component ChatEdge inherits Rectangle {
         viewbox-width: 24;
         viewbox-height: 24;
         commands: Shape.bubble;
-        stroke: root.off ? Theme.sub : Theme.accent;
+        stroke: Theme.accent;
         stroke-width: 1.8px;
     }
     area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
@@ -359,6 +360,12 @@ export component ChatPanel inherits Rectangle {
             padding: 20px;
             spacing: 8px;
             Label { text: "何を入れますか?"; font-size: 18px; font-weight: 700; horizontal-alignment: center; }
+            // つなぐと何ができるかを、頼み方の例で見せる
+            if !AiData.connected && !AiData.finding: VerticalLayout {
+                padding-top: 10px;
+                spacing: 10px;
+                for text in ["「1〜12月のガス代を入れて」", "「先月の携帯代を、今月も同じ額で」", "「去年より増えた経費はどれ？」"]: Sub { text: text; horizontal-alignment: center; }
+            }
         }
         if !ChatData.listing && ChatData.messages.length > 0: scroll := ScrollView {
             vertical-stretch: 1;

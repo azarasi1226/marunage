@@ -23,7 +23,8 @@ pub fn show(app: &App, window: &AppWindow) -> Result<()> {
         amount: read_yen(amount).map(yen).unwrap_or_default(),
     };
     let mut rows: Vec<Leg> = saved.items.iter().map(leg).collect();
-    if rows.is_empty() {
+    let locked = ledger.closed_through()?.is_some();
+    if rows.is_empty() && !locked {
         // よく使うものを並べておく。空のままなら保存しない
         let blank = |name| Leg { account: app.index_of(name), amount: "".into() };
         rows = ["現金", "普通預金", "売掛金", "未払金"].map(blank).into_iter().filter(|l| l.account >= 0).collect();
@@ -36,6 +37,7 @@ pub fn show(app: &App, window: &AppWindow) -> Result<()> {
     app.opening.borrow_mut().years = years;
     data.set_year(year.into());
     data.set_rows(list(rows));
+    data.set_locked(locked);
     data.set_dirty(false);
     data.set_error("".into());
     drop(ledger);

@@ -22,6 +22,7 @@ export struct AiChoice {
     keyed: bool, // APIキーで使えるか
     home: bool, // このPCの中で動かすものか
     custom: bool, // アドレスを自分で入れるものか
+    soon: bool, // まだつなげない。名前だけ見せる
     plan-url: string, // ソフトの入れ方のページ
     key-url: string, // キーを作るページ
 }
@@ -62,12 +63,12 @@ component Dot inherits Center {
 component ChoiceRow inherits Row {
     in property <int> index;
     in property <AiChoice> choice;
-    clickable: true;
+    clickable: !root.choice.soon;
     quiet: act.has-hover;
     clicked => { AiData.choose(root.index); }
     height: 48px;
-    Dot { on: AiData.chosen == root.index; }
-    Label { text: root.choice.name; }
+    Dot { opacity: root.choice.soon ? 0.4 : 1; on: AiData.chosen == root.index; }
+    Label { text: root.choice.name; color: root.choice.soon ? Theme.sub : Theme.ink; }
     Sub {
         horizontal-stretch: 1;
         min-width: 0px;
@@ -78,7 +79,8 @@ component ChoiceRow inherits Row {
         horizontal-stretch: 0;
         over := TouchArea { }
         Center {
-            if root.choice.link == AiLink.none: Button { text: "つなぐ"; clicked => { AiData.choose(root.index); } }
+            if root.choice.soon: Sub { text: "準備中"; }
+            if root.choice.link == AiLink.none && !root.choice.soon: Button { text: "つなぐ"; clicked => { AiData.choose(root.index); } }
             if root.choice.link == AiLink.plan: Label { text: "接続済み"; color: Theme.add; }
             if root.choice.link == AiLink.key: Button { text: "キーを消す"; clicked => { AiData.drop-key(root.index); } }
         }
@@ -94,20 +96,21 @@ component HomeCard inherits Rectangle {
     border-width: 1px;
     border-color: root.on ? Theme.accent : Theme.line;
     background: root.on ? Theme.accent-bg : area.has-hover ? Theme.panel : transparent;
-    area := TouchArea { mouse-cursor: pointer; clicked => { AiData.choose(root.index); } }
+    area := TouchArea { enabled: !root.choice.soon; mouse-cursor: pointer; clicked => { AiData.choose(root.index); } }
     HorizontalLayout {
         padding: 14px;
         padding-left: 12px;
         spacing: 12px;
-        Dot { on: root.on; }
+        Dot { opacity: root.choice.soon ? 0.4 : 1; on: root.on; }
         VerticalLayout {
             alignment: center;
             spacing: 6px;
             horizontal-stretch: 1;
-            Label { text: root.choice.name; font-size: 16px; font-weight: 700; }
+            Label { text: root.choice.name; color: root.choice.soon ? Theme.sub : Theme.ink; font-size: 16px; font-weight: 700; }
             Sub { text: "無料。明細も領収書も仕訳も、このPCの外に出ません"; }
         }
-        if root.choice.link == AiLink.none: Center { Button { text: "つなぐ"; clicked => { AiData.choose(root.index); } } }
+        if root.choice.soon: Sub { text: "準備中"; }
+        if root.choice.link == AiLink.none && !root.choice.soon: Center { Button { text: "つなぐ"; clicked => { AiData.choose(root.index); } } }
         if root.choice.link != AiLink.none: Sub { text: "モデル"; }
         if root.choice.link != AiLink.none: Center {
             width: 210px;

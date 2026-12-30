@@ -11,7 +11,7 @@ const AIS: [ChosenAi; 1] = [ChosenAi::Claude];
 /// 前に選んだAIで始める
 pub fn start(app: &App, window: &AppWindow) -> Result<()> {
     let data = window.global::<AiData>();
-    data.set_choices(list(AIS.map(choice)));
+    data.set_choices(list(AIS.into_iter().map(choice).chain(coming())));
     let chosen = app.ledger.borrow().saved_ai()?;
     data.set_chosen(AIS.iter().position(|a| *a == chosen).map_or(-1, |i| i as i32));
     Ok(())
@@ -27,6 +27,25 @@ fn choice(ai: ChosenAi) -> AiChoice {
             ..Default::default()
         },
     }
+}
+
+/// まだつなげないAI。選べるAIの後ろに、名前だけ並べる
+fn coming() -> [AiChoice; 6] {
+    let ai = |name: &str, tool: &str| AiChoice {
+        name: name.into(),
+        tool: tool.into(),
+        keyed: true,
+        soon: true,
+        ..Default::default()
+    };
+    [
+        ai("ChatGPT", "Codex"),
+        ai("Gemini", ""),
+        ai("Grok", "Grok Build"),
+        ai("DeepSeek", ""),
+        AiChoice { custom: true, ..ai("ほかのAI", "") },
+        AiChoice { home: true, keyed: false, ..ai("このPCの中のAI", "Ollama") },
+    ]
 }
 
 pub fn wire(app: &Rc<App>, window: &AppWindow) {

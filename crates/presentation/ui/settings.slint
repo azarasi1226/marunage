@@ -6,19 +6,52 @@ import { BackupSettings } from "backup.slint";
 import { ThemeSettings } from "theme.slint";
 import { OpeningSettings } from "opening.slint";
 import { Data } from "data.slint";
-import { Bar, Held, Tabs } from "parts.slint";
+import { Held, Theme } from "parts.slint";
 import { RatioSettings } from "ratio.slint";
 
-export component SettingsPage inherits VerticalLayout {
-    in-out property <int> tab;
-    Bar {
-        side: 8px;
-        Tabs {
-            names: ["開始残高", "勘定科目", "家事按分", "AI", "バックアップ", "表示"];
-            current <=> root.tab;
-            held => { return Data.held(); }
+// 左のメニューの1行
+component SettingsItem inherits Rectangle {
+    in property <string> text;
+    in property <bool> current;
+    in property <bool> back; // 左向きの矢印を付ける
+    callback clicked();
+    height: 42px;
+    border-radius: 6px;
+    background: current ? Theme.accent-bg : area.has-hover ? Theme.line : transparent;
+    accessible-role: button;
+    accessible-label: text;
+    accessible-action-default => { root.clicked(); }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 8px;
+        if root.back: VerticalLayout {
+            alignment: center;
+            Path { width: 22px; height: 22px; viewbox-width: 24; viewbox-height: 24; commands: "M 14.5 6 L 8.5 12 L 14.5 18"; stroke: Theme.ink; stroke-width: 1.8px; }
         }
+        Text { text: root.text; color: root.current ? Theme.accent : Theme.ink; font-weight: root.current || root.back ? 700 : 400; vertical-alignment: center; horizontal-stretch: 1; }
     }
+    area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// 設定を開いている間の、左のメニュー。設定は年に関係ないので、年は出さない
+export component SettingsMenu inherits VerticalLayout {
+    in-out property <int> tab;
+    callback back();
+    padding: 12px;
+    spacing: 4px;
+    SettingsItem { text: "戻る"; back: true; clicked => { root.back(); } }
+    Rectangle { height: 8px; }
+    for name[i] in ["開始残高", "勘定科目", "家事按分", "AI", "バックアップ", "表示"]: SettingsItem {
+        text: name;
+        current: i == root.tab;
+        clicked => { if i != root.tab && !Data.held() { root.tab = i; } }
+    }
+    Rectangle { vertical-stretch: 1; }
+}
+
+export component SettingsPage inherits VerticalLayout {
+    in property <int> tab;
     VerticalLayout {
         padding: 20px;
         spacing: 14px;

@@ -19,9 +19,6 @@ pub fn fill(window: &AppWindow) {
     let years: Vec<slint::SharedString> = (2021..=2027).rev().map(|y| format!("{y}年").into()).collect();
     opening.set_years(ModelRc::from(years.as_slice()));
     opening.set_capital("670,000円".into());
-    let ratio = |name: &str| Ratio { account: find(name), percent: "35".into() };
-    let rows = vec![ratio("地代家賃"), ratio("水道光熱費")];
-    window.global::<RatioData>().set_rows(ModelRc::new(VecModel::from(rows)));
     let saved = |made: &str, auto| Backup { made: made.into(), auto };
     let backup = window.global::<BackupData>();
     backup.set_backups(ModelRc::new(VecModel::from(vec![
@@ -50,6 +47,52 @@ pub fn wire(window: &AppWindow) {
         });
     });
     opening(window);
+    ratio(window);
+}
+
+/// 家事按分。割合は年ごとに持つ。締められるのは2027年だけ
+fn ratio(window: &AppWindow) {
+    let data = window.global::<RatioData>();
+    let accounts = window.global::<AccountData>().get_accounts();
+    let row = |name: &str, percent: &str| Ratio {
+        account: accounts.iter().position(|a| a.name == name).map_or(-1, |i| i as i32),
+        percent: percent.into(),
+    };
+    let rows = |rent| ModelRc::new(VecModel::from(vec![row("地代家賃", rent), row("水道光熱費", "30")]));
+    let years = [(2028, rows("40")), (2027, rows("35"))];
+    let names: Vec<slint::SharedString> = years.iter().map(|y| format!("{}年", y.0).into()).collect();
+    data.set_years(ModelRc::from(names.as_slice()));
+    let weak = window.as_weak();
+    data.on_pick(move |i| {
+        let window = weak.unwrap();
+        let (data, seen) = (window.global::<RatioData>(), window.global::<YearData>());
+        let (year, rows) = years[i as usize].clone();
+        data.set_at(i);
+        data.set_year(year);
+        data.set_rows(rows);
+        // 締めたかどうかは、見ている年のほかに、まだ締めていない年の番号から分かる
+        data.set_closed(
+            year == 2027 && if seen.get_year() == 2027 { seen.get_closed() } else { seen.get_behind() == 0 },
+        );
+    });
+    let weak = window.as_weak();
+    data.on_start(move |year| weak.unwrap().global::<RatioData>().invoke_pick(2028 - year));
+    data.invoke_start(window.global::<YearData>().get_year());
+    let weak = window.as_weak();
+    let change = move |account: i32, percent: Option<slint::SharedString>| {
+        let rows = weak.unwrap().global::<RatioData>().get_rows();
+        let list = rows.as_any().downcast_ref::<VecModel<Ratio>>().expect("家事按分の一覧");
+        let at = list.iter().position(|r| r.account == account);
+        match (at, percent) {
+            (None, None) if account >= 0 => list.push(Ratio { account, percent: "".into() }),
+            (Some(i), Some(p)) if p.is_empty() || p == "100" => drop(list.remove(i)),
+            (Some(i), Some(percent)) => list.set_row_data(i, Ratio { account, percent }),
+            _ => {}
+        }
+    };
+    let add = change.clone();
+    data.on_add(move |account| add(account, None));
+    data.on_set(move |account, percent| change(account, Some(percent)));
 }
 
 /// 開始残高。年を変えると金額を空にし、元の年に戻すと元の金額に戻す

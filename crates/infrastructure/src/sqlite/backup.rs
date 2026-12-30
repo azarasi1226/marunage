@@ -6,7 +6,7 @@ use rusqlite::{Connection, OpenFlags, OptionalExtension, backup::Backup as Copy,
 use std::{
     fs, io,
     path::{Path, PathBuf},
-    time::Duration,
+    time::{Duration, UNIX_EPOCH},
 };
 
 /// 保存先のフォルダを残す、設定の名前
@@ -59,6 +59,15 @@ fn read_name(path: PathBuf) -> Option<Backup> {
     Some(Backup { made_at, auto, path })
 }
 
+impl SqliteLedger {
+    /// ファイルが書かれた日時。`2026-12-28 15:30:12`
+    fn written_at(&self, path: &Path) -> Option<String> {
+        let time = fs::metadata(path).ok()?.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
+        let sql = "SELECT datetime(?, 'unixepoch', 'localtime')";
+        self.db.query_row(sql, [i64::try_from(time.as_secs()).ok()?], |r| r.get(0)).ok()
+    }
+}
+
 impl BackupStore for SqliteLedger {
     fn backup_folder(&self) -> Result<PathBuf> {
         Ok(self.preference(FOLDER)?.map_or_else(|| self.backup_folder.clone(), PathBuf::from))
@@ -100,8 +109,13 @@ impl BackupStore for SqliteLedger {
             Err(e) => return Err(file_error(e)),
         };
         let mut list: Vec<_> = files.filter_map(|f| read_name(f.ok()?.path())).collect();
-        // 自動のものは閉じるときのものなので、同じ日の中では一番新しい
-        list.sort_by_key(|b| std::cmp::Reverse((b.made_at[..10].to_owned(), b.auto, b.made_at.clone())));
+        for backup in list.iter_mut().filter(|b| b.auto) {
+            // 別の日なら、写したときなどに変わった時刻なので使わない
+            if let Some(at) = self.written_at(&backup.path).filter(|at| at.starts_with(&backup.made_at)) {
+                backup.made_at = at;
+            }
+        }
+        list.sort_by(|a, b| b.made_at.cmp(&a.made_at));
         Ok(list)
     }
 

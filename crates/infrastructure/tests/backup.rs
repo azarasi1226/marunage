@@ -99,6 +99,24 @@ fn saves_by_itself_only_after_a_change() {
 }
 
 #[test]
+fn newest_comes_first_even_on_the_same_day() {
+    let dir = Folder::new("order");
+    let mut l = dir.ledger();
+    put(&mut l, "x");
+    l.auto_backup().unwrap();
+    let auto = l.backups().unwrap().remove(0);
+    let day = auto.made_at[..10].replace('-', "");
+    for time in ["000000", "235959"] {
+        fs::write(auto.path.with_file_name(format!("marunage-{day}-{time}.db")), "").unwrap();
+    }
+    // 書かれた日が名前と違えば、時刻は出さない
+    fs::write(auto.path.with_file_name("marunage-20200101-auto.db"), "").unwrap();
+    let backups = l.backups().unwrap();
+    assert_eq!(backups.iter().map(|b| b.auto).collect::<Vec<_>>(), [false, true, false, true]);
+    assert_eq!((auto.made_at.len(), backups[3].made_at.as_str()), (19, "2020-01-01"));
+}
+
+#[test]
 fn folder_stays_after_restoring() {
     let dir = Folder::new("folder");
     let mut l = dir.ledger();

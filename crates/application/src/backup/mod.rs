@@ -18,7 +18,7 @@ pub(crate) use set_backup_folder::set_backup_folder;
 /// 保存してあるバックアップ
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Backup {
-    /// `2026-12-28 15:30:12`。自動のものは日付だけ
+    /// `2026-12-28 15:30:12`。自動のもので時刻が分からなければ、日付だけ
     pub made_at: String,
     /// ソフトを閉じるときに、自動で保存したか
     pub auto: bool,

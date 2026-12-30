@@ -111,8 +111,10 @@ export component MistakePage inherits VerticalLayout {
     callback enter(int, int); // 行と月。仕訳の画面の入力欄に移る
     property <bool> any: MistakeData.rules.length + MistakeData.typos.length + MistakeData.doubles.length > 0;
     property <int> tab;
-    // 1か月の幅。名前の分を残して、画面の広さに合わせる
-    property <length> step: clamp(floor((root.width - 326px) / 12px) * 1px, 38px, 72px);
+    // 中身の幅。広い画面でも、名前と月、文字とボタンが離れないところで止める。狭いときは、12か月が入る幅を残して横に送る
+    property <length> wide: clamp(root.width, 662px, 1000px);
+    // 1か月の幅。名前の分を残して、中身の幅に合わせる
+    property <length> step: clamp(floor((root.wide - 326px) / 12px) * 1px, 38px, 52px);
     property <int> kept: YearData.closed ? 0 : MistakeData.kept.length;
     property <bool> list: root.tab == 1 && root.kept > 0;
     changed kept => { if root.kept == 0 { root.tab = 0; } }
@@ -144,6 +146,8 @@ export component MistakePage inherits VerticalLayout {
             triggered => { scroll.content-y = max(MistakeData.place, min(0px, scroll.height - scroll.content-height)); MistakeData.place = 0px; }
         }
         VerticalLayout {
+            x: 0px;
+            width: root.wide;
             alignment: start;
             if root.list && MistakeData.kept-counts[0] > 0: KeptList { text: "表記ゆれ"; kind: 0; first: true; }
             if root.list && MistakeData.kept-counts[1] > 0: KeptList { text: "二重登録"; kind: 1; first: MistakeData.kept-counts[0] == 0; }

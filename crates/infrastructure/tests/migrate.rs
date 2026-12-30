@@ -91,7 +91,11 @@ fn a_new_ledger_keeps_the_order_of_version_24() {
         let mut rows = db.prepare("SELECT name, sort_order, is_active FROM accounts ORDER BY sort_order").unwrap();
         rows.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).unwrap().map(Result::unwrap).collect()
     };
-    assert_eq!(names(&a), names(&b));
+    // 開業費は、版24のあとで最初から出すようにした。前からの帳簿では変えない
+    let mut old = names(&a);
+    let startup = old.iter_mut().find(|r| r.0 == Standard::StartupCosts.name()).unwrap();
+    assert!(!std::mem::replace(&mut startup.2, true));
+    assert_eq!(old, names(&b));
 }
 
 #[test]

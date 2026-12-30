@@ -58,7 +58,7 @@ standards! {
     Vehicles "vehicles" "車両運搬具" "しゃりょううんぱんぐ" Asset Vehicles true;
     Tools "tools" "工具器具備品" "こうぐきぐびひん" Asset Tools true;
     Land "land" "土地" "とち" Asset Land false;
-    StartupCosts "startup_costs" "開業費" "かいぎょうひ" Asset OwnAsset false;
+    StartupCosts "startup_costs" "開業費" "かいぎょうひ" Asset OwnAsset true;
     TaxPaid "tax_paid" "仮払消費税等" "かりばらいしょうひぜいとう" Asset OwnAsset false;
     TaxRefund "tax_refund" "未収消費税等" "みしゅうしょうひぜいとう" Asset OwnAsset false;
     OwnerDraw "owner_draw" "事業主貸" "じぎょうぬしかし" Asset OwnerDraw true;

@@ -63,6 +63,35 @@ component IconButton inherits Rectangle {
     area := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
+// マウスで選んでコピーできる文章。右クリックの「コピー」は、選んでいなければ全部を写す
+component Words inherits ContextMenuArea {
+    in property <string> text;
+    in property <color> color: Theme.ink;
+    in property <length> font-size;
+    out property <length> full-width: words.preferred-width; // 折り返さないときの幅
+    Menu {
+        MenuItem {
+            title: "コピー";
+            activated => {
+                if !words.has-selection { words.select-all(); }
+                words.copy();
+            }
+        }
+        MenuItem { title: "すべて選ぶ"; activated => { words.select-all(); } }
+    }
+    VerticalLayout {
+        words := StyledText {
+            text: @markdown("\{root.text}");
+            min-width: 0px;
+            default-color: root.color;
+            default-font-size: root.font-size;
+            selectable: true;
+            selection-foreground-color: root.color;
+            selection-background-color: Theme.accent.with-alpha(0.35);
+        }
+    }
+}
+
 // AIの返事や作業の1行。左の点を線でつなぐ
 component Step inherits Rectangle {
     in property <Message> message;
@@ -83,10 +112,10 @@ component Step inherits Rectangle {
         padding-left: 22px;
         padding-bottom: 14px;
         spacing: 2px;
-        if root.message.kind == 1: Text { text: root.message.text; min-width: 0px; color: Theme.ink; wrap: word-wrap; }
-        if root.message.kind == 4: Text { text: root.message.text; min-width: 0px; color: Theme.remove; wrap: word-wrap; }
+        if root.message.kind == 1: Words { text: root.message.text; }
+        if root.message.kind == 4: Words { text: root.message.text; color: Theme.remove; }
         if root.message.kind == 2: Text { text: root.message.text; color: Theme.ink; font-weight: 700; }
-        if root.message.kind == 2 && root.message.detail != "": Text { text: root.message.detail; min-width: 0px; color: Theme.sub; font-size: 13px; wrap: word-wrap; }
+        if root.message.kind == 2 && root.message.detail != "": Words { text: root.message.detail; color: Theme.sub; font-size: 13px; }
         if root.message.kind == 3: Rectangle {
             height: 54px;
             border-radius: 8px;
@@ -356,7 +385,7 @@ export component ChatPanel inherits Rectangle {
                         padding-bottom: 16px;
                         // 自分の言葉は右に寄せる。幅は文の長さに合わせ、左は必ず空ける
                         HorizontalLayout {
-                            padding-left: max(48px, scroll.visible-width - 32px - ceil(said.preferred-width / 1px) * 1px - 26px);
+                            padding-left: max(48px, scroll.visible-width - 32px - ceil(said.full-width / 1px) * 1px - 26px);
                             Rectangle {
                                 border-radius: 8px;
                                 border-width: 1px;
@@ -366,7 +395,7 @@ export component ChatPanel inherits Rectangle {
                                     padding: 10px;
                                     padding-left: 12px;
                                     padding-right: 12px;
-                                    said := Text { text: m.text; min-width: 0px; color: Theme.ink; wrap: word-wrap; }
+                                    said := Words { text: m.text; }
                                 }
                             }
                         }

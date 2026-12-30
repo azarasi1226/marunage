@@ -3,7 +3,7 @@ use application::{
     AccountId, AutoKind, Date, EntryInput, EntryNo, Error, Ledger, LedgerAccount, LineInput, Opening, Printer, Rev,
     Sheet, Side,
 };
-use common::{Folder, new_ledger as new, nth, rev};
+use common::{Folder, later, new_ledger as new, nth, rev};
 use infrastructure::PdfPrinter;
 
 mod common;
@@ -247,16 +247,16 @@ fn closed_year_is_locked_and_keeps_its_balance() {
     let mut l = sample();
     put(&mut l, 2028, "1/5", "普通預金 / 売上", 500);
     assert!(l.books(2028).unwrap().provisional);
-    assert!(matches!(l.close(2028), Err(Error::CloseFirst(2027))));
-    assert!(matches!(l.close(2026), Err(Error::NothingToClose(2026))));
+    assert!(matches!(l.close(2028, later()), Err(Error::CloseFirst(2027))));
+    assert!(matches!(l.close(2026, later()), Err(Error::NothingToClose(2026))));
     assert!(matches!(l.reopen(2027), Err(Error::NotClosed(2027))));
     let before = l.books(2028).unwrap();
-    l.close(2027).unwrap();
+    l.close(2027, later()).unwrap();
     // 締めても金額は変わらず、「仮」だけが外れる
     let after = l.books(2028).unwrap();
     assert_eq!((after.provisional, &after.balances), (false, &before.balances));
     assert!(!l.books(2027).unwrap().provisional);
-    assert!(matches!(l.close(2027), Err(Error::Closed(2027))));
+    assert!(matches!(l.close(2027, later()), Err(Error::Closed(2027))));
 
     // 足す、直す、消す、割合を変える、開始残高を変える、がどれもできない
     let rent = id(&l, "地代家賃");
@@ -288,7 +288,7 @@ fn closed_year_is_locked_and_keeps_its_balance() {
 fn reopening_opens_later_years_and_shows_what_changed() {
     let mut l = sample();
     for year in [2027, 2028, 2029] {
-        l.close(year).unwrap();
+        l.close(year, later()).unwrap();
     }
     assert_eq!(l.closed_through().unwrap(), Some(2029));
     assert_eq!(l.reopen(2028).unwrap(), [2028, 2029]);
@@ -301,7 +301,7 @@ fn reopening_opens_later_years_and_shows_what_changed() {
     let changes = l.closing_changes(2027).unwrap();
     let seen: Vec<_> = changes.iter().map(|c| (c.account.name.as_str(), c.before, c.after)).collect();
     assert_eq!(seen, [("普通預金", 720_000, 721_000), ("元入金", 887_799, 888_799)]);
-    l.close(2027).unwrap();
+    l.close(2027, later()).unwrap();
     assert!(l.closing_changes(2027).unwrap().is_empty());
     assert_eq!(of(&l, 2028, "普通預金").0, 721_000);
     balanced(&l, 2028);
@@ -321,10 +321,11 @@ fn a_year_closes_after_its_drafts_are_decided() {
     let count = |l: &Ledger, year| l.pending_in(year).unwrap().iter().map(|s| s.drafts.len()).sum::<usize>();
     assert_eq!((count(&l, 2027), count(&l, 2028), l.pending().unwrap().len()), (1, 1, 1));
 
-    assert_eq!(l.close(2027), Err(Error::DraftsLeft(2027, 1)));
+    assert_eq!(l.close(2027, Date::new(2027, 12, 31).unwrap()), Err(Error::YearNotOver(2027)));
+    assert_eq!(l.close(2027, later()), Err(Error::DraftsLeft(2027, 1)));
     let id = l.pending_in(2027).unwrap()[0].drafts[0].draft.id;
     l.reject(&[id]).unwrap();
-    l.close(2027).unwrap();
+    l.close(2027, later()).unwrap();
     // 締めた年の案は、出すこともできない
     assert_eq!(ai.propose(2027, "消す", &delete), Err(Error::Closed(2027)));
     assert_eq!((l.entries(2027).unwrap().len(), l.pending().unwrap().len()), (1, 1));
@@ -406,7 +407,7 @@ fn stock_moves_the_cost_of_unsold_goods_to_the_next_year() {
     assert!(!l.stock_missing(2029).unwrap());
 
     assert!(matches!(l.set_stock(2027, "-1"), Err(Error::BadStock)));
-    l.close(2027).unwrap();
+    l.close(2027, later()).unwrap();
     assert!(matches!(l.set_stock(2027, "1"), Err(Error::Closed(2027))));
     l.set_stock(2028, "").unwrap();
     assert_eq!(goods(&l, 2028), (vec![], 0, 0));

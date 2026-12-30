@@ -115,8 +115,8 @@ impl Ledger {
 
     // 年の締め
 
-    pub fn close(&mut self, year: u16) -> Result<()> {
-        closing::close(&mut *self.store, year)
+    pub fn close(&mut self, year: u16, today: Date) -> Result<()> {
+        closing::close(&mut *self.store, year, today)
     }
 
     pub fn closed_through(&self) -> Result<Option<u16>> {

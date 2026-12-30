@@ -3,7 +3,7 @@ use application::{
     Ai, Date, EntryInput, Error, Heard, Ledger, LineInput, Message, Opening, Prompt, Result, Side, SourceContent,
     SourceFiles, SourceKind, SourceView,
 };
-use common::{Folder, nth};
+use common::{Folder, later, nth};
 use infrastructure::LocalFiles;
 use std::sync::{Mutex, atomic::AtomicBool};
 
@@ -227,7 +227,7 @@ fn a_file_across_years_is_taken_year_by_year() {
     assert_eq!(d.read("mix.csv", mixed, &ai("")), Err(Error::SameFile));
 
     // 締めた年には、取り込むことも、日付を直して移すこともできない
-    d.ledger.close(2026).unwrap();
+    d.ledger.close(2026, later()).unwrap();
     assert_eq!(d.read_in(2026, "mix.csv", mixed, &ai("")), Err(Error::Closed(2026)));
     let back = EntryInput { date: "2026/12/28".into(), ..old.clone() };
     assert_eq!(d.ledger.edit_draft(&set.drafts[0].draft, 2027, &back, &[]), Err(Error::Closed(2026)));

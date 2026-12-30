@@ -27,6 +27,7 @@ export global SourceData {
     // これから仕分けるファイル。仕分けたら消える
     in-out property <[File]> papers; // 領収書
     in-out property <[File]> files; // 明細
+    in-out property <int> left: papers.length + files.length; // 仕分けていないファイルの数。読めなかったものは数えない
     in-out property <int> dropping; // 窓の上に持ってきているファイル。0=なし 1=領収書 2=明細 3=両方
     in-out property <bool> sorting;
     in-out property <bool> can-sort;

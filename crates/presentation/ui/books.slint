@@ -267,7 +267,6 @@ export component BooksPage inherits VerticalLayout {
     Bar {
         side: 8px;
         Tabs { names: ["損益計算書", "貸借対照表", "総勘定元帳"]; current <=> root.tab; }
-        if YearData.closable: Center { Button { text: YearData.year + "年を締める"; clicked => { YearData.ask-close(YearData.year); } } }
         Center { Button { text: "PDFにする"; clicked => { PrintData.ask-print(); } } }
     }
     VerticalLayout {

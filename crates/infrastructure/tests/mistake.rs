@@ -1,6 +1,6 @@
 //! 表記ゆれと二重登録。見つける決まりそのものはdomainで確かめ、ここでは帳簿とのつながりを確かめる
 use application::{EntryInput, EntryNo, Error, Ledger, LineInput, Side};
-use common::{new_ledger as new, rev};
+use common::{later, new_ledger as new, rev};
 
 mod common;
 
@@ -49,8 +49,8 @@ fn spellings_are_aligned_and_put_back() {
     assert_eq!((kept.name.as_str(), kept.right.as_str()), ("ChatGPT", "ChatGTP"));
     l.keep_typo(&kept, false).unwrap();
     assert_eq!(l.mistakes(2027).unwrap().typos.len(), 1);
-    l.close(2026).unwrap();
-    l.close(2027).unwrap();
+    l.close(2026, later()).unwrap();
+    l.close(2027, later()).unwrap();
     assert!(l.mistakes(2027).unwrap().typos.is_empty());
 }
 

@@ -1,6 +1,6 @@
 //! 年の切り替えと締め。
 use super::{App, journal, list, mistake, yen};
-use crate::ui::{AppWindow, Change, YearData};
+use crate::ui::{AppWindow, Change, Page, YearData};
 use application::Result;
 use slint::ComponentHandle;
 use std::rc::Rc;
@@ -13,7 +13,17 @@ pub fn show(app: &App, window: &AppWindow) -> Result<()> {
     data.set_behind(behind.into());
     data.set_late((today.year(), today.month(), today.day()) > (behind + 1, 3, 15));
     data.set_closed(app.closed()?);
-    data.set_closable(next == Some(year) && year < today.year());
+    let closable = year < today.year() && next.is_some_and(|y| y <= year);
+    data.set_closable(closable);
+    // 締める画面に出すこと
+    let row = |c: application::Change| Change {
+        name: c.account.name.as_str().into(),
+        before: yen(c.before),
+        after: yen(c.after),
+    };
+    let changes = if closable { ledger.closing_changes(year)? } else { vec![] };
+    data.set_changes(list(changes.into_iter().map(row)));
+    data.set_stock_missing(closable && ledger.stock_missing(year)?);
     let first = ledger.start_year()?.unwrap_or(today.year()).min(today.year() - 1);
     data.set_newest(today.year().into());
     data.set_oldest(first.into());
@@ -31,18 +41,17 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
     });
     let a = app.clone();
     data.on_ask_close(move |year| {
-        // 締めると、開いている仕訳も閉じる
         if !a.can_leave() {
             return;
         }
-        a.with(|window| match remains(&a, window, year as u16) {
-            Ok(()) => window.global::<YearData>().set_closing(year),
-            Err(e) => a.fault(e),
-        });
+        if a.year.get() != year as u16 {
+            turn(&a, year as u16);
+        }
+        a.with(|window| window.set_page(Page::Closing));
     });
     let a = app.clone();
     data.on_close_year(move |year| {
-        let closed = a.ledger.borrow_mut().close(year as u16);
+        let closed = a.ledger.borrow_mut().close(year as u16, a.today);
         after(&a, closed);
     });
     let a = app.clone();
@@ -59,23 +68,6 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
         let opened = a.ledger.borrow_mut().reopen(a.year.get()).map(|_| ());
         after(&a, opened);
     });
-}
-
-/// 締める年に残っている仕事を、確かめる窓に出す
-pub fn remains(app: &App, window: &AppWindow, year: u16) -> Result<()> {
-    let ledger = app.ledger.borrow();
-    let row = |c: application::Change| Change {
-        name: c.account.name.as_str().into(),
-        before: yen(c.before),
-        after: yen(c.after),
-    };
-    let data = window.global::<YearData>();
-    data.set_changes(list(ledger.closing_changes(year)?.into_iter().map(row)));
-    data.set_stock_missing(ledger.stock_missing(year)?);
-    data.set_left_missing(mistake::missing::find(app, &ledger, year)?.missing as i32);
-    data.set_left_doubles(ledger.mistakes(year)?.doubles.len() as i32);
-    data.set_left_waiting(ledger.pending_in(year)?.iter().map(|s| s.drafts.len() as i32).sum());
-    Ok(())
 }
 
 /// 年を切り替える。書きかけの欄がないことは、先に確かめておく

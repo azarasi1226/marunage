@@ -26,6 +26,7 @@ pub fn fill(window: &AppWindow) {
     data.set_year(2027);
     data.set_oldest(2027);
     data.set_newest(2028);
+    data.set_stock_missing(true);
     show(window, false);
 }
 
@@ -55,7 +56,11 @@ pub fn wire(window: &AppWindow, review: &Rc<Review>, turn: impl Fn(i32) + 'stati
     data.on_close_year(move |_| close());
     data.on_ask_reopen(set(false));
     let weak = window.as_weak();
-    data.on_ask_close(move |year| weak.unwrap().global::<YearData>().set_closing(year));
+    data.on_ask_close(move |year| {
+        let window = weak.unwrap();
+        window.global::<YearData>().invoke_switch_year(year);
+        window.set_page(Page::Closing);
+    });
     let weak = window.as_weak();
     let print = window.global::<PrintData>();
     print.on_ask_print(move || weak.unwrap().global::<PrintData>().set_printing(true));

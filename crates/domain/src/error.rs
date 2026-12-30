@@ -64,6 +64,8 @@ pub enum Error {
     AccountInUse,
     /// 先に締める年が残っている
     CloseFirst(u16),
+    /// まだ終わっていない年を締めようとした
+    YearNotOver(u16),
     /// 締めていない年の締めを外そうとした
     NotClosed(u16),
     /// 何も入っていない年を締めようとした
@@ -143,6 +145,7 @@ impl fmt::Display for Error {
             Self::AccountInUse => write!(f, "使っている仕訳があるので消せません。「選ぶときに出す」を外してください"),
             Self::Closed(year) => write!(f, "{year}年は締めています。直すには、先に締めを外してください"),
             Self::CloseFirst(year) => write!(f, "先に{year}年を締めてください"),
+            Self::YearNotOver(year) => write!(f, "{year}年が終わってから締めてください"),
             Self::NotClosed(year) => write!(f, "{year}年は締めていません"),
             Self::NothingToClose(year) => write!(f, "{year}年には、まだ何も入っていません"),
             Self::DeleteDraft => write!(f, "削除の案は直せません"),

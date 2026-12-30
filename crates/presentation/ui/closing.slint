@@ -1,0 +1,81 @@
+// 年を締める画面。残っている仕事を並べ、押すとその画面へ移る
+import { BooksData } from "books.slint";
+import { Page } from "data.slint";
+import { MistakeData } from "mistake.slint";
+import { Button, Center, Label, Row, Sub, Theme, Yen } from "parts.slint";
+import { ReviewData } from "review.slint";
+import { SourceData } from "source.slint";
+import { YearData } from "year.slint";
+
+// 確かめることの中の、細かい種類
+struct Kindred { name: string, count: int }
+
+// 確かめることの1つ
+component Task inherits Row {
+    in property <string> name;
+    in property <string> left; // 残っていること。なければ空
+    in property <[Kindred]> kinds; // 種類ごとに分けて出すとき。0件のものは出さない
+    in property <bool> stops; // 終わるまで締められない
+    in property <string> action: "見る";
+    callback go();
+    plain: true;
+    min-height: 56px;
+    Label { text: root.name; width: 110px; font-weight: root.left == "" ? 400 : 700; color: root.left == "" ? Theme.sub : Theme.ink; }
+    if root.left == "": Label { text: "✓"; color: Theme.accent; font-weight: 700; horizontal-stretch: 1; }
+    if root.left != "" && root.kinds.length == 0: Label { text: root.left; horizontal-stretch: 1; min-width: 0px; }
+    if root.kinds.length > 0 && root.left != "": VerticalLayout {
+        horizontal-stretch: 1;
+        padding-top: 12px;
+        padding-bottom: 12px;
+        for k in root.kinds: HorizontalLayout {
+            height: k.count > 0 ? 30px : 0px;
+            visible: k.count > 0;
+            Label { text: k.name; width: 90px; }
+            Label { text: k.count + "件"; }
+        }
+    }
+    if root.left != "" && root.stops: Sub { text: "終わるまで締められません"; color: Theme.remove; }
+    if root.left != "": Center { Button { text: root.action; clicked => { root.go(); } } }
+}
+
+export component ClosingPage inherits VerticalLayout {
+    callback open(Page);
+    property <bool> stopped: ReviewData.waiting > 0 || YearData.behind > 0;
+    alignment: start;
+    padding: 20px;
+    HorizontalLayout {
+        alignment: start;
+        VerticalLayout {
+            width: 640px;
+            spacing: 20px;
+            VerticalLayout {
+                if YearData.behind > 0: Task { name: "前の年"; left: YearData.behind + "年をまだ締めていません"; stops: true; action: YearData.behind + "年へ"; go => { YearData.switch-year(YearData.behind); } }
+                Task { name: "承認待ち"; left: ReviewData.waiting > 0 ? ReviewData.waiting + "件" : ""; stops: true; go => { root.open(Page.review); } }
+                Task { name: "AIまるなげ"; left: SourceData.left > 0 ? "仕分けていないファイル " + SourceData.left + "件" : ""; go => { root.open(Page.source); } }
+                Task {
+                    name: "ミスチェック";
+                    left: MistakeData.typos.length + MistakeData.doubles.length + MistakeData.missing > 0 ? "あり" : "";
+                    kinds: [{ name: "表記ゆれ", count: MistakeData.typos.length }, { name: "二重登録", count: MistakeData.doubles.length }, { name: "抜け漏れ", count: MistakeData.missing }];
+                    go => { root.open(Page.mistakes); }
+                }
+                if BooksData.uses-stock: Task { name: "年末の在庫"; left: YearData.stock-missing ? "まだ入っていません" : ""; action: "入れる"; go => { root.open(Page.books); } }
+            }
+            if YearData.changes.length > 0: VerticalLayout {
+                Row { head: true; plain: true; Label { text: "前に締めたときから、残高が変わりました"; font-weight: 700; } }
+                for c in YearData.changes: Row {
+                    plain: true;
+                    min-height: 40px;
+                    Label { text: c.name; horizontal-stretch: 1; min-width: 0px; }
+                    Yen { text: c.before; color: Theme.sub; }
+                    Label { text: "→"; color: Theme.sub; }
+                    Yen { text: c.after; }
+                }
+            }
+            Text { text: "締めると、" + YearData.year + "年は直せなくなり、残高が" + (YearData.year + 1) + "年に引き継がれます。あとから外して直すこともできます。"; color: Theme.ink; wrap: word-wrap; }
+            HorizontalLayout {
+                alignment: end;
+                Button { text: YearData.year + "年を締める"; primary: true; enabled: !root.stopped; clicked => { YearData.close-year(YearData.year); } }
+            }
+        }
+    }
+}

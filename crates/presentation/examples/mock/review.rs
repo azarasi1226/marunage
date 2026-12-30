@@ -549,7 +549,6 @@ fn render(window: &AppWindow, state: &State, notice: &str) {
     // 見本のチャットと、締めるときに知らせる残りの件数は、2027年の分
     let last = window.global::<YearData>().get_year() == 2027;
     if last {
-        window.global::<YearData>().set_left_waiting(data.get_waiting());
         chat::show_waiting(window, state);
     }
 

@@ -310,9 +310,7 @@ pub fn count_missing(window: &AppWindow) {
     data.set_kept_counts(ModelRc::new(VecModel::from_iter((0..3).map(count))));
     let count = data.get_rules().iter().filter(|r| r.months.iter().any(|m| m == 3)).count();
     data.set_missing(count as i32);
-    if window.global::<YearData>().get_year() == 2027 {
-        window.global::<YearData>().set_left_missing(count as i32);
-    }
+    if window.global::<YearData>().get_year() == 2027 {}
 }
 
 /// 元に戻すときのために、今の画面を写しておく

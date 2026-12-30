@@ -1,7 +1,7 @@
 // PDFにする前に、紙面を見て、入れる表を選ぶところ
 import { Data } from "data.slint";
 import { Button, Check, Dialog, DialogButtons, Label, Theme } from "parts.slint";
-import { Leftover, YearData } from "year.slint";
+import { YearData } from "year.slint";
 
 // 紙に出す表。start と end は、最初のページと、次の表の最初のページ。まだ分からなければ start は -1
 export struct Sheet { name: string, on: bool, start: int, end: int }
@@ -207,10 +207,9 @@ export component PrintView inherits Rectangle {
 export component PrintDialog inherits Dialog {
     title: YearData.behind + "年をまだ締めていません";
     text: "このあと" + YearData.behind + "年を直すと、" + YearData.year + "年の決算書の金額も変わります。";
-    if YearData.leftover: Leftover { year: YearData.behind; }
     DialogButtons {
         Button { text: "やめる"; clicked => { PrintData.printing = false; } }
         Button { text: "このままPDFにする"; clicked => { PrintData.printing = false; PrintData.print(); } }
-        Button { text: YearData.behind + "年を締めてからPDFにする"; primary: true; enabled: YearData.left-waiting == 0; clicked => { PrintData.printing = false; YearData.close-year(YearData.behind); if Data.fault == "" { PrintData.print(); } } }
+        Button { text: YearData.behind + "年を締める"; primary: true; clicked => { PrintData.printing = false; YearData.ask-close(YearData.behind); } }
     }
 }

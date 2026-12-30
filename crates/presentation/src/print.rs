@@ -1,5 +1,5 @@
 //! PDFにする前に、紙面を見て、入れる表を選ぶところ。
-use super::{App, list, year};
+use super::{App, list};
 use crate::ui::{AppWindow, PrintData, Sheet as Row, YearData};
 use application::{Error, Pages, Printer, Printout, Result, Sheet};
 use slint::{ComponentHandle, Image, Rgba8Pixel, SharedPixelBuffer, Timer};
@@ -49,10 +49,7 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
         }
         a.with(|window| match window.global::<YearData>().get_behind() {
             0 => window.global::<PrintData>().invoke_print(),
-            behind => match year::remains(&a, window, behind as u16) {
-                Ok(()) => window.global::<PrintData>().set_printing(true),
-                Err(e) => a.fault(e),
-            },
+            _ => window.global::<PrintData>().set_printing(true),
         });
     });
     let a = app.clone();

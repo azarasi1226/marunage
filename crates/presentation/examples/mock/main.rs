@@ -1,5 +1,5 @@
 //! 画面のモック。データは架空で、帳簿は開かない。
-//! 引数で最初の画面を選べる: mock.exe 画面 タブ チャット(0/1) 入力欄(0/1) 選んだ行 明るい配色(0/1) 依頼 AI(0/1/2) 損益の見本(0/1/2) 年(0=2027 1=2028)
+//! 引数で最初の画面を選べる: mock.exe 画面 タブ チャット(0/1) 入力欄(0/1) 選んだ行 明るい配色(0/1) 依頼 AI(0/1/2) 損益の見本(0/1/2) 年(0=2027 1=2028) 片付いた見本(0/1)
 //! AIは 0=なし 1=あり 2=なしで下書きが残っている
 #![cfg_attr(windows, windows_subsystem = "windows")]
 use presentation::ui::*;
@@ -22,7 +22,7 @@ fn main() -> Result<(), slint::PlatformError> {
     let window = AppWindow::new()?;
     let args: Vec<i32> = std::env::args().skip(1).filter_map(|a| a.parse().ok()).collect();
     let arg = |i: usize, default| args.get(i).copied().unwrap_or(default);
-    let pages = [Page::Review, Page::Journal, Page::Mistakes, Page::Books, Page::Source, Page::Settings];
+    let pages = [Page::Review, Page::Journal, Page::Mistakes, Page::Books, Page::Source, Page::Settings, Page::Closing];
     window.set_page(pages[arg(0, 0) as usize]);
     window.set_tab(arg(1, 0));
     window.set_chat(arg(2, 1) == 1);
@@ -59,7 +59,7 @@ fn main() -> Result<(), slint::PlatformError> {
     settings::wire(&window);
     presentation::amount::wire(&window);
     presentation::split::wire(&window);
-    let (named, used) = (review.clone(), review.clone());
+    let (named, used, all) = (review.clone(), review.clone(), review.clone());
     accounts::wire(
         &window,
         // 承認待ちの科目は名前で持っているので、一緒に直す
@@ -80,8 +80,26 @@ fn main() -> Result<(), slint::PlatformError> {
         window.global::<YearData>().invoke_switch_year(2028);
     }
 
+    if arg(10, 0) == 1 {
+        tidy(&window, &all);
+    }
+
     let _keep = live::keep_screen(&window);
     window.run()
+}
+
+/// 残っている仕事がなく、年を締めるだけの人
+fn tidy(window: &AppWindow, review: &Review) {
+    review.state.borrow_mut().orders.clear();
+    review.draw();
+    let (source, mistakes) = (window.global::<SourceData>(), window.global::<MistakeData>());
+    source.set_files(ModelRc::default());
+    source.set_papers(ModelRc::default());
+    mistakes.set_rules(ModelRc::default());
+    mistakes.set_typos(ModelRc::default());
+    mistakes.set_doubles(ModelRc::default());
+    mistakes.set_missing(0);
+    window.global::<YearData>().set_stock_missing(false);
 }
 
 /// AIを一度も使っていない人。下書きは、手で帳簿に入れたことにする

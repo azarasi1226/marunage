@@ -3,6 +3,7 @@ import { AiData } from "ai.slint";
 import { AmountData } from "amount.slint";
 import { BackupData, RestoreDialog } from "backup.slint";
 import { BooksData, BooksPage } from "books.slint";
+import { ClosingPage } from "closing.slint";
 import { ChatData, ChatEdge, ChatPanel, RemoveChatDialog } from "chat.slint";
 import { Data, Page } from "data.slint";
 import { SourceData, SourcePage } from "source.slint";
@@ -16,7 +17,7 @@ import { RatioData } from "ratio.slint";
 import { ClearDialog, ReviewData, ReviewPage } from "review.slint";
 import { SettingsPage } from "settings.slint";
 import { SplitData } from "split.slint";
-import { BehindStrip, CloseDialog, ClosedStrip, ReopenDialog, YearData } from "year.slint";
+import { BehindStrip, ClosedStrip, ReopenDialog, YearData } from "year.slint";
 
 export { Page, Data, YearData, AccountData, SplitData, JournalData, ReviewData, MistakeData, BooksData, PrintData, SourceData, OpeningData, RatioData, ThemeData, BackupData, AiData, ChatData, AmountData, Held, Renaming }
 
@@ -28,6 +29,7 @@ component NavItem inherits Rectangle {
     in property <int> count;
     in property <bool> current;
     in property <bool> needs-ai; // AIをつなぐまで使えない
+    in property <bool> off; // いまは押せない
     in property <bool> named; // 名前にAIと書いてあるので、AIの印は要らない
     out property <bool> has-hover: area.has-hover;
     callback clicked();
@@ -38,7 +40,7 @@ component NavItem inherits Rectangle {
         x: root.item.inner ? 32px : 0px;
         width: root.width - self.x;
         border-radius: 6px;
-        background: root.current ? Theme.accent-bg : area.has-hover ? Theme.line : transparent;
+        background: root.current ? Theme.accent-bg : area.has-hover && !root.off ? Theme.line : transparent;
     }
     HorizontalLayout {
         padding-left: root.item.inner ? 40px : 10px;
@@ -56,7 +58,7 @@ component NavItem inherits Rectangle {
                 stroke-width: 1.6px;
             }
         }
-        Text { text: root.item.text; color: root.current ? Theme.accent : root.needs-ai ? Theme.sub : Theme.ink; font-weight: root.current ? 700 : 400; vertical-alignment: center; horizontal-stretch: 1; }
+        Text { text: root.item.text; color: root.current ? Theme.accent : root.needs-ai || root.off ? Theme.sub : Theme.ink; font-weight: root.current ? 700 : 400; vertical-alignment: center; horizontal-stretch: 1; }
         if root.needs-ai && !root.named: VerticalLayout {
             alignment: center;
             Rectangle {
@@ -70,7 +72,35 @@ component NavItem inherits Rectangle {
         }
         if root.count > 0 && !root.needs-ai: Count { value: root.count; }
     }
-    area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    area := TouchArea { mouse-cursor: root.off ? default : pointer; clicked => { if !root.off { root.clicked(); } } }
+}
+
+// メニューに乗せたときの説明。左の三角でメニューを指す。通り過ぎただけでは出さない
+component Tip inherits Rectangle {
+    in property <string> text;
+    in property <string> more; // 2行目
+    property <color> fill: Theme.dark ? #3a4441 : #27322e;
+    property <bool> shown;
+    width: 7px + min(box.preferred-width, 320px);
+    height: box.preferred-height;
+    opacity: shown ? 1 : 0;
+    animate opacity { delay: 200ms; duration: 120ms; easing: ease-out; }
+    init => { root.shown = true; }
+    Path { x: 0px; y: (parent.height - self.height) / 2; width: 8px; height: 14px; viewbox-width: 8; viewbox-height: 14; commands: "M 8 0 L 0 7 L 8 14 Z"; fill: root.fill; }
+    Rectangle {
+        x: 7px;
+        width: parent.width - 7px;
+        border-radius: 7px;
+        background: root.fill;
+        box := VerticalLayout {
+            padding: 9px;
+            padding-left: 13px;
+            padding-right: 13px;
+            spacing: 3px;
+            Text { text: root.text; color: #f3f6f5; font-size: 14px; wrap: word-wrap; }
+            if root.more != "": Text { text: root.more; color: Theme.dark ? Theme.accent : Theme.accent-bg; font-size: 13px; font-weight: 700; }
+        }
+    }
 }
 
 component YearArrow inherits Rectangle {
@@ -165,6 +195,9 @@ export component AppWindow inherits Window {
     // 欄から離れないまま、ほかの画面へ移ったとき
     changed page => { Data.keep-typed(); }
     changed tab => { Data.keep-typed(); }
+    // 締めたか、締められない年に切り替えたら、帳簿と決算書へ移る
+    property <bool> closable: YearData.closable;
+    changed closable => { if !root.closable && root.page == Page.closing { root.page = Page.books; } }
     // 作られて最初の1回だけ true。画面ファイルを直して作り直されたことを知るため
     private property <bool> known;
     public function is-new() -> bool {
@@ -203,6 +236,18 @@ export component AppWindow inherits Window {
                             root.open(m.page, 0);
                         }
                     }
+                }
+                // 記号は錠。いま締められない年でも、薄く出しておく
+                closer := NavItem {
+                    item: { page: Page.closing, text: "年を締める", icon: "M 5.5 10.5 H 18.5 V 20 H 5.5 Z M 8.5 10.5 V 7.5 A 3.5 3.5 0 0 1 15.5 7.5 V 10.5" };
+                    off: !root.closable;
+                    property <bool> tipped: self.off && self.has-hover;
+                    property <string> reason: YearData.closed ? YearData.year + "年は、もう締めています" : YearData.year >= YearData.newest ? YearData.year + "年が終わると、締められます" : YearData.year + "年は仕訳がないので、締めなくて大丈夫です";
+                    changed tipped => {
+                        if tipped { root.tip-y = closer.absolute-position.y; root.tip = self.reason; } else if root.tip == self.reason { root.tip = ""; }
+                    }
+                    current: root.page == Page.closing;
+                    clicked => { root.open(Page.closing, 0); }
                 }
                 Rectangle { vertical-stretch: 1; }
                 Rectangle {
@@ -250,29 +295,19 @@ export component AppWindow inherits Window {
                 }
             }
             if root.page == Page.source: SourcePage { }
+            if root.page == Page.closing: ClosingPage { open(to) => { root.open(to, 0); } }
             if root.page == Page.settings: SettingsPage { tab <=> root.tab; }
         }
         if AiData.connected: Divider { }
         if root.chat && AiData.connected: ChatPanel { width: 340px; close => { root.chat = false; } connect => { root.open-ai(); } }
         if !root.chat && AiData.connected: ChatEdge { clicked => { root.chat = true; } }
     }
-    if root.tip != "": Rectangle {
-        x: 214px;
-        y: root.tip-y - 4px;
-        width: 330px;
-        height: tip-box.preferred-height;
-        border-radius: 8px;
-        border-width: 1px;
-        border-color: Theme.accent;
-        background: Theme.page;
-        tip-box := VerticalLayout {
-            padding: 12px;
-            spacing: 4px;
-            Text { text: root.tip; color: Theme.ink; wrap: word-wrap; }
-            Text { text: "AIをつなぐと使えます"; color: Theme.accent; font-size: 13px; font-weight: 700; }
-        }
+    if root.tip != "": Tip {
+        x: 212px;
+        y: root.tip-y + 21px - self.height / 2;
+        text: root.tip;
+        more: closer.has-hover ? "" : "AIをつなぐと使えます";
     }
-    if YearData.closing > 0: CloseDialog { }
     if YearData.also-open != "": ReopenDialog { }
     if ReviewData.clearing: ClearDialog { }
     if ChatData.removing.id > 0: RemoveChatDialog { }

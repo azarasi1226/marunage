@@ -1,11 +1,16 @@
 //! テストで使う帳簿の置き場所
 #![allow(dead_code)]
-use application::{EntryNo, Ledger, Rev};
+use application::{Date, EntryNo, Ledger, Rev};
 use infrastructure::SqliteLedger;
 use std::{
     fs,
     path::{Path, PathBuf},
 };
+
+/// どの年も終わっている日。年を締めるときに使う
+pub fn later() -> Date {
+    Date::new(2100, 1, 1).unwrap()
+}
 
 /// 終わったら消す、そのテストだけのフォルダ
 pub struct Folder(PathBuf);

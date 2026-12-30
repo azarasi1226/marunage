@@ -162,6 +162,7 @@ pub fn show(app: &App, window: &AppWindow) -> Result<()> {
     let (papers, files): (Vec<_>, Vec<_>) = passing.chain(saved).partition(|f| f.receipt);
     data.set_papers(list(papers));
     data.set_files(list(files));
+    data.set_left(sources.len() as i32);
     data.set_can_sort(sources.iter().any(ready));
     data.set_sorting(desk.sorting());
     data.set_error((&desk.error).into());

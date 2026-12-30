@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>年を締める</title><link rel="stylesheet" href="style.css"></head><body>
+<header><nav><a href="index.html">全体</a><a href="progress.html">進み具合</a><a href="features.html">機能</a><a href="accounting.html">会計の決まり</a><a href="domain.html">ドメインモデル</a><a href="review.html">承認画面</a><a href="editing.html">直すときの決まり</a><a href="mistakes.html">ミスチェック</a><a href="closing.html" aria-current="page">年を締める</a><a href="data-format.html">データ形式</a><a href="er.html">ER図</a><a href="tech.html">技術選定</a><a href="architecture.html">コードの構成</a></nav>
+<h1>年を締める</h1></header>
+<main>
+<p>申告が終わった年を、うっかり直さないようにする。外せばいつでも直せる。</p>
+
+<h2>締められる条件</h2>
+<p>1つでも満たさなければ、締められない。</p>
+<div class="scroll"><table><thead><tr><th>条件</th><th>理由</th></tr></thead><tbody>
+<tr><td>その年が終わっている。2027年なら、2028年1月1日から</td><td>まだ仕訳が増える</td></tr>
+<tr><td>前の年を締めている。使い始めの年なら要らない</td><td>前の年の残高が変わると、その年の残高も変わる</td></tr>
+<tr><td>その年の<a href="review.html">承認待ち</a>が0件</td><td>締めたあとは承認できない</td></tr>
+</tbody></table></div>
+
+<h2>残っていれば知らせるもの</h2>
+<p>問題かどうかは本人にしか分からないので、残っていても締められる。</p>
+<div class="scroll"><table><thead><tr><th>もの</th><th>出すとき</th></tr></thead><tbody>
+<tr><td>AIまるなげ</td><td>仕分けていないファイルがある</td></tr>
+<tr><td><a href="mistakes.html">ミスチェック</a></td><td>表記ゆれ、二重登録、抜け漏れのどれかがある</td></tr>
+<tr><td>年末の在庫</td><td>仕入れか在庫がある人で、まだ入れていない</td></tr>
+<tr><td>変わった残高</td><td>締めを外して締め直すとき、前に締めたときと残高が違う</td></tr>
+</tbody></table></div>
+
+<h2>画面</h2>
+<ul>
+<li>左のメニューの一番下に「年を締める」を出す。今年、締めた年、仕訳のない年では、薄くして押せなくし、カーソルを合わせると理由を出す。</li>
+<li>条件と知らせるものを並べ、残っているものは件数を出す。「見る」で、その画面へ移る。</li>
+<li>条件を満たすまで、「締める」は押せない。</li>
+<li>締めると、帳簿と決算書へ移る。</li>
+</ul>
+
+<h2>締めた年</h2>
+<div class="scroll"><table><thead><tr><th>できない</th><th>できる</th></tr></thead><tbody>
+<tr><td>仕訳を入れる、直す、消す</td><td>仕訳を見る、探す</td></tr>
+<tr><td>開始残高、家事按分の割合、年末の在庫を変える</td><td>帳簿と決算書を見る、PDFにする</td></tr>
+<tr><td>明細と領収書を取り込む</td><td>チャットで、その年のことを聞く</td></tr>
+<tr><td>AIが下書きを作る。ほかの年の下書きの日付を直して、その年に移す</td><td>締めを外す</td></tr>
+</tbody></table></div>
+<p>締めたときの残高を保存し、次の年の年始の残高にする。</p>
+
+<h2>締めを外す</h2>
+<ul>
+<li>画面の上の「締めを外して直す」で外す。</li>
+<li>それより後の年の締めも外れる。残高が後の年に続くため。一緒に外れる年があるときだけ、先に確かめる。</li>
+<li>直したら、古い年から順に締め直す。</li>
+<li>締めたときの残高は、外したあとも残す。締め直すときに、変わった残高を見せるため。</li>
+</ul>
+
+<h2>前の年を締めていないとき</h2>
+<div class="scroll"><table><thead><tr><th>すること</th><th>動き</th></tr></thead><tbody>
+<tr><td>仕訳を入れる</td><td>止めない。繰り越しの行に「仮」と出す</td></tr>
+<tr><td>帳簿と決算書を開く</td><td>3月15日を過ぎていたら、締めていないことを知らせる</td></tr>
+<tr><td>決算書をPDFにする</td><td>先に締めるかを聞く。締めずに作ることもできる</td></tr>
+</tbody></table></div>
+</main></body></html>

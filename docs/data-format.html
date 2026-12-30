@@ -40,11 +40,12 @@
 </ul>
 
 <h2>チャット</h2>
-<p><code>chats</code>と<code>chat_messages</code>に残す。言葉は足すだけ。AIが下書きを出すと、その変更案の番号も残す。</p>
+<p><code>chats</code>と<code>chat_messages</code>に残す。言葉は足すだけで、消すときはチャットごと。AIが下書きを出すと、その変更案の番号も残す。</p>
 <p id="chat-year">チャットは年ごとに分かれる。</p>
 <div class="scroll"><table><thead><tr><th>場面</th><th>動き</th></tr></thead><tbody>
 <tr><td>年を切り替える</td><td>その年で開いていたチャットに替わる。なければ新しいチャット。書きかけの文も年ごとに残す</td></tr>
 <tr><td>履歴</td><td>その年のチャットだけを出す</td></tr>
+<tr><td>履歴から消す</td><td>会話だけを消し、出した下書きは承認待ちに残す。元には戻せない。AIの返事の途中は消せない</td></tr>
 <tr><td>ほかの年の帳簿を見る</td><td>できる</td></tr>
 <tr><td>ほかの年の下書きを作る、直す</td><td>できない。その年に切り替えて頼むように答える</td></tr>
 <tr><td>AIの返事の途中で切り替える</td><td>返事は、頼んだ年のチャットに続く</td></tr>

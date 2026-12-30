@@ -248,7 +248,7 @@ export component Dialog inherits Rectangle {
         box := VerticalLayout {
             padding: 20px;
             spacing: 12px;
-            Text { text: root.title; color: Theme.ink; font-size: 18px; font-weight: 700; }
+            Text { text: root.title; color: Theme.ink; font-size: 18px; font-weight: 700; wrap: word-wrap; }
             Text { text: root.text; color: Theme.ink; wrap: word-wrap; }
             @children
         }

@@ -2,7 +2,7 @@ import { AccountData } from "accounts.slint";
 import { AiData } from "ai.slint";
 import { BackupData, RestoreDialog } from "backup.slint";
 import { BooksData, BooksPage } from "books.slint";
-import { ChatData, ChatEdge, ChatPanel } from "chat.slint";
+import { ChatData, ChatEdge, ChatPanel, RemoveChatDialog } from "chat.slint";
 import { Data, Page } from "data.slint";
 import { SourceData, SourcePage } from "source.slint";
 import { JournalData, JournalPage } from "journal.slint";
@@ -276,6 +276,7 @@ export component AppWindow inherits Window {
     if YearData.closing > 0: CloseDialog { }
     if YearData.also-open != "": ReopenDialog { }
     if ReviewData.clearing: ClearDialog { }
+    if ChatData.removing.id > 0: RemoveChatDialog { }
     if PrintData.printing: PrintDialog { }
     if PrintData.previewing: PrintView { }
     if BackupData.restoring >= 0: RestoreDialog { }

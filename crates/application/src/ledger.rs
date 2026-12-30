@@ -109,6 +109,10 @@ impl Ledger {
         chat::rename_chat(&mut *self.store, chat, title)
     }
 
+    pub fn remove_chat(&mut self, chat: i64) -> Result<()> {
+        chat::remove_chat(&mut *self.store, chat)
+    }
+
     // 年の締め
 
     pub fn close(&mut self, year: u16) -> Result<()> {

@@ -2,11 +2,11 @@
 import { ScrollView } from "std-widgets.slint";
 import { AiData } from "ai.slint";
 import { Data } from "data.slint";
-import { Label, Line, Rename, Sub, Theme } from "parts.slint";
+import { Button, Dialog, DialogButtons, Label, Line, Rename, Sub, Theme } from "parts.slint";
 import { ReviewData } from "review.slint";
 
 // 前のチャット。waiting=作った下書きのうち、承認待ちの件数
-export struct Chat { title: string, day: string, waiting: int }
+export struct Chat { id: int, title: string, day: string, waiting: int }
 export struct Message {
     kind: int, // 0=自分 1=AIの返事 2=AIがしたこと 3=下書きへの入り口 4=うまくいかなかった理由
     text: string,
@@ -24,6 +24,8 @@ export global ChatData {
     in-out property <string> asking; // 頼みたいことの、書きかけ
     callback rename(string);
     callback open(int);
+    in-out property <Chat> removing; // 消してよいか聞いているチャット。なければ id は 0
+    callback remove(int); // 番号で指す。聞いている間に並びが変わってもよいように
     in-out property <bool> working;
     callback send(string);
     callback stop();
@@ -234,6 +236,16 @@ export component ChatEdge inherits Rectangle {
     area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
+// 履歴から消すとき。元に戻せないので確かめる
+export component RemoveChatDialog inherits Dialog {
+    title: "「" + ChatData.removing.title + "」を消す";
+    text: "会話が消えます。元には戻せません。" + (ChatData.removing.waiting > 0 ? "承認待ちの" + ChatData.removing.waiting + "件は残ります。" : "");
+    DialogButtons {
+        Button { text: "やめる"; clicked => { ChatData.removing.id = 0; } }
+        Button { text: "消す"; primary: true; clicked => { ChatData.remove(ChatData.removing.id); ChatData.removing.id = 0; } }
+    }
+}
+
 export component ChatPanel inherits Rectangle {
     callback close();
     property <bool> renaming;
@@ -278,15 +290,17 @@ export component ChatPanel inherits Rectangle {
             VerticalLayout {
                 alignment: start;
                 padding: 8px;
-                for c[i] in ChatData.chats: Rectangle {
+                for c[i] in ChatData.chats: row := Rectangle {
+                    property <bool> over: open.has-hover || cross.has-hover;
+                    property <bool> answering: i == ChatData.chat && ChatData.working; // 返事の途中は消せない
                     height: 54px;
                     border-radius: 8px;
-                    background: i == ChatData.chat ? Theme.accent-bg : open.has-hover ? Theme.line.with-alpha(0.6) : transparent;
+                    background: i == ChatData.chat ? Theme.accent-bg : row.over ? Theme.line.with-alpha(0.6) : transparent;
                     open := TouchArea { mouse-cursor: pointer; clicked => { ChatData.open(i); } }
                     VerticalLayout {
                         alignment: center;
                         padding-left: 12px;
-                        padding-right: 12px;
+                        padding-right: 40px;
                         spacing: 2px;
                         Label { text: c.title; min-width: 0px; }
                         HorizontalLayout {
@@ -295,6 +309,20 @@ export component ChatPanel inherits Rectangle {
                             Sub { text: c.day; }
                             if c.waiting > 0: Sub { text: "承認待ち " + c.waiting + "件"; color: Theme.accent; }
                         }
+                    }
+                    // 乗せた行だけに出す
+                    Rectangle {
+                        x: parent.width - 34px;
+                        width: 24px;
+                        height: 24px;
+                        border-radius: 12px;
+                        background: cross.has-hover ? Theme.remove-bg : transparent;
+                        accessible-role: button;
+                        accessible-label: "「" + c.title + "」を消す";
+                        accessible-enabled: !row.answering;
+                        accessible-action-default => { if !row.answering { ChatData.removing = c; } }
+                        if row.over && !row.answering: Path { width: 10px; height: 10px; viewbox-width: 10; viewbox-height: 10; commands: "M 1 1 L 9 9 M 9 1 L 1 9"; stroke: cross.has-hover ? Theme.remove : Theme.sub; stroke-width: 1.5px; }
+                        cross := TouchArea { enabled: !row.answering; mouse-cursor: pointer; clicked => { ChatData.removing = c; } }
                     }
                 }
             }

@@ -129,6 +129,7 @@ pub fn show(app: &App, window: &AppWindow) -> Result<()> {
     desk.talk(year).open = open;
     desk.view = open.map(|id| ledger.open_chat(id)).transpose()?;
     data.set_chats(list(chats.into_iter().map(|c| Chat {
+        id: c.id as i32,
         title: c.title.into(),
         day: day(&c.date),
         waiting: c.waiting as i32,
@@ -138,6 +139,25 @@ pub fn show(app: &App, window: &AppWindow) -> Result<()> {
     data.set_title(desk.view.as_ref().map_or("", |v| &v.title).into());
     desk.render(window);
     Ok(())
+}
+
+/// 履歴から消す。開いているチャットなら、新しいチャットに替える
+fn remove(app: &App, id: i64) {
+    let year = app.year.get();
+    let opened = app.chat.borrow_mut().talk(year).open == Some(id);
+    if opened {
+        stop(app, year);
+    }
+    let failed = app.ledger.borrow_mut().remove_chat(id).err();
+    let kept = failed.is_some();
+    if opened || kept {
+        app.chat.borrow_mut().talk(year).failed = failed;
+    }
+    app.redraw(show);
+    // 並べるものがなくなったか、消せなかった理由があれば、履歴を閉じて見せる
+    if kept || app.chat.borrow().ids.is_empty() {
+        app.with(|window| window.global::<ChatData>().set_listing(false));
+    }
 }
 
 /// 届いたものを残し、画面に出す
@@ -272,6 +292,8 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
             open(&a, id);
         }
     });
+    let a = app.clone();
+    data.on_remove(move |id| remove(&a, id.into()));
     let a = app.clone();
     data.on_rename(move |title| {
         let id = a.chat.borrow_mut().talk(a.year.get()).open;

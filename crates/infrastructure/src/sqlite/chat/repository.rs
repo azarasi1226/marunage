@@ -39,4 +39,13 @@ impl ChatRepository for SqliteLedger {
         tx.commit().map_err(storage)?;
         Ok(id)
     }
+
+    fn delete_chat(&mut self, id: i64) -> Result<()> {
+        let tx = self.begin()?;
+        tx.execute("DELETE FROM chat_messages WHERE chat_id=?", [id]).map_err(storage)?;
+        if tx.execute("DELETE FROM chats WHERE id=?", [id]).map_err(storage)? == 0 {
+            return Err(Error::Conflict);
+        }
+        tx.commit().map_err(storage)
+    }
 }

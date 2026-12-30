@@ -46,6 +46,27 @@ fn chats_are_kept_with_their_drafts() {
 }
 
 #[test]
+fn removing_a_chat_keeps_its_drafts() {
+    let dir = Folder::new("chat-remove");
+    let mut l = dir.ledger();
+    let mut ai = Assistant::new(Box::new(dir.store()), "Claude");
+    let today = Date::new(2027, 12, 1).unwrap();
+    let (id, _) = l.ask_ai(None, "ガス代を入れて", 2027, today).unwrap();
+    let (other, _) = l.ask_ai(None, "電気代は?", 2027, today).unwrap();
+    let entry = EntryInput { date: "6/13".into(), summary: "ガス代".into(), partner: "".into(), lines: vec![] };
+    let set =
+        ai.propose(2027, "ガス代", &[DraftInput { proposal: Proposal::Create(entry), reason: "x".into() }]).unwrap();
+    l.hear_ai(id, Message::Drafted(set)).unwrap();
+
+    l.remove_chat(id).unwrap();
+    assert_eq!(l.chats(2027).unwrap().iter().map(|c| c.id).collect::<Vec<_>>(), [other]);
+    assert_eq!(l.open_chat(id).unwrap_err(), Error::Conflict);
+    assert_eq!(l.open_chat(other).unwrap().messages.len(), 1);
+    assert_eq!(l.pending().unwrap()[0].drafts.len(), 1);
+    assert_eq!(l.remove_chat(id), Err(Error::Conflict));
+}
+
+#[test]
 fn a_chat_changes_only_its_own_year() {
     let dir = Folder::new("chat-year");
     let open = || Box::new(dir.store());

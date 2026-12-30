@@ -2,7 +2,11 @@
 use super::review::{State, put};
 use presentation::ui::*;
 use slint::{ComponentHandle, Model, ModelRc, Timer, VecModel};
-use std::{cell::RefCell, rc::Rc, time::Duration};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+    time::Duration,
+};
 
 thread_local! {
     /// チャットの中身。並びは ChatData.chats と同じ
@@ -68,7 +72,13 @@ pub fn wire(window: &AppWindow, gas: i32, card: i32) {
             answer("327,700円です。一番多いのは地代家賃の168,000円です。"),
         ],
     ];
-    let chat = |title: &str, day: &str| Chat { title: title.into(), day: day.into(), ..Default::default() };
+    let ids = Cell::new(0);
+    let chat = move |title: &str, day: &str| Chat {
+        id: ids.replace(ids.get() + 1) + 1,
+        title: title.into(),
+        day: day.into(),
+        ..Default::default()
+    };
     let chats = Rc::new(VecModel::from(vec![
         chat("1〜12月のガス代", "1/10"),
         chat("カード明細の仕分け", "1/10"),
@@ -139,6 +149,23 @@ pub fn wire(window: &AppWindow, gas: i32, card: i32) {
         data.set_title("".into());
         data.set_messages(ModelRc::default());
         data.set_listing(false);
+    });
+    let weak = window.as_weak();
+    data.on_remove(move |id| {
+        let window = weak.unwrap();
+        let data = window.global::<ChatData>();
+        let chats = data.get_chats();
+        let chats = chats.as_any().downcast_ref::<VecModel<Chat>>().expect("チャットの一覧");
+        let at = chats.iter().position(|c| c.id == id).expect("消すチャット");
+        chats.remove(at);
+        CHATS.with(|c| c.borrow_mut().remove(at));
+        let open = data.get_chat();
+        if open == at as i32 {
+            data.invoke_start_new();
+            data.set_listing(chats.row_count() > 0);
+        } else if open > at as i32 {
+            data.set_chat(open - 1);
+        }
     });
     let weak = window.as_weak();
     data.on_rename(move |title| {

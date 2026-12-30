@@ -148,9 +148,9 @@ component Composer inherits Rectangle {
     }
     border-radius: 10px;
     border-width: 1px;
-    border-color: input.has-focus ? Theme.accent : Theme.line;
+    border-color: input.has-focus || root.blocked ? Theme.accent : Theme.line;
     background: Theme.page;
-    TouchArea { enabled: !root.blocked; mouse-cursor: root.blocked ? default : text; clicked => { input.focus(); } }
+    TouchArea { mouse-cursor: text; clicked => { input.focus(); } }
     VerticalLayout {
         padding: 10px;
         spacing: 8px;
@@ -188,11 +188,10 @@ component Composer inherits Rectangle {
                     }
                 }
             }
-            if input.text == "" && input.preedit-text == "": Text { x: 0; y: 0; text: root.blocked ? "AIをつなぐと、ここから頼めます" : "頼みたいこと"; color: Theme.sub; }
+            if input.text == "" && input.preedit-text == "" && !root.blocked: Text { x: 0; y: 0; text: "頼みたいこと"; color: Theme.sub; }
         }
         HorizontalLayout {
             spacing: 4px;
-            if root.blocked: Button { text: "AIをつなぐ"; primary: true; clicked => { root.connect(); } }
             if Data.complete && !root.blocked: IconButton { icon: "M 17.5 11 L 11.5 17 C 10 18.5 7.6 18.5 6.2 17 C 4.8 15.6 4.8 13.3 6.2 11.9 L 12.4 5.7 C 13.4 4.7 15 4.7 15.9 5.7 C 16.9 6.7 16.9 8.2 15.9 9.2 L 10 15.1 C 9.5 15.6 8.7 15.6 8.2 15.1 C 7.7 14.6 7.7 13.9 8.2 13.4 L 13.5 8.1"; label: "ファイルを付ける"; }
             if Data.complete && !root.blocked: Rectangle {
                 width: chosen.preferred-width + 16px;
@@ -240,6 +239,16 @@ component Composer inherits Rectangle {
                 clicked => { ChatData.stop(); }
             }
         }
+    }
+    // 打とうとして押したら、つなぐ所へ案内する
+    if root.blocked: Rectangle {
+        border-radius: 10px;
+        background: go.has-hover ? Theme.accent-bg : transparent;
+        accessible-role: button;
+        accessible-label: "AI連携を開く";
+        accessible-action-default => { root.connect(); }
+        Text { text: "AI連携をすると、\nここから頼めます"; color: Theme.accent; font-size: 18px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+        go := TouchArea { mouse-cursor: pointer; clicked => { root.connect(); } }
     }
 }
 
@@ -308,7 +317,7 @@ export component ChatPanel inherits Rectangle {
                 fill: ChatData.listing ? Theme.accent-bg : transparent;
                 clicked => { ChatData.listing = !ChatData.listing; }
             }
-            IconButton { icon: "M 12 6 V 18 M 6 12 H 18"; label: "新しいチャット"; clicked => { ChatData.start-new(); } }
+            IconButton { icon: "M 12 6 V 18 M 6 12 H 18"; label: "新しいチャット"; clicked => { if AiData.connected || AiData.finding { ChatData.start-new(); } else { root.connect(); } } }
             IconButton { icon: Shape.bubble; label: "チャットを閉じる"; ink: Theme.accent; fill: Theme.accent-bg; clicked => { root.close(); } }
         }
         Line { }

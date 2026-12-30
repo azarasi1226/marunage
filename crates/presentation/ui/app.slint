@@ -11,7 +11,7 @@ import { JournalData, JournalPage } from "journal.slint";
 import { ThemeData } from "theme.slint";
 import { MistakeData, MistakePage } from "mistake.slint";
 import { OpeningData } from "opening.slint";
-import { Button, Center, Count, Divider, Held, RenameOutside, Renaming, Theme } from "parts.slint";
+import { Count, Divider, Held, RenameOutside, Renaming, Theme } from "parts.slint";
 import { PrintData, PrintDialog, PrintView } from "print.slint";
 import { RatioData } from "ratio.slint";
 import { ClearDialog, ReviewData, ReviewPage } from "review.slint";
@@ -263,7 +263,6 @@ export component AppWindow inherits Window {
                 Rectangle {
                     height: 42px;
                     SettingsButton { x: 0; clicked => { root.open(Page.settings, 0); } }
-                    if !AiData.connected && !AiData.finding: Center { x: parent.width - self.width; width: self.preferred-width; height: 100%; Button { text: "AIをつなぐ"; clicked => { root.open-ai(); } } }
                 }
             }
         }

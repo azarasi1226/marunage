@@ -40,8 +40,8 @@ export global Theme {
 // 下書きの種類ごとの色と記号。0=確認が必要 1=追加 2=変更 3=削除
 export global Kind {
     out property <[string]> names: ["確認が必要", "追加", "変更", "削除"];
-    // 記号の線。24×24の枠に描く。文字だと中心がずれるので図形にする。「?」だけは文字
-    out property <[string]> marks: ["", "M 12 7 V 17 M 7 12 H 17", "M 6.5 17.5 L 7.3 14.2 L 15.2 6.3 L 17.7 8.8 L 9.8 16.7 Z M 13.4 8.1 L 15.9 10.6", "M 8 8 L 16 16 M 16 8 L 8 16"];
+    // 記号の線。24×24の枠に描く。文字だと中心がずれるので図形にする
+    out property <[string]> marks: ["M 12 6 V 13.5 M 12 15.5 V 18", "M 12 7 V 17 M 7 12 H 17", "M 6.5 17.5 L 7.3 14.2 L 15.2 6.3 L 17.7 8.8 L 9.8 16.7 Z M 13.4 8.1 L 15.9 10.6", "M 8 8 L 16 16 M 16 8 L 8 16"];
     out property <[color]> inks: [Theme.change, Theme.add, Theme.edit, Theme.remove];
     out property <[color]> fills: [Theme.change-bg, Theme.add-bg, Theme.edit-bg, Theme.remove-bg];
 }
@@ -53,15 +53,14 @@ export component Mark inherits Rectangle {
     height: 24px;
     border-radius: 12px;
     background: Kind.inks[kind];
-    if root.kind == 0: Text { text: "?"; color: Theme.page; font-size: 15px; font-weight: 700; }
-    if root.kind != 0: Path {
+    Path {
         width: 24px;
         height: 24px;
         viewbox-width: 24;
         viewbox-height: 24;
         commands: Kind.marks[root.kind];
         stroke: Theme.page;
-        stroke-width: 2px;
+        stroke-width: root.kind == 0 ? 2.5px : 2px;
     }
 }
 

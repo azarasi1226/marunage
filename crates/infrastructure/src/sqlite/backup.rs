@@ -61,19 +61,48 @@ fn digest(path: &Path) -> Result<String> {
     Ok(Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect())
 }
 
-/// 手動なら `marunage-20261228-153012.db`、自動なら `marunage-20261228-153012-auto.db`。
-/// その日の自動のものは、時刻のない `marunage-20261228-auto.db`
+/// 名前から、いつ取ったものかを読む。前の版が付けた名前も読む
 fn read_name(path: PathBuf) -> Option<Backup> {
-    let name = path.file_name()?.to_str()?.strip_prefix("marunage-")?.strip_suffix(".db")?;
+    let name = path.file_name()?.to_str()?.strip_suffix(".db")?;
+    let (made_at, auto) = name.strip_prefix("まるなげ会計 ").map_or_else(|| read_old_name(name), read_new_name)?;
+    Some(Backup { made_at, auto, path })
+}
+
+fn digits(s: &str, n: usize) -> bool {
+    s.len() == n && s.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// `2026-12-28 15時30分 自動`。同じ分に取ったものがあれば `2026-12-28 15時30分12秒 自動`
+fn read_new_name(name: &str) -> Option<(String, bool)> {
+    let (at, kind) = name.rsplit_once(' ')?;
+    let auto = match kind {
+        "自動" => true,
+        "手動" => false,
+        _ => return None,
+    };
+    let (day, time) = at.split_once(' ')?;
+    let (hour, rest) = time.split_once('時')?;
+    let (minute, second) = rest.split_once('分')?;
+    let second = if second.is_empty() { None } else { Some(second.strip_suffix('秒')?) };
+    let days: Vec<_> = day.split('-').collect();
+    let is_day = matches!(days[..], [y, m, d] if digits(y, 4) && digits(m, 2) && digits(d, 2));
+    if !is_day || !digits(hour, 2) || !digits(minute, 2) || !second.is_none_or(|s| digits(s, 2)) {
+        return None;
+    }
+    let second = second.map_or(String::new(), |s| format!(":{s}"));
+    Some((format!("{day} {hour}:{minute}{second}"), auto))
+}
+
+/// `marunage-20261228-153012`、`marunage-20261228-153012-auto`、`marunage-20261228-auto`
+fn read_old_name(name: &str) -> Option<(String, bool)> {
+    let name = name.strip_prefix("marunage-")?;
     let (name, auto) = name.strip_suffix("-auto").map_or((name, false), |name| (name, true));
     let (day, time) = name.split_once('-').map_or((name, None), |(day, time)| (day, Some(time)));
-    let digits = |s: &str, n: usize| s.len() == n && s.bytes().all(|b| b.is_ascii_digit());
     if !digits(day, 8) || !time.map_or(auto, |time| digits(time, 6)) {
         return None;
     }
     let day = format!("{}-{}-{}", &day[..4], &day[4..6], &day[6..]);
-    let made_at = time.map_or(day.clone(), |t| format!("{day} {}:{}:{}", &t[..2], &t[2..4], &t[4..]));
-    Some(Backup { made_at, auto, path })
+    Some((time.map_or(day.clone(), |t| format!("{day} {}:{}:{}", &t[..2], &t[2..4], &t[4..])), auto))
 }
 
 /// 最後に取った、その日の自動のバックアップの控え。帳簿の隣に置く。
@@ -92,16 +121,18 @@ impl SqliteLedger {
         self.db.query_row(sql, (form, later), |r| r.get(0)).map_err(storage)
     }
 
-    /// まだない名前。同じ秒に取ったものがあれば、上書きせずに1秒ずつずらす
+    /// まだない名前。同じ分に取ったものがあれば秒まで付け、それもあれば1秒ずつずらす。
+    /// どちらが新しいか分かるように、自動と手動の間でも時刻を重ねない
     fn new_path(&self, folder: &Path, auto: bool) -> Result<PathBuf> {
-        let form = if auto { "marunage-%Y%m%d-%H%M%S-auto.db" } else { "marunage-%Y%m%d-%H%M%S.db" };
-        for later in 0.. {
-            let path = folder.join(self.clock(form, later)?);
-            if !path.exists() {
-                return Ok(path);
-            }
+        let path = |at: &str, auto| folder.join(format!("{at} {}.db", if auto { "自動" } else { "手動" }));
+        let taken = |at: &str| path(at, true).exists() || path(at, false).exists();
+        let mut at = self.clock("まるなげ会計 %Y-%m-%d %H時%M分", 0)?;
+        let mut later = 0;
+        while taken(&at) {
+            at = self.clock("まるなげ会計 %Y-%m-%d %H時%M分%S秒", later)?;
+            later += 1;
         }
-        unreachable!("空いている時刻は必ずある")
+        Ok(path(&at, auto))
     }
 
     fn note(&self) -> Option<Note> {
@@ -132,20 +163,11 @@ impl SqliteLedger {
         if beside.exists() { Ok(()) } else { save(&self.db, &beside) }
     }
 
-    /// その日の自動のバックアップの名前。前に自分が作ったものがあれば、それに替える
-    fn daily_path(&self, note: Option<Note>) -> Result<PathBuf> {
-        let folder = self.backup_folder()?;
-        let day = self.clock("marunage-%Y%m%d-", 0)?;
-        let of_today = |p: &PathBuf| {
-            let name = p.file_name().and_then(|n| n.to_str());
-            p.parent() == Some(&folder) && name.is_some_and(|n| n.starts_with(&day))
-        };
-        if let Some(mine) = note.map(|n| n.path).filter(of_today) {
-            return Ok(mine);
-        }
-        let path = folder.join(format!("{day}auto.db"));
-        // もうあれば、同じ保存先を使う別の帳簿のもの
-        if path.exists() { self.new_path(&folder, true) } else { Ok(path) }
+    /// 前に自分が取った、その日の自動のバックアップ。新しいものを取ったら消す
+    fn older_today(&self, note: Option<Note>) -> Result<Option<PathBuf>> {
+        let (folder, today) = (self.backup_folder()?, self.clock("%Y-%m-%d", 0)?);
+        let mine = note.map(|n| n.path).filter(|p| p.parent() == Some(&folder) && p.exists());
+        Ok(mine.filter(|p| read_name(p.clone()).is_some_and(|b| b.auto && b.made_at.starts_with(&today))))
     }
 
     /// ファイルが書かれた日時。`2026-12-28 15:30:12`
@@ -204,7 +226,8 @@ impl BackupStore for SqliteLedger {
             fs::remove_file(&here).map_err(file_error)?;
             return Ok(false);
         }
-        let path = self.daily_path(note)?;
+        let older = self.older_today(note)?;
+        let path = self.new_path(&self.backup_folder()?, true)?;
         let part = path.with_extension("part");
         if let Some(folder) = path.parent() {
             fs::create_dir_all(folder).map_err(file_error)?;
@@ -214,6 +237,10 @@ impl BackupStore for SqliteLedger {
         finish(&part, &path)?;
         let text = path.to_str().ok_or_else(|| Error::Storage("保存先の名前が読めません".into()))?;
         self.set_note(&digest, text)?;
+        // 消せなくても、新しいものは取れている
+        if let Some(older) = older {
+            let _ = fs::remove_file(older);
+        }
         Ok(true)
     }
 
@@ -235,10 +262,10 @@ impl BackupStore for SqliteLedger {
 
     fn backup_at(&self, file: &Path) -> Option<Backup> {
         let mut backup = read_name(file.into())?;
-        // その日のうちに新しいものに替えるので、書かれた時刻を出す。
+        // 前の版の名前で時刻がないものは、書かれた時刻を出す。
         // 別の日なら、写したときなどに変わった時刻なので使わない
-        if backup.auto
-            && let Some(at) = self.written_at(file).filter(|at| at.starts_with(&backup.made_at[..10]))
+        if backup.made_at.len() == 10
+            && let Some(at) = self.written_at(file).filter(|at| at.starts_with(&backup.made_at))
         {
             backup.made_at = at;
         }

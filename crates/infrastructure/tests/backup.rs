@@ -105,21 +105,44 @@ fn saves_by_itself_only_after_a_change() {
 }
 
 #[test]
-fn newest_comes_first_even_on_the_same_day() {
+fn names_line_up_from_old_to_new() {
     let dir = Folder::new("order");
     let mut l = dir.ledger();
     put(&mut l, "x");
+    // 同じ分に続けて取っても、時刻が重ならない
+    l.save_backup().unwrap();
     l.auto_backup().unwrap();
-    let auto = l.backups().unwrap().remove(0);
-    let day = auto.made_at[..10].replace('-', "");
-    for time in ["000000", "235959"] {
-        fs::write(auto.path.with_file_name(format!("marunage-{day}-{time}.db")), "").unwrap();
-    }
-    // 書かれた日が名前と違えば、時刻は出さない
-    fs::write(auto.path.with_file_name("marunage-20200101-auto.db"), "").unwrap();
+    l.save_backup().unwrap();
     let backups = l.backups().unwrap();
-    assert_eq!(backups.iter().map(|b| b.auto).collect::<Vec<_>>(), [false, true, false, true]);
-    assert_eq!((auto.made_at.len(), backups[3].made_at.as_str()), (19, "2020-01-01"));
+    assert_eq!(backups.iter().map(|b| b.auto).collect::<Vec<_>>(), [false, true, false]);
+    let names: Vec<_> = backups.iter().map(|b| b.path.file_name().unwrap().to_str().unwrap()).collect();
+    assert!(names.is_sorted_by(|a, b| a > b), "{names:?}");
+    let (at, name) = (&backups[2].made_at, names[2]);
+    assert_eq!(name, format!("まるなげ会計 {}時{}分 手動.db", &at[..13], &at[14..]));
+}
+
+#[test]
+fn reads_names_given_by_older_versions() {
+    let dir = Folder::new("names");
+    let mut l = dir.ledger();
+    put(&mut l, "x");
+    l.save_backup().unwrap();
+    let made = l.backups().unwrap().remove(0);
+    let at = |name: String| {
+        let path = made.path.with_file_name(name);
+        fs::write(&path, "").unwrap();
+        l.backup_at(&path).map(|b| (b.made_at, b.auto))
+    };
+    assert_eq!(at("marunage-20200101-030405-auto.db".into()), Some(("2020-01-01 03:04:05".into(), true)));
+    // 時刻のないものは、書かれた時刻を出す。書かれた日が名前と違えば出さない
+    let today = made.made_at[..10].replace('-', "");
+    assert_eq!(at(format!("marunage-{today}-auto.db")).unwrap().0.len(), 19);
+    assert_eq!(at("marunage-20200101-auto.db".into()), Some(("2020-01-01".into(), true)));
+    assert_eq!(at("まるなげ会計 2020-01-01 03時04分05秒 手動.db".into()), Some(("2020-01-01 03:04:05".into(), false)));
+    for other in ["まるなげ会計 2020-01-01 自動.db", "まるなげ会計 2020-1-1 03時04分 自動.db", "まるなげ会計.db"]
+    {
+        assert_eq!(at(other.into()), None, "{other}");
+    }
 }
 
 #[test]

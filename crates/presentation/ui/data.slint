@@ -20,5 +20,7 @@ export global Data {
     in-out property <bool> complete;
     in-out property <string> fault; // 帳簿を読めなかったときの理由
     in-out property <int> version; // 帳簿が変わるたびに増える。元帳を作り直すため
-    callback keep-typed();
+    callback keep-typed(); // 1つだけの欄に打った内容を保存する
+    // ほかへ移れないか。1つだけの欄は保存する。「保存」のある欄が書きかけなら、そこを見せて true
+    callback held() -> bool;
 }

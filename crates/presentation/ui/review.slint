@@ -2,7 +2,8 @@
 import { ScrollView } from "std-widgets.slint";
 import { AccountData, AccountSelect } from "accounts.slint";
 import { AmountEdit } from "amount.slint";
-import { Bar, Button, Center, Check, Dialog, DialogButtons, Divider, Field, Kind, Label, Line, LineEdit, Mark, Rename, Sub, Theme } from "parts.slint";
+import { Data } from "data.slint";
+import { Bar, Button, Center, Check, Dialog, DialogButtons, Divider, Field, Held, Kind, Label, Line, LineEdit, Mark, Rename, SaveButtons, Sub, Theme } from "parts.slint";
 import { SplitData, SplitEditor } from "split.slint";
 
 // 直しているカードの中身。科目と金額は SplitData に入る
@@ -100,6 +101,7 @@ export global ReviewData {
     callback reject-twins();
     callback reject-privates();
     callback fill(int, string);
+    callback type-amount(int, string); // 金額の欄に打っている途中
     callback open-paper(int); // もとの領収書を開く
     // 直しているカード。なければ -1
     in-out property <int> editing: -1;
@@ -254,8 +256,7 @@ component Editor inherits Rectangle {
             spacing: 8px;
             Button { text: "却下"; clicked => { ReviewData.reject(ReviewData.editing); } }
             Text { text: ReviewData.form-error; color: Theme.remove; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; min-width: 0px; }
-            Button { text: "やめる"; clicked => { ReviewData.close-editor(); } }
-            Button { text: "保存"; primary: true; clicked => { ReviewData.save(); } }
+            SaveButtons { dirty: SplitData.dirty; cancel => { ReviewData.close-editor(); } save => { ReviewData.save(); } }
         }
     }
 }
@@ -418,7 +419,7 @@ component CardView inherits Rectangle {
                 if root.many: Sub { text: "合計"; font-size: 14px; min-width: self.preferred-width; }
                 if root.card.need != Need.amount || root.many: Words { tone: root.tone; changed: root.card.amount != root.card.old.amount; text: root.card.amount; size: root.inside ? 21px : 24px; ink: Theme.ink; }
                 if root.card.need != Need.amount || root.many: Rectangle { horizontal-stretch: 1; }
-                if root.card.need == Need.amount && !root.many: Center { horizontal-stretch: 1; AmountEdit { height: 32px; needed: true; horizontal-alignment: left; placeholder-text: "金額を入れる"; accepted(t) => { ReviewData.fill(root.card.id, t); } } }
+                if root.card.need == Need.amount && !root.many: Center { horizontal-stretch: 1; AmountEdit { height: 32px; needed: true; horizontal-alignment: left; placeholder-text: "金額を入れる"; property <bool> focused: self.has-focus; changed focused => { if !self.focused { Data.keep-typed(); } } typed(t) => { ReviewData.type-amount(root.card.id, t); } accepted(t) => { ReviewData.fill(root.card.id, t); } } }
                 if root.card.paper: Center { PaperButton { clicked => { ReviewData.open-paper(root.card.id); } } }
                 // 科目が分からないことは、選ぶ欄で分かる
                 if !root.ready && root.card.need != Need.account: Text { text: root.card.alert; color: root.ink; font-weight: 700; font-size: 14px; vertical-alignment: center; }
@@ -732,9 +733,21 @@ export component ReviewPage inherits Rectangle {
                     ReviewData.focus-y = 0;
                 }
             }
+            property <length> held: Held.at;
+            // 書きかけのカードのボタンを、見える所まで送る
+            changed held => {
+                if self.held != 0 {
+                    let top = self.held - self.absolute-position.y;
+                    if top < 220px { self.content-y = min(0px, self.content-y + 220px - top); }
+                    if top > self.visible-height - 50px { self.content-y -= top - self.visible-height + 50px; }
+                    Held.at = 0;
+                }
+            }
             VerticalLayout {
                 alignment: start;
                 sheet := Rectangle {
+                    // カードの外を押しても、直しているカードを閉じる
+                    TouchArea { clicked => { Data.held(); } }
                     property <length> space: root.width - 40px;
                     property <bool> pair: ReviewData.groups[2].pair;
                     property <length> half: (space - 28px) / 2;

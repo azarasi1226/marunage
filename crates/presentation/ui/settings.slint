@@ -5,7 +5,8 @@ import { AiSettings } from "ai.slint";
 import { BackupSettings } from "backup.slint";
 import { ThemeSettings } from "theme.slint";
 import { OpeningSettings } from "opening.slint";
-import { Bar, Tabs } from "parts.slint";
+import { Data } from "data.slint";
+import { Bar, Held, Tabs } from "parts.slint";
 import { RatioSettings } from "ratio.slint";
 
 export component SettingsPage inherits VerticalLayout {
@@ -14,13 +15,25 @@ export component SettingsPage inherits VerticalLayout {
         side: 8px;
         Tabs {
             names: ["開始残高", "勘定科目", "家事按分", "AI", "バックアップ", "表示"];
-            current <=> root.tab; }
+            current <=> root.tab;
+            held => { return Data.held(); }
+        }
     }
     VerticalLayout {
         padding: 20px;
         spacing: 14px;
         ScrollView {
             vertical-stretch: 1;
+            property <length> held: Held.at;
+            // 書きかけの欄のボタンを、見える所まで送る
+            changed held => {
+                if self.held != 0 {
+                    let top = self.held - self.absolute-position.y;
+                    if top < 120px { self.content-y = min(0px, self.content-y + 120px - top); }
+                    if top > self.visible-height - 50px { self.content-y -= top - self.visible-height + 50px; }
+                    Held.at = 0;
+                }
+            }
             VerticalLayout {
                 alignment: start;
                 spacing: 14px;

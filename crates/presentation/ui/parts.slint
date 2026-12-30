@@ -220,6 +220,7 @@ export component Tabs inherits HorizontalLayout {
     in property <[string]> names;
     in property <[int]> counts; // まだやることの数。0なら出さない
     in-out property <int> current;
+    callback held() -> bool; // 書きかけの欄があって、移れないか
     horizontal-stretch: 1;
     alignment: start;
     spacing: 4px;
@@ -233,7 +234,7 @@ export component Tabs inherits HorizontalLayout {
             if i < root.counts.length && root.counts[i] > 0: Count { value: root.counts[i]; small: true; }
         }
         Rectangle { y: parent.height - 3px; height: 3px; background: i == root.current ? Theme.accent : transparent; }
-        area := TouchArea { mouse-cursor: pointer; clicked => { root.current = i; } }
+        area := TouchArea { mouse-cursor: pointer; clicked => { if i != root.current && !root.held() { root.current = i; } } }
     }
 }
 
@@ -285,6 +286,33 @@ export component Bar inherits Rectangle {
         spacing: 14px;
         @children
     }
+}
+
+// 直したまま「保存」も「やめる」も押していない欄。一度に1つしかない
+export global Held {
+    in-out property <int> urge; // ほかへ移ろうとした回数。1回でもあれば、2つのボタンに赤い枠を付ける
+    in-out property <length> at; // ボタンの場所。画面の外なら、見える所まで送る
+    in-out property <bool> quitting; // アプリを閉じようとした
+    public function forget() {
+        urge = 0;
+        quitting = false;
+    }
+}
+
+// 「やめる」と「保存」。直したときだけ出す。新しく足すときは、はじめから出す
+export component SaveButtons inherits HorizontalLayout {
+    in property <bool> dirty;
+    in property <bool> fresh;
+    callback cancel();
+    callback save();
+    property <int> urge: Held.urge;
+    changed urge => { if root.dirty && root.urge > 0 { Held.at = root.absolute-position.y; } }
+    changed dirty => { if root.dirty { Held.forget(); } }
+    horizontal-stretch: 0;
+    spacing: 8px;
+    if root.dirty && Held.quitting: Text { text: "もう一度閉じると、消して終わります"; color: Theme.remove; font-size: 13px; vertical-alignment: center; }
+    if root.dirty || root.fresh: Button { text: "やめる"; needed: root.dirty && Held.urge > 0; clicked => { root.cancel(); } }
+    if root.dirty || root.fresh: Button { text: root.fresh ? "登録" : "保存"; primary: true; needed: root.dirty && Held.urge > 0; enabled: root.dirty; clicked => { root.save(); } }
 }
 
 // 名前を直している欄の場所。Slintは欄の外を押しても入力が終わらないので、外を押したことを知らせる

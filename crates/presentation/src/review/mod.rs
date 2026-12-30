@@ -3,13 +3,12 @@ mod cards;
 mod editor;
 pub mod layout;
 
-use crate::ui::{AppWindow, Need, Page, Request, ReviewData};
+use crate::ui::{AppWindow, Need, Page, Request, ReviewData, SplitData};
 use crate::{App, day, list, split, year};
 use application::{Action, Draft, DraftSet, DraftView, Error, Ledger, Result};
 use cards::{group, groups, key, need};
-pub(crate) use editor::keep_typed;
 use layout::{put_groups, reveal};
-use slint::{ComponentHandle, Model, ModelRc, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use std::{collections::HashMap, rc::Rc};
 
 /// 事業のお金ではないものを、科目の代わりに選ぶときの名前
@@ -25,6 +24,8 @@ pub struct Desk {
     checks: HashMap<i64, bool>,
     /// カードを直している間、よけておく仕訳の入力
     kept: Option<split::Kept>,
+    /// 「金額を入れる」に打っている途中の、下書きの番号と金額
+    typing: Option<(i32, SharedString)>,
 }
 
 impl Desk {
@@ -145,6 +146,32 @@ fn choose(app: &App, id: i32, account: i32, whole: bool) {
     });
 }
 
+fn fill(app: &App, id: i32, amount: &str) {
+    app.review.borrow_mut().typing = None;
+    act(app, |ledger, desk| ledger.fill_amount(&find(desk, id)?.draft, amount).map(|()| "金額を入れました".into()));
+}
+
+/// 「金額を入れる」に打った金額が残っていれば入れる
+pub(crate) fn keep_typed(app: &App) {
+    let typed = app.review.borrow_mut().typing.take();
+    if let Some((id, amount)) = typed {
+        fill(app, id, &amount);
+    }
+}
+
+/// 直したままのカードがあるか。開いただけなら閉じる
+pub(crate) fn held(app: &App, window: &AppWindow) -> bool {
+    if window.global::<ReviewData>().get_editing() < 0 {
+        return false;
+    }
+    let held = window.global::<SplitData>().get_dirty();
+    if !held {
+        editor::close(app);
+        layout::arrange(window, true);
+    }
+    held
+}
+
 fn reject(app: &App, which: impl FnOnce(&Desk) -> Vec<i64>) {
     act(app, |ledger, desk| ledger.reject(&which(desk)).map(|()| String::new()));
 }
@@ -178,7 +205,7 @@ pub(crate) fn wire(app: &Rc<App>, window: &AppWindow) {
     layout::wire(window);
     let a = app.clone();
     data.on_show(move |i| {
-        if !keep_typed(&a) {
+        if !a.can_leave() {
             return;
         }
         let mut desk = a.review.borrow_mut();
@@ -234,8 +261,10 @@ pub(crate) fn wire(app: &Rc<App>, window: &AppWindow) {
     let a = app.clone();
     data.on_choose_bundle(move |id, account| choose(&a, id, account, true));
     let a = app.clone();
-    data.on_fill(move |id, amount| {
-        act(&a, |ledger, desk| ledger.fill_amount(&find(desk, id)?.draft, &amount).map(|()| "金額を入れました".into()));
+    data.on_fill(move |id, amount| fill(&a, id, &amount));
+    let a = app.clone();
+    data.on_type_amount(move |id, amount| {
+        a.review.borrow_mut().typing = (!amount.is_empty()).then_some((id, amount));
     });
     let a = app.clone();
     data.on_open_paper(move |id| {
@@ -247,7 +276,7 @@ pub(crate) fn wire(app: &Rc<App>, window: &AppWindow) {
     });
     let a = app.clone();
     data.on_approve(move || {
-        if !keep_typed(&a) {
+        if !a.can_leave() {
             return;
         }
         act(&a, |ledger, desk| {
@@ -257,7 +286,7 @@ pub(crate) fn wire(app: &Rc<App>, window: &AppWindow) {
     });
     let a = app.clone();
     data.on_open_set(move |set| {
-        if !turn(&a, set.into()) {
+        if !a.can_leave() || !turn(&a, set.into()) {
             return;
         }
         a.review.borrow_mut().current = set.into();

@@ -251,6 +251,12 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
     });
 }
 
+/// 直したままの仕訳があるか
+pub fn held(window: &AppWindow) -> bool {
+    let data = window.global::<JournalData>();
+    (data.get_adding() || data.get_selected() >= 0) && window.global::<SplitData>().get_dirty()
+}
+
 /// 開いている仕訳を閉じ、直前にしたことの知らせも消す
 pub fn leave(app: &App) {
     app.with(|window| {

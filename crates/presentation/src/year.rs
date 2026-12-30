@@ -78,7 +78,7 @@ pub fn remains(app: &App, window: &AppWindow, year: u16) -> Result<()> {
     Ok(())
 }
 
-/// 年を切り替える。打った内容は、先に保存しておく
+/// 年を切り替える。書きかけの欄がないことは、先に確かめておく
 pub fn turn(app: &App, year: u16) {
     app.year.set(year);
     start_over(app);

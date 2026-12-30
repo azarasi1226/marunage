@@ -1,6 +1,6 @@
 // 科目を選ぶ欄と、設定の科目の一覧。どちらも分類ごとに同じ順で並べる
 import { ScrollView } from "std-widgets.slint";
-import { Button, Check, Field, Label, Line, LineEdit, Sub, Theme } from "parts.slint";
+import { Button, Check, Field, Label, Line, LineEdit, SaveButtons, Sub, Theme } from "parts.slint";
 import { Cell, Select, SelectBox, Sheet } from "select.slint";
 
 // 科目。kind は kinds の番号。place=帳票の中の場所 shown=選ぶときに出すか fixed=計算に使うので変えられない own=自分で足した share=家事按分で仕事に使う割合(%)。按分しなければ空
@@ -158,12 +158,12 @@ component AccountForm inherits Rectangle {
                 Check { height: 32px; text: "選ぶときに出す"; checked: AccountData.account-shown; clicked => { AccountData.account-shown = !AccountData.account-shown; AccountData.account-dirty = true; } }
             }
         }
-        HorizontalLayout {
+        if !AccountData.account-fixed: HorizontalLayout {
             spacing: 8px;
+            height: 32px; // ボタンが出ても、下の科目が動かないようにする
             if AccountData.account-own: Button { text: "削除"; clicked => { AccountData.delete-account(); } }
             Label { text: AccountData.account-error; color: Theme.remove; horizontal-stretch: 1; min-width: 0px; }
-            Button { text: AccountData.account-fixed ? "閉じる" : "やめる"; clicked => { AccountData.close-account(); } }
-            if !AccountData.account-fixed: Button { text: AccountData.account-open < 0 ? "登録" : "保存"; primary: true; enabled: AccountData.account-dirty; clicked => { AccountData.save-account(); } }
+            SaveButtons { fresh: AccountData.account-open < 0; dirty: AccountData.account-dirty; cancel => { AccountData.close-account(); } save => { AccountData.save-account(); } }
         }
     }
 }

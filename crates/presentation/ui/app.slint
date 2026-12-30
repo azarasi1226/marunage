@@ -10,7 +10,7 @@ import { JournalData, JournalPage } from "journal.slint";
 import { ThemeData } from "theme.slint";
 import { MistakeData, MistakePage } from "mistake.slint";
 import { OpeningData } from "opening.slint";
-import { Button, Center, Count, Divider, RenameOutside, Theme } from "parts.slint";
+import { Button, Center, Count, Divider, Held, RenameOutside, Theme } from "parts.slint";
 import { PrintData, PrintDialog, PrintView } from "print.slint";
 import { RatioData } from "ratio.slint";
 import { ClearDialog, ReviewData, ReviewPage } from "review.slint";
@@ -18,7 +18,7 @@ import { SettingsPage } from "settings.slint";
 import { SplitData } from "split.slint";
 import { BehindStrip, CloseDialog, ClosedStrip, ReopenDialog, YearData } from "year.slint";
 
-export { Page, Data, YearData, AccountData, SplitData, JournalData, ReviewData, MistakeData, BooksData, PrintData, SourceData, OpeningData, RatioData, ThemeData, BackupData, AiData, ChatData, AmountData }
+export { Page, Data, YearData, AccountData, SplitData, JournalData, ReviewData, MistakeData, BooksData, PrintData, SourceData, OpeningData, RatioData, ThemeData, BackupData, AiData, ChatData, AmountData, Held }
 
 // 左のメニューの1行。icon=24×24の枠に描く線 inner=上のメニューの中に入るもの tip=AIをつなぐ前に乗せたときの説明
 struct MenuItem { page: Page, text: string, icon: string, inner: bool, tip: string }
@@ -148,6 +148,7 @@ export component AppWindow inherits Window {
     property <string> tip; // いま出している説明
     property <length> tip-y;
     function open(to: Page, on: int) {
+        if Data.held() { return; }
         root.tab = on;
         root.page = to;
     }
@@ -161,6 +162,7 @@ export component AppWindow inherits Window {
     in-out property <int> theme <=> Theme.chosen;
     in-out property <int> accent <=> Theme.picked;
     changed theme => { Theme.apply(); }
+    // 欄から離れないまま、ほかの画面へ移ったとき
     changed page => { Data.keep-typed(); }
     changed tab => { Data.keep-typed(); }
     // 作られて最初の1回だけ true。画面ファイルを直して作り直されたことを知るため
@@ -226,22 +228,18 @@ export component AppWindow inherits Window {
             }
             if root.page == Page.mistakes: MistakePage {
                 enter(row, month) => {
-                    if JournalData.returning || JournalData.can-leave() {
-                        JournalData.close();
-                        MistakeData.enter-month(row, month);
-                        JournalData.adding = true;
-                        JournalData.returning = true;
-                    }
+                    if Data.held() { return; }
+                    JournalData.close();
+                    MistakeData.enter-month(row, month);
+                    JournalData.adding = true;
+                    JournalData.returning = true;
                     root.page = Page.journal;
                 }
             }
             if root.page == Page.books: BooksPage {
                 tab <=> root.tab;
                 open-entry(no) => {
-                    if !JournalData.can-leave() {
-                        root.page = Page.journal;
-                        return;
-                    }
+                    if Data.held() { return; }
                     let i = JournalData.find-entry(no);
                     if i >= 0 {
                         JournalData.close();

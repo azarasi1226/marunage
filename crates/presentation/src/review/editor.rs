@@ -1,7 +1,7 @@
 //! カードを、広げたその場で直す。
 use super::layout::{arrange, reveal, show_moved};
 use super::{act, find};
-use crate::ui::{AppWindow, DraftForm, Leg, Page, ReviewData, SplitData};
+use crate::ui::{AppWindow, DraftForm, Leg, ReviewData};
 use crate::{App, list, split, yen};
 use application::{EntryInput, LineInput, LineView, Result, Side};
 use slint::ComponentHandle;
@@ -11,7 +11,7 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
     let data = window.global::<ReviewData>();
     let a = app.clone();
     data.on_edit(move |id| {
-        if !keep_typed(&a) {
+        if !a.can_leave() {
             return;
         }
         let mut kept = None;
@@ -43,9 +43,7 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
         a.review.borrow_mut().kept = kept;
     });
     let a = app.clone();
-    data.on_save(move || {
-        store(&a);
-    });
+    data.on_save(move || store(&a));
     let a = app.clone();
     data.on_close_editor(move || {
         close(&a);
@@ -53,7 +51,7 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
     });
     let a = app.clone();
     data.on_open_bundle(move |key| {
-        if keep_typed(&a) {
+        if a.can_leave() {
             a.with(|window| {
                 window.global::<ReviewData>().set_open(key);
                 arrange(window, true);
@@ -108,14 +106,11 @@ fn moved(app: &App, id: i64) -> Option<String> {
     Some(format!("{year}年の承認待ちに移しました"))
 }
 
-/// 直した内容を保存して閉じる。保存できなければ、理由を出して `false`
-fn store(app: &App) -> bool {
-    let mut done = false;
+/// 直した内容を保存して閉じる。保存できなければ、理由を出す
+fn store(app: &App) {
     app.with(|window| {
         let data = window.global::<ReviewData>();
-        let saved = save(app, window);
-        done = saved.is_ok();
-        if let Err(e) = saved {
+        if let Err(e) = save(app, window) {
             data.set_form_error(e.to_string().into());
             return;
         }
@@ -125,30 +120,6 @@ fn store(app: &App) -> bool {
         show_moved(window, id);
         data.set_notice(moved(app, id.into()).unwrap_or_else(|| "1件を直しました".into()).into());
     });
-    done
-}
-
-/// 直しかけのカードがあれば保存して閉じる。保存できなければ、そのカードを見せたまま `false`
-pub(crate) fn keep_typed(app: &App) -> bool {
-    let mut done = true;
-    app.with(|window| {
-        let data = window.global::<ReviewData>();
-        let id = data.get_editing();
-        if id < 0 {
-            return;
-        }
-        if window.global::<SplitData>().get_dirty() {
-            done = store(app);
-            if !done {
-                window.set_page(Page::Review);
-                data.set_focus(id);
-            }
-        } else {
-            close(app);
-            arrange(window, true);
-        }
-    });
-    done
 }
 
 fn save(app: &App, window: &AppWindow) -> Result<()> {

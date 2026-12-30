@@ -36,6 +36,11 @@ pub fn show(app: &App, window: &AppWindow) -> Result<()> {
     Ok(())
 }
 
+/// 直したままか
+pub fn held(window: &AppWindow) -> bool {
+    window.global::<OpeningData>().get_dirty()
+}
+
 fn input(app: &App, data: &OpeningData) -> Opening {
     let items = data.get_rows().iter().map(|l| (app.account_id(l.account), l.amount.to_string())).collect();
     Opening { rev: app.opening.borrow().rev, year: data.get_year() as u16, items }
@@ -70,6 +75,14 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
             if account >= 0 && !rows.iter().any(|l| l.account == account) {
                 let row = Leg { account, amount: "".into() };
                 data.set_rows(list(rows.iter().chain([row]).collect::<Vec<_>>()));
+            }
+        });
+    });
+    let a = app.clone();
+    data.on_cancel(move || {
+        a.with(|window| {
+            if let Err(e) = show(&a, window) {
+                a.fault(e);
             }
         });
     });

@@ -10,7 +10,7 @@ use std::{
     sync::Arc,
     time::Duration,
 };
-use ui::{AppWindow, Data, JournalData, Page, ReviewData};
+use ui::{AppWindow, Data, Held, Page, ReviewData};
 
 mod accounts;
 mod ai;
@@ -124,6 +124,8 @@ pub fn run(
     window.global::<Data>().on_keep_typed(move || {
         a.keep_typed();
     });
+    let a = app.clone();
+    window.global::<Data>().on_held(move || !a.can_leave());
     app.load(true)?;
     // 承認待ちがなければ、仕訳から始める
     let waiting = window.global::<ReviewData>().get_waiting() > 0;
@@ -222,40 +224,44 @@ impl App {
         Ok(is_closed(self.ledger.borrow().closed_through()?, self.year.get()))
     }
 
-    /// 打った内容が残っていれば保存する。保存できなければ `false`
+    /// 1つだけの欄に打った内容が残っていれば保存する。保存できなければ `false`
     fn keep_typed(&self) -> bool {
-        ratio::keep_typed(self) && books::keep_typed(self) && review::keep_typed(self)
+        review::keep_typed(self);
+        ratio::keep_typed(self) && books::keep_typed(self)
     }
 
-    /// 打ちかけのものを消さずに、ほかへ移れるか。書きかけの仕訳は、その画面を開いて知らせる
+    /// ほかへ移れるか。「保存」のある欄が書きかけなら、消さずにそこを見せて、2つのボタンに赤い枠を付ける
     fn can_leave(&self) -> bool {
         if !self.keep_typed() {
             return false;
         }
         let Some(window) = self.window.upgrade() else { return true };
-        let free = window.global::<JournalData>().invoke_can_leave();
-        if !free {
-            window.set_page(Page::Journal);
-        }
-        free
+        let (page, tab) = if review::held(self, &window) {
+            (Page::Review, 0)
+        } else if journal::held(&window) {
+            (Page::Journal, 0)
+        } else if opening::held(&window) {
+            (Page::Settings, 0)
+        } else if accounts::held(&window) {
+            (Page::Settings, 1)
+        } else {
+            return true;
+        };
+        window.set_page(page);
+        window.set_tab(tab);
+        let held = window.global::<Held>();
+        held.set_urge(held.get_urge() + 1);
+        false
     }
 
-    /// 閉じてよいか。打ちかけのものがあれば1回だけ止め、もう一度閉じたら終わる
+    /// 閉じてよいか。書きかけの欄があれば1回だけ止め、もう一度閉じたら終わる
     fn can_quit(&self) -> bool {
-        const AGAIN: &str = "もう一度閉じると、消して終わります";
         let Some(window) = self.window.upgrade() else { return true };
-        let (journal, review) = (window.global::<JournalData>(), window.global::<ReviewData>());
-        let card = review.get_editing() >= 0 && review.get_form_error().ends_with(AGAIN);
-        let told = card || journal.get_error().ends_with(AGAIN);
-        if self.can_leave() || told {
+        let held = window.global::<Held>();
+        if self.can_leave() || held.get_quitting() {
             return true;
         }
-        if review.get_editing() >= 0 {
-            // カードの欄は狭いので、理由は出さない
-            review.set_form_error(AGAIN.into());
-        } else if !journal.invoke_can_leave() {
-            journal.set_error(format!("まだ保存していません。{AGAIN}").into());
-        }
+        held.set_quitting(true);
         false
     }
 

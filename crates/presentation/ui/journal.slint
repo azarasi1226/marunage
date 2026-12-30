@@ -1,9 +1,9 @@
 // 仕訳の検索と入力。行を押すと、その場で開いて直せる
 import { ListView } from "std-widgets.slint";
 import { AccountData, AccountSelect } from "accounts.slint";
+import { Data } from "data.slint";
 import { MistakeData } from "mistake.slint";
-import { AutoTag, Bar, Button, Center, Label, Line, LineEdit, Row, Sub, Theme, Yen } from "parts.slint";
-import { ReviewData } from "review.slint";
+import { AutoTag, Bar, Button, Center, Held, Label, Line, LineEdit, Row, SaveButtons, Sub, Theme, Yen } from "parts.slint";
 import { MonthSelect } from "select.slint";
 import { Leg, SplitData, SplitEditor } from "split.slint";
 import { YearData } from "year.slint";
@@ -55,14 +55,6 @@ export global JournalData {
     in-out property <int> selected: -1;
     in-out property <bool> adding;
     in-out property <bool> returning; // ミスチェックから来た。終わったら戻る
-    // 打ちかけの仕訳を消してしまわないか。消すなら、理由を出して false。承認待ちのカードを直している間は、欄をカードが使っている
-    public function can-leave() -> bool {
-        if (adding || selected >= 0) && SplitData.dirty && ReviewData.editing < 0 {
-            error = "先に保存するか、やめてください";
-            return false;
-        }
-        return true;
-    }
     public function close() {
         returning = false;
         selected = -1;
@@ -139,8 +131,7 @@ component EntryForm inherits Rectangle {
                     horizontal-stretch: 1;
                     min-width: 0px;
                 }
-                Button { text: "やめる"; clicked => { root.cancel(); } }
-                Button { text: root.fresh ? "登録" : "保存"; primary: true; enabled: SplitData.dirty; clicked => { root.save(); } }
+                SaveButtons { fresh: root.fresh; dirty: SplitData.dirty; cancel => { root.cancel(); } save => { root.save(); } }
             }
         }
     }
@@ -212,21 +203,21 @@ export component JournalPage inherits VerticalLayout {
     // 借方と貸方の幅。摘要の分を残して、画面の広さに合わせる
     property <length> side: clamp(floor((root.room - 518px) / 2px) * 1px, 134px, 180px);
     function add() {
-        if JournalData.can-leave() {
+        if !Data.held() {
             JournalData.close();
             JournalData.open-entry({ no: 0 });
             JournalData.adding = true;
         }
     }
     function fold() {
-        if JournalData.can-leave() {
+        if !Data.held() {
             JournalData.close();
             JournalData.switch-auto(!JournalData.show-auto);
         }
     }
     // 絞り込むと行の並びが変わるので、開いている行は閉じる
     function filter() {
-        if JournalData.can-leave() {
+        if !Data.held() {
             JournalData.close();
             JournalData.filtered();
         }
@@ -237,7 +228,7 @@ export component JournalPage inherits VerticalLayout {
         JournalData.adding = true;
     }
     function toggle(i: int, e: Entry) {
-        if JournalData.can-leave() {
+        if !Data.held() {
             JournalData.returning = false;
             JournalData.adding = false;
             JournalData.selected = JournalData.selected == i ? -1 : i;
@@ -274,7 +265,7 @@ export component JournalPage inherits VerticalLayout {
             fresh: true;
             save => { root.save(-1); }
             cancel => { root.go-back(); }
-            leave => { if JournalData.can-leave() { root.go-back(); } }
+            leave => { if !Data.held() { root.go-back(); } }
         }
         if JournalData.blank && !JournalData.adding: Center {
             vertical-stretch: 1;
@@ -305,6 +296,14 @@ export component JournalPage inherits VerticalLayout {
                     if JournalData.selected * 57px > list.visible-height / 2 {
                         list.content-y = list.visible-height / 3 - JournalData.selected * 57px;
                     }
+                }
+            }
+            property <int> urge: Held.urge;
+            // 直している行が画面の外なら、見える所まで送る。見えない行は作られていないので、だいたいの場所で決める
+            changed urge => {
+                let y = JournalData.selected * 57px;
+                if self.urge > 0 && JournalData.selected >= 0 && (y < -list.content-y || y > list.visible-height - list.content-y) {
+                    list.content-y = min(0px, list.visible-height / 3 - y);
                 }
             }
             list := ListView {
@@ -351,7 +350,7 @@ export component JournalPage inherits VerticalLayout {
                         }
                         save => { root.save(i); }
                         cancel => { JournalData.selected = -1; }
-                        leave => { if JournalData.can-leave() { JournalData.selected = -1; } }
+                        leave => { if !Data.held() { JournalData.selected = -1; } }
                         copy => { root.copy(); }
                         delete => { root.delete(i); }
                     }

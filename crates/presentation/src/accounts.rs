@@ -177,10 +177,7 @@ fn set_place(app: &App, window: &AppWindow, id: i64) {
 fn open(app: &App, window: &AppWindow, kind: i32, i: i32) {
     let data = window.global::<AccountData>();
     let same = (data.get_account_kind(), data.get_account_open()) == (kind, i);
-    if data.get_account_kind() >= 0 && data.get_account_dirty() {
-        if !same {
-            data.set_account_error("先に保存するか、やめてください".into());
-        }
+    if !app.can_leave() {
         return;
     }
     if same {
@@ -209,6 +206,12 @@ fn open(app: &App, window: &AppWindow, kind: i32, i: i32) {
     data.set_account_dirty(false);
     data.set_account_error("".into());
     data.set_account_open(i);
+}
+
+/// 直したままの科目があるか
+pub fn held(window: &AppWindow) -> bool {
+    let data = window.global::<AccountData>();
+    data.get_account_kind() >= 0 && data.get_account_dirty()
 }
 
 fn close(window: &AppWindow) {

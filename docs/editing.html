@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>直すときの決まり</title><link rel="stylesheet" href="style.css"></head><body>
+<header><nav><a href="index.html">全体</a><a href="progress.html">進み具合</a><a href="features.html">機能</a><a href="accounting.html">会計の決まり</a><a href="domain.html">ドメインモデル</a><a href="review.html">承認画面</a><a href="editing.html" aria-current="page">直すときの決まり</a><a href="mistakes.html">ミスチェック</a><a href="data-format.html">データ形式</a><a href="er.html">ER図</a><a href="tech.html">技術選定</a><a href="architecture.html">コードの構成</a></nav>
+<h1>直すときの決まり</h1></header>
+<main>
+<p>「保存」ボタンがある所は、押すまで保存しない。ない所は、欄を離れたら保存する。</p>
+
+<h2>使い分け</h2>
+<div class="scroll"><table><thead><tr><th></th><th>いくつかの欄をまとめて直す</th><th>1つの欄だけ直す</th></tr></thead><tbody>
+<tr><td>直す所</td><td>仕訳、承認待ちのカード、開始残高、勘定科目</td><td>家事按分の%、年末の在庫、承認待ちの「金額を入れる」、依頼とチャットの名前</td></tr>
+<tr><td>ボタン</td><td>直したときだけ「やめる」と「保存」を出す</td><td>なし</td></tr>
+<tr><td>保存</td><td>「保存」かEnter</td><td>欄を離れるか、Enter</td></tr>
+<tr><td>直したまま、ほかを押す</td><td>移らない。2つのボタンに赤い枠を付け、画面の外なら見える所まで送る</td><td>保存して移る</td></tr>
+<tr><td>直していない</td><td>そのまま移る</td><td>そのまま移る</td></tr>
+</tbody></table></div>
+
+<h2>いくつかの欄をまとめて直す所</h2>
+<ul>
+<li>「ほか」は、別の行やカード、タブ、メニュー、年の切り替え。</li>
+<li>「やめる」を押すと、直した分を捨てる。</li>
+<li>新しく足すときは、はじめから「やめる」と「登録」を出す。何も打っていなければ、ほかへ移れる。</li>
+<li>直したままアプリを閉じようとすると、1回だけ止めて「もう一度閉じると、消して終わります」と出す。</li>
+</ul>
+
+<h2>1つの欄だけ直す所</h2>
+<ul>
+<li>保存できない内容なら、理由を出す。</li>
+<li>名前は、Escを押すと元のままになる。</li>
+</ul>
+</main></body></html>

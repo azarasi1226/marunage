@@ -243,7 +243,8 @@ pub fn wire(window: &AppWindow, renamed: impl Fn(&str, &str) + 'static, drafted:
         let same = (data.get_account_kind(), data.get_account_open()) == (kind, id);
         if data.get_account_kind() >= 0 && data.get_account_dirty() {
             if !same {
-                data.set_account_error("先に保存するか、やめてください".into());
+                let held = window.global::<Held>();
+                held.set_urge(held.get_urge() + 1);
             }
             return;
         }

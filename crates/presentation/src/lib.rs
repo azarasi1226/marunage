@@ -3,14 +3,17 @@
 use application::{
     Account, AccountId, Ai, Date, Error, Ledger, Place, Printer, Result, SourceFiles, format_yen, is_closed,
 };
-use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel, Weak};
+use slint::{
+    ComponentHandle, LogicalPosition, Model, ModelRc, SharedString, Timer, TimerMode, VecModel, Weak,
+    platform::{PointerEventButton, WindowEvent},
+};
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
     sync::Arc,
     time::Duration,
 };
-use ui::{AppWindow, Data, Held, Page, ReviewData};
+use ui::{AppWindow, Data, Held, Page, Renaming, ReviewData};
 
 mod accounts;
 mod ai;
@@ -126,6 +129,17 @@ pub fn run(
     });
     let a = app.clone();
     window.global::<Data>().on_held(move || !a.can_leave());
+    let weak = window.as_weak();
+    window.global::<Renaming>().on_again(move |x, y| {
+        let weak = weak.clone();
+        // 名前が決まってから押す
+        Timer::single_shot(Duration::ZERO, move || {
+            let Some(window) = weak.upgrade() else { return };
+            let (position, button) = (LogicalPosition::new(x, y), PointerEventButton::Left);
+            window.window().dispatch_event(WindowEvent::PointerPressed { position, button });
+            window.window().dispatch_event(WindowEvent::PointerReleased { position, button });
+        });
+    });
     app.load(true)?;
     // 承認待ちがなければ、仕訳から始める
     let waiting = window.global::<ReviewData>().get_waiting() > 0;

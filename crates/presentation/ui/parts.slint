@@ -322,19 +322,24 @@ export global Renaming {
     in-out property <length> width;
     in-out property <length> height;
     in-out property <int> outside;
+    callback again(length, length); // 押した所を、板をどけてからもう一度押す
 }
 
-// 画面全体に重ねて、直している欄の外だけを受け取る
-export component RenameOutside inherits Rectangle {
-    function leave() {
+// 画面全体に重ねて、直している欄の外を押したら名前を決める。押したことは、下のボタンにもそのまま届ける
+component Outside inherits TouchArea {
+    clicked => {
         Renaming.outside += 1;
         Renaming.active = false;
+        Renaming.again(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
     }
+}
+
+export component RenameOutside inherits Rectangle {
     if Renaming.active: Rectangle {
-        TouchArea { x: 0; y: 0; width: parent.width; height: Renaming.at.y; clicked => { root.leave(); } }
-        TouchArea { x: 0; y: Renaming.at.y + Renaming.height; width: parent.width; height: parent.height - self.y; clicked => { root.leave(); } }
-        TouchArea { x: 0; y: Renaming.at.y; width: Renaming.at.x; height: Renaming.height; clicked => { root.leave(); } }
-        TouchArea { x: Renaming.at.x + Renaming.width; y: Renaming.at.y; width: parent.width - self.x; height: Renaming.height; clicked => { root.leave(); } }
+        Outside { x: 0; y: 0; width: parent.width; height: Renaming.at.y; }
+        Outside { x: 0; y: Renaming.at.y + Renaming.height; width: parent.width; height: parent.height - self.y; }
+        Outside { x: 0; y: Renaming.at.y; width: Renaming.at.x; height: Renaming.height; }
+        Outside { x: Renaming.at.x + Renaming.width; y: Renaming.at.y; width: parent.width - self.x; height: Renaming.height; }
     }
 }
 

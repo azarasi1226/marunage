@@ -20,13 +20,14 @@ component RatioRow inherits Row {
     in property <Ratio> ratio;
     height: 52px;
     Label { text: AccountData.accounts[root.ratio.account].name; horizontal-stretch: 1; min-width: 0px; }
-    VerticalLayout {
+    // 締めた年は、文字だけにする
+    if YearData.closed: Label { text: root.ratio.percent + "%"; }
+    if !YearData.closed: VerticalLayout {
         alignment: center;
         LineEdit {
             width: 80px;
             text: root.ratio.percent;
             horizontal-alignment: right;
-            enabled: !YearData.closed;
             property <bool> focused: self.has-focus;
             init => { if root.ratio.percent == "" { self.focus(); } }
             // Enterを押すか、欄を離れたときに保存する
@@ -35,12 +36,12 @@ component RatioRow inherits Row {
             changed focused => { if !self.focused { Data.keep-typed(); } }
         }
     }
-    Label { text: "%"; }
+    if !YearData.closed: Label { text: "%"; }
     // 100%にすると、按分しなくなる
-    Rectangle {
+    if !YearData.closed: Rectangle {
         width: 20px;
         Path { width: 10px; height: 10px; viewbox-width: 10; viewbox-height: 10; commands: "M 1 1 L 9 9 M 9 1 L 1 9"; stroke: area.has-hover ? Theme.ink : Theme.sub; stroke-width: 1.5px; }
-        area := TouchArea { enabled: !YearData.closed; accessible-role: button; accessible-label: "按分をやめる"; mouse-cursor: pointer; clicked => { RatioData.set(root.ratio.account, "100"); } }
+        area := TouchArea { accessible-role: button; accessible-label: "按分をやめる"; mouse-cursor: pointer; clicked => { RatioData.set(root.ratio.account, "100"); } }
     }
 }
 
@@ -49,8 +50,8 @@ export component RatioSettings inherits VerticalLayout {
     VerticalLayout {
         Row {
             head: true;
-            Sub { text: "科目"; horizontal-stretch: 1; min-width: 0px; }
-            Sub { text: YearData.year + "年に仕事で使う割合"; }
+            Sub { text: YearData.closed ? YearData.year + "年に仕事で使う割合" : "科目"; horizontal-stretch: 1; min-width: 0px; }
+            Sub { text: YearData.closed ? YearData.year + "年は締めているので、変えられません" : YearData.year + "年に仕事で使う割合"; }
         }
         for ratio in RatioData.rows: RatioRow { ratio: ratio; }
     }

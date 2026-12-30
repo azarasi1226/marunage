@@ -138,7 +138,7 @@ component Step inherits Rectangle {
 
 component Composer inherits Rectangle {
     property <string> ai: AiData.chosen < 0 ? "" : AiData.choices[AiData.chosen].name;
-    property <bool> blocked: !AiData.connected && !AiData.finding; // AIをつなぐまで頼めない
+    property <bool> blocked: AiData.off; // AIをつなぐまで頼めない
     callback connect();
     function submit() {
         if AiData.connected && !ChatData.working && input.text != "" {
@@ -216,7 +216,7 @@ component Composer inherits Rectangle {
                         padding: 4px;
                         // つないであるAIだけを出す
                         for c[i] in AiData.choices: VerticalLayout {
-                            if c.link != AiLink.none: Cell { text: c.name; current: i == AiData.chosen; clicked => { AiData.chosen = i; } }
+                            if c.link != AiLink.none: Cell { text: c.name; current: i == AiData.chosen; clicked => { AiData.choose(i); } }
                         }
                         Cell { text: "ほかのAIをつなぐ"; ink: Theme.sub; clicked => { root.connect(); } }
                     }
@@ -317,7 +317,7 @@ export component ChatPanel inherits Rectangle {
                 fill: ChatData.listing ? Theme.accent-bg : transparent;
                 clicked => { ChatData.listing = !ChatData.listing; }
             }
-            IconButton { icon: "M 12 6 V 18 M 6 12 H 18"; label: "新しいチャット"; clicked => { if AiData.connected || AiData.finding { ChatData.start-new(); } else { root.connect(); } } }
+            IconButton { icon: "M 12 6 V 18 M 6 12 H 18"; label: "新しいチャット"; clicked => { if !AiData.off { ChatData.start-new(); } else { root.connect(); } } }
             IconButton { icon: Shape.bubble; label: "チャットを閉じる"; ink: Theme.accent; fill: Theme.accent-bg; clicked => { root.close(); } }
         }
         Line { }
@@ -370,7 +370,7 @@ export component ChatPanel inherits Rectangle {
             spacing: 8px;
             Label { text: "何を入れますか?"; font-size: 18px; font-weight: 700; horizontal-alignment: center; }
             // つなぐと何ができるかを、頼み方の例で見せる
-            if !AiData.connected && !AiData.finding: VerticalLayout {
+            if AiData.off: VerticalLayout {
                 padding-top: 10px;
                 spacing: 10px;
                 for text in ["「1〜12月のガス代を入れて」", "「先月の携帯代を、今月も同じ額で」", "「去年より増えた経費はどれ？」"]: Sub { text: text; horizontal-alignment: center; }

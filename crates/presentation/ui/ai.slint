@@ -1,5 +1,4 @@
 // 設定の「AI連携」。つなぐ場所はここだけ
-import { Data } from "data.slint";
 import { Button, Center, Dialog, DialogButtons, Field, Label, LineEdit, Row, Sub, Theme } from "parts.slint";
 import { Select } from "select.slint";
 
@@ -28,60 +27,23 @@ export struct AiChoice {
 }
 
 export global AiData {
-    // このPCで使えるAI。どれもなければ、AIの要る画面は出さない
-    in-out property <bool> claude;
     in-out property <[AiChoice]> choices;
     in-out property <int> chosen: -1; // 使うAI。使わないなら -1
-    out property <bool> connected: claude || chosen >= 0;
-    in-out property <bool> finding; // 探しているところ
+    out property <bool> connected: chosen >= 0 && choices[chosen].link != AiLink.none;
+    in-out property <bool> finding; // 使えるかを確かめているところ
+    // AIを使えない。前に選んだAIを確かめている間は、まだ決めない
+    out property <bool> off: !connected && !(finding && chosen >= 0);
     // つなぐ窓。出していなければ -1
     in-out property <int> joining: -1;
     in-out property <string> error;
     in-out property <[string]> models; // このPCに入っているモデル
     in-out property <int> model;
-    callback find();
-    callback check(int); // 入れたソフトを探して、つなぐ
+    callback chose(int); // 選んだものを残す
+    callback check(int); // ソフトが入っていて、使えるかを確かめる
     callback put-key(int, string);
     callback drop-key(int);
     public function choose(i: int) {
-        if i < 0 || choices[i].link != AiLink.none { chosen = i; } else { error = ""; joining = i; }
-    }
-}
-
-component AiRow inherits Row {
-    in property <string> name;
-    in property <string> maker;
-    in property <bool> ready;
-    in property <string> guide;
-    height: 60px;
-    Center {
-        horizontal-stretch: 1;
-        Label { text: root.name; }
-        Sub { text: root.maker; }
-    }
-    if root.ready: Label { text: "つながっています"; color: Theme.add; }
-    if !root.ready: Center { Button { text: "入れ方を見る"; clicked => { Platform.open-url(root.guide); } } }
-}
-
-component FoundList inherits VerticalLayout {
-    spacing: 14px;
-    if !AiData.connected: VerticalLayout {
-        padding-left: 12px;
-        spacing: 8px;
-        Sub { text: "AIをつなぐとできること"; }
-        for text in ["1年分の明細を、まとめて仕訳の下書きにする", "領収書の写真から、日付と金額と科目を入れる", "「1〜12月のガス代を入れて」とチャットで頼む"]: HorizontalLayout {
-            spacing: 8px;
-            Text { text: "✓"; color: Theme.accent; font-weight: 700; }
-            Text { text: text; color: Theme.ink; horizontal-stretch: 1; }
-        }
-    }
-    VerticalLayout {
-        AiRow { name: "Claude Code"; maker: "Anthropic"; ready: AiData.claude; guide: "https://code.claude.com/docs/ja/setup"; }
-    }
-    Sub { text: "頼んだこと、入れた明細や領収書、答えるのに要る仕訳だけがAIに送られます"; }
-    if !AiData.claude: HorizontalLayout {
-        alignment: end;
-        Button { text: AiData.finding ? "探しています" : "入れたので、もう一度探す"; primary: true; enabled: !AiData.finding; clicked => { AiData.find(); } }
+        if i < 0 || choices[i].link != AiLink.none { chosen = i; chose(i); } else { error = ""; joining = i; }
     }
 }
 
@@ -109,7 +71,7 @@ component ChoiceRow inherits Row {
     Sub {
         horizontal-stretch: 1;
         min-width: 0px;
-        text: root.choice.link == AiLink.plan ? "月額の契約で使う" : root.choice.link == AiLink.key ? "APIキーで使う" : root.choice.custom ? "アドレスとAPIキーを入れて使う" : root.choice.tool == "" ? "APIキーで使う" : "月額の契約か、APIキーで使う";
+        text: root.choice.link == AiLink.plan || (root.choice.tool != "" && !root.choice.keyed) ? "月額の契約で使う" : root.choice.link == AiLink.key ? "APIキーで使う" : root.choice.custom ? "アドレスとAPIキーを入れて使う" : root.choice.tool == "" ? "APIキーで使う" : "月額の契約か、APIキーで使う";
     }
     act := Rectangle {
         out property <bool> has-hover: over.has-hover;
@@ -117,6 +79,7 @@ component ChoiceRow inherits Row {
         over := TouchArea { }
         Center {
             if root.choice.link == AiLink.none: Button { text: "つなぐ"; clicked => { AiData.choose(root.index); } }
+            if root.choice.link == AiLink.plan: Label { text: "接続済み"; color: Theme.add; }
             if root.choice.link == AiLink.key: Button { text: "キーを消す"; clicked => { AiData.drop-key(root.index); } }
         }
     }
@@ -153,7 +116,8 @@ component HomeCard inherits Rectangle {
     }
 }
 
-component ChoiceList inherits VerticalLayout {
+// 設定の「AI連携」
+export component AiSettings inherits VerticalLayout {
     spacing: 14px;
     VerticalLayout {
         Row { height: 48px; clickable: true; clicked => { AiData.choose(-1); } Dot { on: AiData.chosen == -1; } Label { text: "使わない"; horizontal-stretch: 1; } }
@@ -239,10 +203,4 @@ export component JoinDialog inherits Dialog {
             clicked => { if root.by-key { AiData.put-key(root.at, root.key); } else { AiData.check(root.at); } }
         }
     }
-}
-
-export component AiSettings inherits VerticalLayout {
-    // 使うAIを選ぶ画面。いまは見本だけ
-    if Data.complete: ChoiceList { }
-    if !Data.complete: FoundList { }
 }

@@ -102,6 +102,7 @@ pub fn run(
         source: RefCell::default(),
     });
     theme::start(&app, &window)?;
+    ai::start(&app, &window)?;
     let wires = [
         accounts::wire,
         ai::wire,

@@ -141,3 +141,15 @@ fn theme_is_remembered() {
         assert_eq!((l.saved_accent().unwrap(), l.saved_theme().unwrap()), (accent, Some(Theme::Light)));
     }
 }
+
+#[test]
+fn chosen_ai_is_remembered() {
+    use application::ChosenAi;
+    let mut l = new_ledger();
+    // まだ選んでいなければ、見つかったClaudeを使う
+    assert_eq!(l.saved_ai().unwrap(), ChosenAi::Claude);
+    for ai in [ChosenAi::Off, ChosenAi::Claude] {
+        l.set_ai(ai).unwrap();
+        assert_eq!(l.saved_ai().unwrap(), ai);
+    }
+}

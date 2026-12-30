@@ -1,7 +1,7 @@
 //! 明細のファイルを読み、AIの答えから下書きを作るまでを確かめる
 use application::{
-    Ai, Date, EntryInput, Error, Heard, Ledger, LineInput, Message, Opening, Prompt, Result, Side, SourceContent,
-    SourceFiles, SourceKind, SourceView,
+    Ai, AiState, Date, EntryInput, Error, Heard, Ledger, LineInput, Message, Opening, Prompt, Result, Side,
+    SourceContent, SourceFiles, SourceKind, SourceView,
 };
 use common::{Folder, later, nth};
 use infrastructure::LocalFiles;
@@ -19,8 +19,8 @@ impl Ai for Script {
     fn name(&self) -> &'static str {
         "Claude"
     }
-    fn find(&self) -> bool {
-        true
+    fn check(&self) -> AiState {
+        AiState::Ready
     }
     fn ask(&self, prompt: &Prompt, _: &AtomicBool, hear: &mut dyn FnMut(Heard)) -> Result<()> {
         self.asked.lock().unwrap().push(prompt.clone());

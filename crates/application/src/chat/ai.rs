@@ -38,12 +38,23 @@ pub enum Heard {
     Message(Message),
 }
 
+/// AIを使える状態か
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AiState {
+    /// 使える
+    Ready,
+    /// 入っているが、ログインしていない
+    LoggedOut,
+    /// 見つからない
+    Missing,
+}
+
 /// このPCで動くAI
 pub trait Ai: Send + Sync {
     /// 下書きを作ったAIの名前として残る
     fn name(&self) -> &str;
-    /// 使えるか。探すのに時間がかかることがある
-    fn find(&self) -> bool;
+    /// 使えるか。時間がかかることがある
+    fn check(&self) -> AiState;
     /// 返事が終わるまで待つ。`stop` が立ったら、途中でやめる
     fn ask(&self, prompt: &Prompt, stop: &AtomicBool, hear: &mut dyn FnMut(Heard)) -> Result<()>;
 }

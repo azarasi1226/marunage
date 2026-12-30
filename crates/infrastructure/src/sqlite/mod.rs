@@ -7,6 +7,7 @@ use std::{
 };
 
 mod account;
+mod ai;
 mod backup;
 mod chat;
 mod closing;

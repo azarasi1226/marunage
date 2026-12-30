@@ -1,6 +1,7 @@
 //! このPCのどこに、Claude Codeが入っているか。
+use application::AiState;
 use std::{
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{Command, Stdio},
 };
 
@@ -14,8 +15,20 @@ pub enum Place {
 }
 
 impl Place {
-    pub fn find() -> Option<Self> {
-        native().map(Self::Here).or_else(|| in_wsl_found().then_some(Self::Wsl))
+    /// ログインしてあるものを探す。なければ、その理由
+    pub fn find() -> (Option<Self>, AiState) {
+        let here = native().map(|program| {
+            let state = state_here(&program);
+            (Some(Self::Here(program)), state)
+        });
+        match here {
+            Some((place, AiState::Ready)) => (place, AiState::Ready),
+            _ => match state_in_wsl() {
+                AiState::Ready => (Some(Self::Wsl), AiState::Ready),
+                AiState::LoggedOut => (None, AiState::LoggedOut),
+                AiState::Missing => (None, here.map_or(AiState::Missing, |(_, state)| state)),
+            },
+        }
     }
 }
 
@@ -42,11 +55,43 @@ fn native() -> Option<PathBuf> {
     folders.flat_map(|dir| names.iter().map(move |n| dir.join(n))).find(|p| p.is_file())
 }
 
-fn in_wsl_found() -> bool {
-    let look = "export PATH=\"$HOME/.local/bin:$PATH\"; command -v claude";
-    let mut command = quiet("wsl.exe");
-    command.args(["-e", "bash", "-lc", look]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-    cfg!(windows) && command.status().is_ok_and(|s| s.success())
+/// Claude Codeを起動する。隣にあるNode.jsで動く入れ方もあるので、そこも探させる
+pub fn beside(program: &Path) -> Command {
+    let mut command = quiet(program);
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let near = program.parent().map(Path::to_path_buf).into_iter().chain(std::env::split_paths(&path));
+    if let Ok(path) = std::env::join_paths(near) {
+        command.env("PATH", path);
+    }
+    command
+}
+
+/// 終わり方だけを見る。出てくる文字には本人のメールアドレスなどがあるので、受け取らない
+fn code(command: &mut Command) -> Option<i32> {
+    let status = command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
+    status.ok().and_then(|s| s.code())
+}
+
+/// ログインしていれば0で終わる
+fn state_here(program: &Path) -> AiState {
+    match code(beside(program).args(["auth", "status"])) {
+        Some(0) => AiState::Ready,
+        Some(_) => AiState::LoggedOut,
+        None => AiState::Missing,
+    }
+}
+
+fn state_in_wsl() -> AiState {
+    if !cfg!(windows) {
+        return AiState::Missing;
+    }
+    // WSLがないときの終わり方と区別できるように、番号を決めておく
+    let look = "export PATH=\"$HOME/.local/bin:$PATH\"; command -v claude || exit 40; claude auth status || exit 41";
+    match code(quiet("wsl.exe").args(["-e", "bash", "-lc", look])) {
+        Some(0) => AiState::Ready,
+        Some(41) => AiState::LoggedOut,
+        _ => AiState::Missing,
+    }
 }
 
 /// Windowsのファイルの場所を、WSLの中での場所にする

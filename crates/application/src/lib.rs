@@ -10,6 +10,7 @@
 //! 2つ以上使うときは `impl A + B + ?Sized` で並べる。並べていないものには触れない。
 
 mod account;
+mod ai;
 mod assistant;
 mod backup;
 mod chat;
@@ -29,10 +30,12 @@ mod text;
 mod theme;
 
 pub use account::AccountInput;
+pub use ai::{ChosenAi, ChosenAiRepository};
 pub use assistant::{AI_GUIDE, Assistant};
 pub use backup::{Backup, BackupStore, Glance};
 pub use chat::{
-    Ai, ChatQueryService, ChatSummary, ChatView, ChatsQueryService, DraftedView, Heard, Paper, PaperKind, Prompt,
+    Ai, AiState, ChatQueryService, ChatSummary, ChatView, ChatsQueryService, DraftedView, Heard, Paper, PaperKind,
+    Prompt,
 };
 pub use closing::Change;
 pub use domain::{
@@ -78,6 +81,7 @@ pub trait Store:
     + ChatRepository
     + SourceRepository
     + ThemeRepository
+    + ChosenAiRepository
     + BackupStore
     + EntriesQueryService
     + HistoryQueryService
@@ -106,6 +110,7 @@ impl<T> Store for T where
         + ChatRepository
         + SourceRepository
         + ThemeRepository
+        + ChosenAiRepository
         + BackupStore
         + EntriesQueryService
         + HistoryQueryService

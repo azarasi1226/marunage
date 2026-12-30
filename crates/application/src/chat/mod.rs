@@ -7,7 +7,7 @@ mod hear_ai;
 mod open_chat;
 mod remove_chat;
 mod rename_chat;
-pub use ai::{Ai, Heard, Paper, PaperKind, Prompt};
+pub use ai::{Ai, AiState, Heard, Paper, PaperKind, Prompt};
 pub(crate) use ask_ai::ask_ai;
 pub(crate) use chats::chats;
 pub use chats::{ChatSummary, ChatsQueryService};

@@ -1,8 +1,8 @@
 use super::{
     listener::Listener,
-    place::{Place, in_wsl, quiet},
+    place::{Place, beside, in_wsl, quiet},
 };
-use application::{Ai, Error, Heard, PaperKind, Prompt, Result};
+use application::{Ai, AiState, Error, Heard, PaperKind, Prompt, Result};
 use base64::{Engine, prelude::BASE64_STANDARD};
 use serde_json::json;
 use std::{
@@ -108,13 +108,7 @@ impl ClaudeCode {
         let args = ARGS.iter().chain(WITH_PAPER.iter().filter(|_| prompt.paper.is_some())).chain(&GUIDE);
         let mut command = match place {
             Place::Here(program) => {
-                let mut c = quiet(program);
-                // Claude Codeが、隣にあるNode.jsで動く入れ方もある
-                let path = std::env::var_os("PATH").unwrap_or_default();
-                let near = program.parent().map(Path::to_path_buf).into_iter().chain(std::env::split_paths(&path));
-                if let Ok(path) = std::env::join_paths(near) {
-                    c.env("PATH", path);
-                }
+                let mut c = beside(program);
                 c.args(args).current_dir(folder);
                 c
             }
@@ -136,11 +130,10 @@ impl Ai for ClaudeCode {
         "Claude"
     }
 
-    fn find(&self) -> bool {
-        let found = Place::find();
-        let ready = found.is_some();
-        *self.place.lock().unwrap_or_else(PoisonError::into_inner) = found;
-        ready
+    fn check(&self) -> AiState {
+        let (place, state) = Place::find();
+        *self.place.lock().unwrap_or_else(PoisonError::into_inner) = place;
+        state
     }
 
     fn ask(&self, prompt: &Prompt, stop: &AtomicBool, hear: &mut dyn FnMut(Heard)) -> Result<()> {

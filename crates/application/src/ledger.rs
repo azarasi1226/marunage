@@ -1,11 +1,11 @@
 //! 画面から呼ぶ窓口。保存先をユースケースに渡すだけで、処理は書かない。
 //! 機能の説明は、同じ名前のファイルにある。
 use crate::{
-    Accent, Account, AccountId, AccountInput, Backup, Books, Change, ChatSummary, ChatView, Date, Double, Draft,
-    DraftSet, EntryInput, EntryNo, EntryView, Filter, Found, Glance, Kind, Message, Mistakes, Month, Opening, Posting,
-    Printout, Prompt, Ratio, ReadJob, Recurring, RecurringKey, Recurrings, Result, Rev, SortJob, Sorted, Source,
-    SourceFile, SourceView, Store, Theme, Typo, account, backup, chat, closing, draft, entry, mistake, opening, ratio,
-    recurring, report, source, stock, sync, theme,
+    Accent, Account, AccountId, AccountInput, Backup, Books, Change, ChatSummary, ChatView, ChosenAi, Date, Double,
+    Draft, DraftSet, EntryInput, EntryNo, EntryView, Filter, Found, Glance, Kind, Message, Mistakes, Month, Opening,
+    Posting, Printout, Prompt, Ratio, ReadJob, Recurring, RecurringKey, Recurrings, Result, Rev, SortJob, Sorted,
+    Source, SourceFile, SourceView, Store, Theme, Typo, account, ai, backup, chat, closing, draft, entry, mistake,
+    opening, ratio, recurring, report, source, stock, sync, theme,
 };
 use std::path::{Path, PathBuf};
 
@@ -325,6 +325,16 @@ impl Ledger {
 
     pub fn outside_changes(&self) -> Result<i64> {
         sync::outside_changes(&*self.store)
+    }
+
+    // 使うAI
+
+    pub fn saved_ai(&self) -> Result<ChosenAi> {
+        ai::saved_ai(&*self.store)
+    }
+
+    pub fn set_ai(&mut self, ai: ChosenAi) -> Result<()> {
+        ai::set_ai(&mut *self.store, ai)
     }
 
     // 画面の配色

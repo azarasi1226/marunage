@@ -44,6 +44,8 @@ pub enum Error {
     BadStock,
     /// 開始残高に入れられない科目
     NotOpening,
+    /// 仕訳のある年より後から使い始めようとした。中身は一番古い仕訳の年
+    StartTooLate(u16),
     /// 開始残高に、同じ科目が2つある。中身は科目の名前
     SameAccount(String),
     /// 締めた年を変えようとした
@@ -135,6 +137,7 @@ impl fmt::Display for Error {
             Self::BadPercent => write!(f, "割合は0から100までの数字で入れてください"),
             Self::BadStock => write!(f, "在庫は0円以上の整数で入れてください"),
             Self::NotOpening => write!(f, "開始残高に入れるのは、資産と負債の科目だけです"),
+            Self::StartTooLate(year) => write!(f, "{year}年の仕訳があるので、それより後からは始められません"),
             Self::SameAccount(name) => write!(f, "「{name}」が2つあります"),
             Self::EmptyName => write!(f, "名前を入れてください"),
             Self::TooLong(what, max) => write!(f, "{what}は{max}文字までです。短くしてください"),

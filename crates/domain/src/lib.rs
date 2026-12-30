@@ -40,7 +40,7 @@ pub use entry::{Action, Entry, EntryBody, EntryNo, EntryRepository, Line, Partne
 pub use error::{Error, Result};
 pub use mistake::{Booked, Distinct, DistinctRepository, Double, Typo, find_doubles, find_typos};
 pub use month::Month;
-pub use opening::{OpeningBalance, OpeningRepository};
+pub use opening::{OpeningBalance, OpeningRepository, StartYear};
 pub use ratio::{BusinessRatio, Ratio, RatioRepository};
 pub use reason::Reason;
 pub use recurring::{Happened, MonthState, Recurring, RecurringKey, Watch, WatchRepository, find_recurring};

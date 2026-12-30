@@ -1,12 +1,16 @@
 // 設定の「開始残高」
 import { AccountData, AccountSelect } from "accounts.slint";
 import { AmountEdit } from "amount.slint";
-import { Label, Row, SaveButtons, Sub, Theme, Yen } from "parts.slint";
+import { Center, Label, Row, SaveButtons, Sub, Theme, Yen } from "parts.slint";
+import { Select } from "select.slint";
 import { Leg } from "split.slint";
 
 export global OpeningData {
     in-out property <[Leg]> rows;
-    in-out property <int> year;
+    in-out property <int> year; // 使い始める年
+    in-out property <[string]> years; // 選べる年。新しい順
+    in-out property <int> at; // years の何番目か
+    callback pick(int); // 使い始める年を変える。金額は空にする
     in-out property <string> capital;
     in-out property <bool> dirty;
     in-out property <string> error;
@@ -27,7 +31,20 @@ component AmountRow inherits Row {
 export component OpeningSettings inherits VerticalLayout {
     spacing: 14px;
     VerticalLayout {
-        Row { head: true; Sub { text: OpeningData.year + "年1月1日の残高"; } }
+        Row {
+            head: true;
+            min-height: 48px;
+            if OpeningData.years.length > 1: Center {
+                Select {
+                    width: 100px;
+                    label: "使い始める年";
+                    names: OpeningData.years;
+                    current: OpeningData.at;
+                    chosen(i) => { OpeningData.pick(i); }
+                }
+            }
+            Sub { text: (OpeningData.years.length > 1 ? "" : OpeningData.year + "年") + "1月1日の残高"; }
+        }
         for item[i] in OpeningData.rows: AmountRow { at: i; item: item; }
         Row {
             Label { text: "元入金(自動で計算)"; font-weight: 700; horizontal-stretch: 1; }

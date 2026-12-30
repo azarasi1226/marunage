@@ -247,6 +247,10 @@ impl Ledger {
         opening::set_opening(&mut *self.store, input)
     }
 
+    pub fn start_choices(&self, today: Date) -> Result<Vec<u16>> {
+        opening::start_choices(&*self.store, today.year())
+    }
+
     pub fn start_year(&self) -> Result<Option<u16>> {
         opening::start_year(&*self.store)
     }

@@ -1,14 +1,16 @@
 //! 使い始めの残高。
-use crate::{AccountId, Error, OpeningRepository, Result, Rev};
-use domain::{Amount, Entry, text::half_width};
+use crate::{AccountId, ClosingRepository, Error, OpeningRepository, Result, Rev};
+use domain::{Amount, Entry, StartYear, text::half_width};
 
 mod opening_capital;
 mod saved_opening;
 mod set_opening;
+mod start_choices;
 mod start_year;
 pub(crate) use opening_capital::opening_capital;
 pub(crate) use saved_opening::saved_opening;
 pub(crate) use set_opening::set_opening;
+pub(crate) use start_choices::start_choices;
 pub use start_year::FirstYearQueryService;
 pub(crate) use start_year::start_year;
 
@@ -25,6 +27,11 @@ pub struct Opening {
 /// 今の開始残高。消してあれば `None`
 pub(crate) fn opening_entry(store: &(impl OpeningRepository + ?Sized)) -> Result<Option<Entry>> {
     Ok(store.opening()?.filter(|e| !e.deleted))
+}
+
+/// 使い始める年を変えるための、今のようす
+fn start(store: &(impl OpeningRepository + FirstYearQueryService + ClosingRepository + ?Sized)) -> Result<StartYear> {
+    Ok(StartYear { now: start_year(store)?, first: store.first_year()?, through: store.closed_through()? })
 }
 
 impl Opening {

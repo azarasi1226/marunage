@@ -1,5 +1,5 @@
 //! 設定の、開始残高。
-use super::{App, list, yen};
+use super::{App, list, year, yen};
 use crate::ui::{AppWindow, Leg, OpeningData};
 use application::{AccountId, Opening, Result, Rev, format_yen, read_yen};
 use slint::{ComponentHandle, Model};
@@ -9,6 +9,8 @@ use std::rc::Rc;
 pub struct Desk {
     /// 見ている版
     rev: Option<Rev>,
+    /// 選べる年。新しい順
+    years: Vec<u16>,
 }
 
 pub fn show(app: &App, window: &AppWindow) -> Result<()> {
@@ -27,7 +29,12 @@ pub fn show(app: &App, window: &AppWindow) -> Result<()> {
         rows = ["現金", "普通預金", "売掛金", "未払金"].map(blank).into_iter().filter(|l| l.account >= 0).collect();
     }
     let start = ledger.start_year()?.unwrap_or(app.year.get());
-    data.set_year(if saved.items.is_empty() { start } else { saved.year }.into());
+    let year = if saved.items.is_empty() { start } else { saved.year };
+    let years = ledger.start_choices(app.today)?;
+    data.set_years(list(years.iter().map(|y| format!("{y}年").into())));
+    data.set_at(years.iter().position(|y| *y == year).map_or(-1, |i| i as i32));
+    app.opening.borrow_mut().years = years;
+    data.set_year(year.into());
     data.set_rows(list(rows));
     data.set_dirty(false);
     data.set_error("".into());
@@ -68,6 +75,24 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
         });
     });
     let a = app.clone();
+    data.on_pick(move |i| {
+        a.with(|window| {
+            let data = window.global::<OpeningData>();
+            let Some(year) = a.opening.borrow().years.get(i as usize).copied() else { return };
+            if data.get_year() == i32::from(year) {
+                return;
+            }
+            // 前の年の金額が、選んだ年の残高として残らないようにする
+            let blank = |l: Leg| Leg { amount: "".into(), ..l };
+            data.set_rows(list(data.get_rows().iter().map(blank).collect::<Vec<_>>()));
+            data.set_year(year.into());
+            data.set_at(i);
+            data.set_dirty(true);
+            data.set_error("".into());
+            capital(&a, &data);
+        });
+    });
+    let a = app.clone();
     data.on_add(move |account| {
         a.with(|window| {
             let data = window.global::<OpeningData>();
@@ -92,7 +117,11 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
             let data = window.global::<OpeningData>();
             let saved = a.ledger.borrow_mut().set_opening(&input(&a, &data));
             match saved {
-                Ok(()) => a.reload(true),
+                Ok(()) => {
+                    // 使い始めより前の年を見ていたら、使い始めの年に移る
+                    let start = data.get_year() as u16;
+                    if a.year.get() < start { year::turn(&a, start) } else { a.reload(true) }
+                }
                 Err(e) => data.set_error(e.to_string().into()),
             }
         });

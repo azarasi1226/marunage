@@ -60,6 +60,7 @@ td ul{margin:0;padding-left:1.2em}
 <h2>計算</h2>
 <div class="scroll"><table><thead><tr><th>計算</th><th>内容</th></tr></thead><tbody>
 <tr><td>科目の一覧 <code>Chart</code></td><td>名前の重なりと、選べる決算書の行を確かめる</td></tr>
+<tr><td>使い始める年 <code>StartYear</code></td><td>選べる年を出す。7年前まで。仕訳のある年より後と、締めたあとは選べない</td></tr>
 <tr><td>1年分の計算 <code>Year</code></td><td>年末の残高、翌年に移す残高、利益を出す</td></tr>
 <tr><td>自動の仕訳 <code>AutoEntry</code></td><td>開始残高、繰り越し、年初の在庫、年末の在庫、家事按分の5種類(<code>AutoKind</code>)。明細は<code>AutoLine</code></td></tr>
 <tr><td>明細のまとまり <code>SourceGroup</code></td><td>数字や記号を除いた内容と、出金か入金かが同じ行をまとめる。領収書は1枚ずつ</td></tr>
@@ -73,7 +74,7 @@ td ul{margin:0;padding-left:1.2em}
 <tr><td><code>EntryRepository</code></td><td><code>find_entry</code> 番号で取り出す、<code>append</code> 版を足す</td></tr>
 <tr><td><code>DraftRepository</code></td><td><code>add_drafts</code> 足す、<code>edit_drafts</code> 直す、<code>rename_drafts</code> 題名を変える、<code>approve</code> 承認して仕訳にする、<code>reject</code> 却下する、<code>settle</code> 二重ではないと決める</td></tr>
 <tr><td><code>AccountRepository</code></td><td><code>accounts</code> 全部取り出す、<code>places</code> 決算書の行を取り出す、<code>add_account</code> 新しい科目(<code>NewAccount</code>)を足す、<code>save_account</code> 直す、<code>delete_account</code> 消す</td></tr>
-<tr><td><code>OpeningRepository</code></td><td><code>opening</code> 取り出す。保存は<code>EntryRepository</code>の<code>append</code></td></tr>
+<tr><td><code>OpeningRepository</code></td><td><code>opening</code> 取り出す、<code>chosen_start</code> 選んだ使い始めの年を取り出す、<code>choose_start</code> 年を決める。残高の保存は<code>EntryRepository</code>の<code>append</code></td></tr>
 <tr><td><code>RatioRepository</code></td><td><code>ratios</code> その年の割合を取り出す、<code>set_ratio</code> 決める</td></tr>
 <tr><td><code>StockRepository</code></td><td><code>stock</code> その年の在庫を取り出す、<code>set_stock</code> 決める</td></tr>
 <tr><td><code>WatchRepository</code></td><td><code>watch</code> 決めたことを取り出す、<code>hidden</code> 出さないものの一覧、<code>set_watch</code> 決める</td></tr>

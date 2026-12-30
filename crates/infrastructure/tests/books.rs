@@ -235,6 +235,34 @@ fn opening_can_be_fixed_cleared_and_set_again() {
 }
 
 #[test]
+fn books_can_start_in_a_past_year() {
+    let mut l = new();
+    let today = Date::new(2027, 5, 1).unwrap();
+    assert_eq!(l.start_choices(today).unwrap(), (2020..=2027).rev().collect::<Vec<_>>());
+    // 残高が1つもなくても、選んだ年は残る
+    open(&mut l, 0, 2022, &[]).unwrap();
+    assert_eq!((l.start_year().unwrap(), l.saved_opening().unwrap()), (Some(2022), Opening::default()));
+    // 仕訳を入れるまでは、どちらにも変えられる
+    open(&mut l, 0, 2027, &[("普通預金", "100")]).unwrap();
+    open(&mut l, 1, 2024, &[("普通預金", "500")]).unwrap();
+    put(&mut l, 2024, "4/1", "普通預金 / 売上", 1000);
+    // 仕訳のある年より後からは始められず、何も変わらない
+    assert_eq!(l.start_choices(today).unwrap(), [2024, 2023, 2022, 2021, 2020]);
+    assert_eq!(open(&mut l, 2, 2025, &[("普通預金", "9")]), Err(Error::StartTooLate(2024)));
+    assert_eq!(open(&mut l, 2, 2025, &[]), Err(Error::StartTooLate(2024)));
+    assert_eq!(l.entries(2024).unwrap().len(), 1);
+    // さかのぼると、そこから順につながる
+    open(&mut l, 2, 2022, &[("普通預金", "300")]).unwrap();
+    put(&mut l, 2023, "4/1", "普通預金 / 売上", 20);
+    assert_eq!([2022, 2023, 2024, 2025].map(|y| of(&l, y, "普通預金").0), [300, 300, 320, 1320]);
+    balanced(&l, 2025);
+    // 締めたら変えられない
+    l.close(2022, later()).unwrap();
+    assert_eq!(l.start_choices(today).unwrap(), [2022]);
+    assert_eq!(open(&mut l, 3, 2021, &[]), Err(Error::Closed(2022)));
+}
+
+#[test]
 fn opening_is_not_an_ordinary_entry() {
     let mut l = new();
     open(&mut l, 0, 2027, &[("普通預金", "100")]).unwrap();

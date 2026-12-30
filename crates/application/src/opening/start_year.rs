@@ -10,6 +10,7 @@ pub trait FirstYearQueryService {
 pub fn start_year(store: &(impl OpeningRepository + FirstYearQueryService + ?Sized)) -> Result<Option<u16>> {
     match opening_entry(store)? {
         Some(e) => Ok(Some(e.body.date().year())),
-        None => store.first_year(),
+        // 残高がなければ、選んだ年。それより古い仕訳があれば、その年
+        None => Ok(store.chosen_start()?.into_iter().chain(store.first_year()?).min()),
     }
 }

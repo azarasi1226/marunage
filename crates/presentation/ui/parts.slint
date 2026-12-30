@@ -1,5 +1,5 @@
 // 色と、画面で使い回す部品
-import { Palette, LineEdit as PlainEdit } from "std-widgets.slint";
+import { Palette } from "std-widgets.slint";
 
 export global Theme {
     // 0=PCの配色に合わせる 1=ライト 2=ダーク
@@ -82,34 +82,92 @@ export component Line inherits Rectangle { height: 1px; background: Theme.line; 
 // 借方と貸方の間の縦線
 export component Divider inherits Rectangle { width: 1px; background: Theme.line; }
 
-// 1行の入力欄。標準の欄の下線はOSの色なので、上から塗る
+// 文字を打つところ。Slintは、日本語の変換中の文字にも、選んだ文字と同じ色を付ける。
+// 選んだように見えないように、変換中はうすくする
+export component Typing inherits TextInput {
+    color: Theme.ink;
+    selection-foreground-color: Theme.ink;
+    selection-background-color: Theme.accent.with-alpha(self.preedit-text == "" ? 0.35 : 0.12);
+}
+
+// 1行の入力欄。標準の欄は、選んだ文字と下線の色を変えられないので使わない
 export component LineEdit inherits Rectangle {
-    in-out property <string> text <=> edit.text;
-    in property <string> label <=> edit.accessible-label; // 読み上げに使う
-    in property <string> placeholder-text <=> edit.placeholder-text;
-    in property <TextHorizontalAlignment> horizontal-alignment <=> edit.horizontal-alignment;
-    in property <bool> enabled <=> edit.enabled;
-    out property <bool> has-focus <=> edit.has-focus;
+    in-out property <string> text <=> input.text;
+    in property <string> label <=> input.accessible-label; // 読み上げに使う
+    in property <string> placeholder-text;
+    in property <TextHorizontalAlignment> horizontal-alignment <=> input.horizontal-alignment;
+    in property <bool> enabled: true;
+    out property <bool> has-focus <=> input.has-focus;
     in property <bool> needed; // 入れないと先に進めない
     callback edited(string);
     callback accepted(string);
     callback key-pressed(KeyEvent) -> EventResult;
-    public function select-all() { edit.select-all(); }
-    public function select(from: int, to: int) { edit.set-selection-offsets(from, to); }
+    public function select-all() { input.select-all(); }
+    public function select(from: int, to: int) { input.set-selection-offsets(from, to); }
     vertical-stretch: 0;
     horizontal-stretch: 1;
-    min-width: edit.min-width;
-    min-height: edit.min-height;
-    forward-focus: edit;
-    edit := PlainEdit {
-        width: 100%;
-        height: 100%;
-        edited(t) => { root.edited(t); }
-        accepted(t) => { root.accepted(t); }
-        key-pressed(e) => { return root.key-pressed(e); }
+    min-width: 160px;
+    min-height: 32px;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: Palette.border;
+    background: has-focus ? Theme.page : Palette.control-background;
+    forward-focus: input;
+    // 全部消すボタン。日付や金額の狭い欄では、文字が隠れるので出さない
+    property <bool> clearable: has-focus && enabled && text != "" && root.width > 160px;
+    view := Rectangle {
+        x: 12px;
+        width: parent.width - 24px - (root.clearable ? 20px : 0px);
+        clip: true;
+        if root.text == "" && input.preedit-text == "": Text {
+            width: 100%;
+            height: 100%;
+            text: root.placeholder-text;
+            color: Theme.sub;
+            horizontal-alignment: root.horizontal-alignment;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+        ContextMenuArea {
+            enabled: root.enabled;
+            Menu {
+                MenuItem { title: "元に戻す"; activated => { input.undo(); } }
+                MenuItem { title: "やり直す"; activated => { input.redo(); } }
+                MenuSeparator { }
+                MenuItem { title: "切り取り"; enabled: input.has-selection; activated => { input.cut(); } }
+                MenuItem { title: "コピー"; enabled: input.has-selection; activated => { input.copy(); } }
+                MenuItem { title: "貼り付け"; activated => { input.paste(); } }
+                MenuItem { title: "すべて選ぶ"; enabled: root.text != ""; activated => { input.select-all(); } }
+            }
+            input := Typing {
+                // 長い文字は、カーソルが見えるように横へ送る
+                property <length> slide;
+                x: min(0px, max(view.width - self.width - self.text-cursor-width, self.slide));
+                width: max(view.width - self.text-cursor-width, self.preferred-width);
+                height: 100%;
+                enabled: root.enabled;
+                color: root.enabled ? Theme.ink : Theme.sub;
+                single-line: true;
+                vertical-alignment: center;
+                accessible-placeholder-text: root.placeholder-text;
+                cursor-position-changed(at) => {
+                    if at.x + self.slide < 0px { self.slide = -at.x; }
+                    if at.x + self.slide > view.width - self.text-cursor-width { self.slide = view.width - at.x - self.text-cursor-width; }
+                }
+                edited => { root.edited(self.text); }
+                accepted => { root.accepted(self.text); }
+                key-pressed(e) => { return root.key-pressed(e); }
+            }
+        }
+    }
+    if root.clearable: Rectangle {
+        x: parent.width - 28px;
+        width: 16px;
+        Path { width: 9px; height: 9px; viewbox-width: 10; viewbox-height: 10; commands: "M 0 0 L 10 10 M 10 0 L 0 10"; stroke: Theme.ink; stroke-width: 1px; }
+        TouchArea { mouse-cursor: pointer; clicked => { input.text = ""; root.edited(""); input.focus(); } }
     }
     if root.needed: Rectangle { border-radius: 4px; border-width: 2px; border-color: Theme.need; }
-    if edit.has-focus: Rectangle { x: 4px; y: parent.height - 2px; width: parent.width - 8px; height: 2px; border-radius: 1px; background: Theme.accent; }
+    if input.has-focus: Rectangle { x: 4px; y: parent.height - 2px; width: parent.width - 8px; height: 2px; border-radius: 1px; background: Theme.accent; }
 }
 
 // まだやることの数。終わったものの数には使わない
@@ -376,10 +434,9 @@ export component Rename inherits Rectangle {
     border-color: Theme.accent;
     background: Theme.page;
     clip: true;
-    input := TextInput {
+    input := Typing {
         x: 7px;
         width: parent.width - 14px;
-        color: Theme.ink;
         font-size: 14px;
         font-weight: 700;
         single-line: true;

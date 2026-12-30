@@ -2,7 +2,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { AiData } from "ai.slint";
 import { Data } from "data.slint";
-import { Button, Dialog, DialogButtons, Label, Line, Rename, Sub, Theme } from "parts.slint";
+import { Button, Dialog, DialogButtons, Label, Line, Rename, Sub, Theme, Typing } from "parts.slint";
 import { ReviewData } from "review.slint";
 
 // 前のチャット。waiting=作った下書きのうち、承認待ちの件数
@@ -128,10 +128,9 @@ component Composer inherits Rectangle {
             height: clamp(input.preferred-height, 44px, 132px);
             content-height: max(self.height, input.preferred-height);
             interactive: false;
-            input := TextInput {
+            input := Typing {
                 width: view.width;
                 height: view.content-height;
-                color: Theme.ink;
                 wrap: word-wrap;
                 single-line: false;
                 text <=> ChatData.asking;

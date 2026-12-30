@@ -1,5 +1,5 @@
 //! 帳簿と決算書。金額は保存せず、毎回仕訳から計算する。
-use crate::{Account, AccountId, AutoKind, LineView, Place};
+use crate::{Account, AccountId, AutoKind, LineView, Place, Side};
 use domain::{BusinessRatio, Stock};
 use std::collections::BTreeSet;
 
@@ -42,7 +42,8 @@ impl AutoEntryView {
     pub fn name(&self) -> String {
         match self.kind {
             AutoKind::Share => {
-                let cost = self.lines.iter().find(|l| l.account_name != "事業主貸").map_or("", |l| &l.account_name);
+                // 借方は事業主貸、貸方は費用の科目
+                let cost = self.lines.iter().find(|l| l.side == Side::Credit).map_or("", |l| &l.account_name);
                 format!("{cost}の私用分")
             }
             AutoKind::OpeningStock => "年初の在庫を費用へ".into(),
@@ -81,9 +82,10 @@ pub struct Books {
 /// まとめの1行。1つの科目に当たる
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Item {
+    pub account_id: AccountId,
     pub name: String,
-    /// 用紙での行の名前。科目の名前のまま載せるなら `None`
-    pub line: Option<String>,
+    /// 決算書での場所
+    pub place: Place,
     pub opening: i64,
     pub amount: i64,
 }
@@ -95,14 +97,14 @@ pub struct Section {
     pub amount: i64,
 }
 
-fn section<'a>(places: &[Place], rows: impl Iterator<Item = (&'a Balance, i64)>) -> Section {
+fn section<'a>(rows: impl Iterator<Item = (&'a Balance, i64)>) -> Section {
     let mut s = Section::default();
     for (b, sign) in rows {
-        let line = places.iter().find(|p| p.id == b.account.place).and_then(|p| p.name.clone());
         let (opening, amount) = (sign * b.opening, sign * b.amount);
         s.opening += opening;
         s.amount += amount;
-        s.items.push(Item { name: b.account.name.to_string(), line, opening, amount });
+        let Account { id, name, place, .. } = &b.account;
+        s.items.push(Item { account_id: *id, name: name.to_string(), place: *place, opening, amount });
     }
     s
 }

@@ -1,7 +1,7 @@
 //! 帳簿と決算書。
 use super::{App, day, journal, list, yen};
-use crate::ui::{AppWindow, BooksData, Figure, Holding, Part, Posting};
-use application::{Books, Item, Result, Section, month_of};
+use crate::ui::{self, AppWindow, BooksData, Figure, Holding, Posting};
+use application::{Books, Item, Part, Place, Result, Section, Standard, month_of};
 use slint::{ComponentHandle, SharedString};
 use std::{collections::BTreeSet, rc::Rc};
 
@@ -23,20 +23,21 @@ fn amount(n: i64) -> SharedString {
 }
 
 fn figure(name: &str, n: i64) -> Figure {
-    Figure { name: name.into(), amount: yen(n), value: n as f32, ..Default::default() }
+    Figure { name: name.into(), amount: yen(n), value: n as f32, account: -1, ..Default::default() }
 }
 
 /// 用紙での名前。画面の名前と同じなら出さない
 fn formal(item: &Item, name: &str) -> SharedString {
-    item.line.as_deref().filter(|l| *l != name).unwrap_or_default().into()
+    item.place.name().filter(|l| *l != name).unwrap_or_default().into()
 }
 
-fn part(name: &str, s: &Section, rows: Vec<Holding>, more: i64) -> Part {
-    Part { name: name.into(), opening: yen(s.opening), amount: yen(s.amount + more), rows: list(rows) }
+fn part(part: Part, s: &Section, rows: Vec<Holding>, more: i64) -> ui::Part {
+    ui::Part { name: part.name().into(), opening: yen(s.opening), amount: yen(s.amount + more), rows: list(rows) }
 }
 
-fn holdings(s: &Section) -> Vec<Holding> {
+fn holdings(app: &App, s: &Section) -> Vec<Holding> {
     let row = |i: &Item| Holding {
+        account: app.index(i.account_id),
         name: (&i.name).into(),
         formal: formal(i, &i.name),
         opening: amount(i.opening),
@@ -48,52 +49,61 @@ fn holdings(s: &Section) -> Vec<Holding> {
 pub fn show(app: &App, window: &AppWindow) -> Result<()> {
     let data = window.global::<BooksData>();
     let books = &app.books.borrow().now;
-    let p = books.profit_statement(&app.places);
-    data.set_ledger(app.index_of("普通預金"));
-    data.set_sales(figure("売上", p.sales.amount));
+    let p = books.profit_statement();
+    data.set_ledger(app.index_of(Standard::Savings));
+    data.set_sales(Figure { account: app.index_of(Standard::Sales), ..figure("売上", p.sales.amount) });
     data.set_cost(figure("経費", p.costs.amount));
-    let cost = |i: &Item| Figure { formal: formal(i, &i.name), ..figure(&i.name, i.amount) };
+    let cost =
+        |i: &Item| Figure { account: app.index(i.account_id), formal: formal(i, &i.name), ..figure(&i.name, i.amount) };
     data.set_costs(list(p.costs.items.iter().map(cost)));
     // 在庫のほうが多いと、引かずに足すことになる
     data.set_goods(Figure { amount: yen(p.goods.amount.abs()), ..figure("売上原価", p.goods.amount) });
     data.set_uses_stock(p.uses_stock);
     let closed = app.closed()?;
     let goods = |i: &Item| {
-        let name = match i.line.as_deref() {
-            Some("期首商品棚卸高") => "年初の在庫",
-            Some("期末商品棚卸高") => "年末の在庫",
-            _ => &i.name,
+        // 在庫の2行は自動の計算なので、押せなくてよい
+        let (name, account) = match i.place {
+            Place::OpeningStock => ("年初の在庫", -1),
+            Place::ClosingStock => ("年末の在庫", -1),
+            _ => (i.name.as_str(), app.index(i.account_id)),
         };
         let sign = if i.amount < 0 { "−" } else { "+" };
-        Figure { sign: sign.into(), formal: formal(i, name), ..figure(name, i.amount.abs()) }
+        Figure { account, sign: sign.into(), formal: formal(i, name), ..figure(name, i.amount.abs()) }
     };
-    let (last, parts): (Vec<_>, Vec<_>) =
-        p.goods.items.iter().partition(|i| i.line.as_deref() == Some("期末商品棚卸高"));
+    let (last, parts): (Vec<_>, Vec<_>) = p.goods.items.iter().partition(|i| i.place == Place::ClosingStock);
     let mut parts: Vec<Figure> = parts.into_iter().map(goods).collect();
     if p.uses_stock && (!closed || books.stock.is_some()) {
         // 0円でも、まだ入れていなくても、入れる欄を出す
         let amount = books.stock.map(|n| yen(n.yen())).unwrap_or_default();
-        let blank = Figure { name: "年末の在庫".into(), sign: "−".into(), amount, ..Default::default() };
+        let blank =
+            Figure { name: "年末の在庫".into(), sign: "−".into(), amount, account: -1, ..Default::default() };
         let last = last.into_iter().map(goods).next();
-        parts.push(Figure { edit: !closed, formal: "期末商品棚卸高".into(), ..last.unwrap_or(blank) });
+        parts.push(Figure { edit: !closed, formal: Standard::ClosingStock.name().into(), ..last.unwrap_or(blank) });
     }
     data.set_goods_parts(list(parts));
     data.set_stock_error("".into());
-    data.set_family(figure("専従者給与", p.family.amount));
-    data.set_reserve(Figure { amount: yen(p.reserve.amount.abs()), ..figure("貸倒引当金", p.reserve.amount) });
+    let family = Standard::Family;
+    data.set_family(Figure { account: app.index_of(family), ..figure(family.name(), p.family.amount) });
+    let reserve = Standard::Reserve;
+    data.set_reserve(Figure {
+        account: app.index_of(reserve),
+        amount: yen(p.reserve.amount.abs()),
+        ..figure(reserve.name(), p.reserve.amount)
+    });
     data.set_gain(figure("利益", books.profit));
 
-    let b = books.balance_sheet(&app.places);
-    data.set_assets(part("資産の部", &b.assets, holdings(&b.assets), 0));
-    data.set_debts(part("負債の部", &b.debts, holdings(&b.debts), 0));
-    let mut own = holdings(&b.capital);
+    let b = books.balance_sheet();
+    data.set_assets(part(Part::Assets, &b.assets, holdings(app, &b.assets), 0));
+    data.set_debts(part(Part::Debts, &b.debts, holdings(app, &b.debts), 0));
+    let mut own = holdings(app, &b.capital);
     own.push(Holding {
+        account: -1,
         name: "今年の利益".into(),
         formal: "青色申告特別控除前の所得金額".into(),
         amount: yen(books.profit),
         ..Default::default()
     });
-    data.set_capital(part("資本の部", &b.capital, own, books.profit));
+    data.set_capital(part(Part::Capital, &b.capital, own, books.profit));
     Ok(())
 }
 
@@ -147,11 +157,6 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
     data.on_postings(move |account, month| {
         a.watch();
         list(postings(&a, account, month))
-    });
-    let a = app.clone();
-    data.on_find_account(move |name| {
-        a.watch();
-        a.index_of(&name)
     });
     let a = app.clone();
     data.on_set_stock(move |text| {

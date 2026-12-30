@@ -38,8 +38,9 @@ pub use closing::Change;
 pub use domain::{
     Account, AccountId, AccountRepository, Action, AutoKind, Booked, Chat, ChatRepository, ClosingRepository, Date,
     DistinctRepository, Double, Draft, DraftBody, DraftLine, DraftRepository, EntryNo, EntryRepository, Error, Kind,
-    Message, Month, MonthState, OpeningRepository, Place, Ratio, RatioRepository, Recurring, RecurringKey, Result, Rev,
-    Role, Side, Source, SourceKind, SourceRepository, Statement, StockRepository, Typo, WatchRepository, is_closed,
+    Message, Month, MonthState, OpeningBalance, OpeningRepository, Part, Place, Ratio, RatioRepository, Recurring,
+    RecurringKey, Result, Rev, Side, Source, SourceKind, SourceRepository, Standard, Statement, StockRepository, Typo,
+    WatchRepository, find_named, find_standard, guess_place, is_closed, places_for,
 };
 pub use draft::{DraftInput, DraftSet, DraftView, PendingQueryService, Proposal};
 pub use entry::{

@@ -1,8 +1,8 @@
 use super::{DATA, ask};
-use crate::{Account, AccountId, Ai, Error, Kind, Result, Role, SourceKind};
+use crate::{Account, AccountId, Ai, Error, Kind, Result, SourceKind, Standard};
 use domain::{
     Happened, NewDraft, NewDraftSet, Partner, Reason, Sorting, Source, SourceGroup, Summary, Title, find_account,
-    find_recurring, source_key, text::name_of,
+    find_named, find_recurring, source_key, text::name_of,
 };
 use serde::Deserialize;
 use std::{
@@ -22,14 +22,15 @@ pub struct PastItem {
     pub account_id: AccountId,
 }
 
+/// `{owner_draw}` のような所には、はじめからある科目の名前が入る
 const GUIDE: &str = r#"個人事業主の青色申告の帳簿です。{what}。それぞれの科目と摘要と取引先を、JSONだけで答えてください。
 {"items": [{"no": 1, "account": "科目", "summary": "摘要", "partner": "取引先", "reason": "理由"}]}
 - 全部の no に答えます。
 - account は、下の科目の一覧の名前をそのまま使います。過去の仕訳に同じ支払いがあれば、科目と摘要をそろえます。
 - 相手の名前が会社名などで違っていても、中身が同じ支払いなら、過去の摘要を一字も変えずに使います。
 - 相手の名前だけでは何のお金か分からないとき、「決まって来るもの」に、日にちと金額がほぼ同じで、相手の名前とも合うものが1つだけあれば、それと同じ支払いとみます。
-{unsure}- 事業と関係ないことが明らかな出金は「事業主貸」、入金は「事業主借」です。預金の利息は「事業主借」です。
-- 国民年金、国民健康保険、所得税、住民税は「事業主貸」です。
+{unsure}- 事業と関係ないことが明らかな出金は「{owner_draw}」、入金は「{owner_loan}」です。預金の利息は「{owner_loan}」です。
+- 国民年金、国民健康保険、所得税、住民税は「{owner_draw}」です。
 {rule}- 家事按分は年末に自動で計算されるので、考えなくて構いません。
 - summary は、何のお金かが分かる短い言葉。例: 電気代。店の名前しか分からなければ、読みやすくした店の名前。日付、番号、金額は入れません。
 - partner は、お金を払ったか受け取った相手の、読みやすい名前。例: トウキヨウガス なら 東京ガス。過去の仕訳に同じ相手がいれば、その書き方にそろえます。支店や店の番号は入れません。書かれていなければ、推測せず null にします。
@@ -38,14 +39,14 @@ const GUIDE: &str = r#"個人事業主の青色申告の帳簿です。{what}。
 const UNSURE: &str = "- 何を買ったか分からない店(通販、コンビニ、スーパーなど)や、迷うものは、推測せず account を null にします。本人が選びます。\n";
 
 const CARD: &str =
-    "- 銀行の明細にあるカードの引き落としは、「未払金」です。カードの利用は、カードの明細で経費にします。\n";
+    "- 銀行の明細にあるカードの引き落としは、「{payable}」です。カードの利用は、カードの明細で経費にします。\n";
 
 /// 個人の口座やカードの明細には、私用の支払いが混ざる
 const OWN: &str = "- この明細は、本人の個人の口座かカードです。事業の支払いと私用の支払いが混ざっています。
-- スーパー、コンビニ、外食、娯楽、病院、服、現金の引き出し、自分の口座への振替など、ふつうは私用のものは「事業主貸」にします。給料、還付、自分の口座からの振替など、事業の売上ではない入金は「事業主借」にします。
+- スーパー、コンビニ、外食、娯楽、病院、服、現金の引き出し、自分の口座への振替など、ふつうは私用のものは「{owner_draw}」にします。給料、還付、自分の口座からの振替など、事業の売上ではない入金は「{owner_loan}」にします。
 - 事業で使うことの多いもの(サーバー、ソフト、文具、家電、通販、交通、通信、電気、ガス、水道、家賃、駐車場、取引先らしい相手など)は、科目がはっきりすればその科目に、迷えば null にします。私用とは決めつけません。本人が選びます。
-- カードの引き落としは、過去の仕訳でカードの支払いを「未払金」にしていれば「未払金」、していなければ「事業主貸」です。
-- 取引先らしい相手からの入金は、過去の仕訳にそろえて「売上」か「売掛金」に、迷えば null にします。
+- カードの引き落としは、過去の仕訳でカードの支払いを「{payable}」にしていれば「{payable}」、していなければ「{owner_draw}」です。
+- 取引先らしい相手からの入金は、過去の仕訳にそろえて「{sales}」か「{receivables}」に、迷えば null にします。
 ";
 
 const RECEIPT: &str = "- 食事や食料品は、仕事の相手とのものか分からないので、account を null にします。\n- 領収書の summary は、買ったものを短く書きます。例: プリンターのインク、飲食代。何を買ったか分からなければ店の名前にします。店の名前は partner に書きます。\n";
@@ -132,8 +133,8 @@ impl SortJob {
     }
 
     fn read(&self, group: &SourceGroup, line: Option<&Line>) -> Result<Sorting> {
-        let account = line.and_then(|l| l.account.as_deref());
-        let account_id = self.accounts.iter().find(|a| account == Some(a.name.as_str())).map(|a| a.id);
+        let account_id =
+            line.and_then(|l| l.account.as_deref()).and_then(|name| find_named(&self.accounts, name)).map(|a| a.id);
         let said = |f: fn(&Line) -> Option<&String>| line.and_then(f).map_or("", |s| s.as_str());
         let summary = Summary::cut(said(|l| l.summary.as_ref()));
         Ok(Sorting {
@@ -158,7 +159,10 @@ impl SortJob {
             SourceKind::Statement if self.is_own() => ("", OWN.into()),
             _ => (UNSURE, format!("{CARD}{rule}")),
         };
-        let guide = GUIDE.replace("{what}", what).replace("{unsure}", unsure).replace("{rule}", &rule);
+        let mut guide = GUIDE.replace("{what}", what).replace("{unsure}", unsure).replace("{rule}", &rule);
+        for s in Standard::ALL {
+            guide = guide.replace(&format!("{{{}}}", s.code()), s.name());
+        }
         let mut text = format!("{guide}\n- {DATA}\n\n科目\n");
         if let (SourceKind::Statement, [source]) = (self.kind, &self.sources[..]) {
             text = format!("{guide}\n- {DATA}\n\nこの明細の口座: {}\n\n科目\n", self.wallet_name(source));
@@ -195,7 +199,7 @@ impl SortJob {
 
     /// 個人の口座やカードの明細か
     fn is_own(&self) -> bool {
-        let own = |id| find_account(&self.accounts, id).is_ok_and(|a| a.role == Some(Role::OwnerLoan));
+        let own = |id| find_account(&self.accounts, id).is_ok_and(|a| a.is(Standard::OwnerLoan));
         self.sources.iter().any(|s| s.account_id.is_some_and(own))
     }
 

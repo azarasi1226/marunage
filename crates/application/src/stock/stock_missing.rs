@@ -16,5 +16,5 @@ where
         + ?Sized,
 {
     let books = books(store, year)?;
-    Ok(books.stock.is_none() && books.profit_statement(&store.places()?).uses_stock)
+    Ok(books.stock.is_none() && books.profit_statement().uses_stock)
 }

@@ -23,27 +23,3 @@ impl Kind {
         if matches!(self, Self::Asset | Self::Expense) { 1 } else { -1 }
     }
 }
-
-/// 計算で使う特別な科目
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Role {
-    /// 事業主貸
-    OwnerDraw,
-    /// 事業主借
-    OwnerLoan,
-    /// 元入金
-    Capital,
-    /// 商品。年末に、数えた在庫の金額になる
-    Stock,
-    /// 期首商品棚卸高
-    OpeningStock,
-    /// 期末商品棚卸高
-    ClosingStock,
-}
-
-impl Role {
-    /// 事業主貸か事業主借か。事業のお金ではない出入りに使う
-    pub fn is_owner(self) -> bool {
-        matches!(self, Self::OwnerDraw | Self::OwnerLoan)
-    }
-}

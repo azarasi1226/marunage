@@ -1,5 +1,5 @@
 use super::{FormPart, JournalRow, Profit};
-use crate::{Account, Place, month_of};
+use crate::{Account, Part, Place, Standard, month_of};
 
 /// 用紙の形にした損益計算書。使っていない行も載せる
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -23,40 +23,34 @@ pub struct ProfitForm {
 }
 
 impl ProfitForm {
-    pub(super) fn new(p: &Profit, gain: i64, places: &[Place], accounts: &[Account], journal: &[JournalRow]) -> Self {
-        let mut goods = FormPart::new("売上原価", &p.goods, places);
+    pub(super) fn new(p: &Profit, gain: i64, accounts: &[Account], journal: &[JournalRow]) -> Self {
+        let mut goods = p.goods.clone();
         // 引く金額だが、用紙にはそのままの金額を書く
-        if let Some(last) = goods.rows.iter_mut().find(|r| r.name == "期末商品棚卸高") {
+        for last in goods.items.iter_mut().filter(|i| i.place == Place::ClosingStock) {
             last.amount = -last.amount;
         }
-        let line = |id| {
-            let account = accounts.iter().find(|a| a.id == id)?;
-            Some((account, places.iter().find(|p| p.id == account.place)?.name.as_deref()?))
-        };
         let (mut months, mut home, mut other) = ([(0, 0); 12], 0, 0);
         for r in journal {
             let Some(month) = month_of(&r.date).map(usize::from) else { continue };
             for l in &r.lines {
-                let Some((account, line)) = l.account_id.and_then(line) else { continue };
+                let Some(account) = l.account_id.and_then(|id| accounts.iter().find(|a| a.id == id)) else { continue };
                 let amount = account.kind.sign() * l.side.sign() * l.amount;
-                match (line, account.name.as_str()) {
-                    ("売上(収入)金額", "家事消費等") => home += amount,
-                    ("売上(収入)金額", "雑収入") => other += amount,
-                    ("売上(収入)金額", _) => months[month - 1].0 += amount,
-                    ("仕入金額", _) => months[month - 1].1 += amount,
+                match (account.place, account.standard) {
+                    (Place::Sales, Some(Standard::HomeUse)) => home += amount,
+                    (Place::Sales, Some(Standard::SideIncome)) => other += amount,
+                    (Place::Sales, _) => months[month - 1].0 += amount,
+                    (Place::Purchases, _) => months[month - 1].1 += amount,
                     _ => {}
                 }
             }
         }
-        let reserve = |line| -> i64 {
-            p.reserve.items.iter().filter(|i| i.line.as_deref() == Some(line)).map(|i| i.amount).sum()
-        };
+        let reserve = |place| -> i64 { p.reserve.items.iter().filter(|i| i.place == place).map(|i| i.amount).sum() };
         Self {
             sales: p.sales.amount,
-            goods,
-            costs: FormPart::new("経費", &p.costs, places),
+            goods: FormPart::new(Part::Goods, &goods),
+            costs: FormPart::new(Part::Costs, &p.costs),
             family: p.family.amount,
-            reserve: (-reserve("貸倒引当金の繰戻額"), reserve("貸倒引当金の繰入額")),
+            reserve: (-reserve(Place::ReserveBack), reserve(Place::ReserveIn)),
             gain,
             months,
             home,

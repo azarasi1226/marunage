@@ -29,8 +29,8 @@ export global AccountData {
     in-out property <[string]> places;
     in-out property <int> account-place;
     in-out property <string> as-is; // places のうち、科目の名前のまま載せるもの
-    // 帳票のどの部分に載るか。例: 貸借対照表の資産の部
-    pure callback part(int, string) -> string;
+    // places の番号の場所が、帳票のどの部分か。例: 貸借対照表の資産の部
+    pure callback part(int) -> string;
     in-out property <bool> account-placed; // 場所を自分で選んだか
     in-out property <bool> account-shown;
     in-out property <bool> account-fixed;
@@ -138,7 +138,9 @@ component AccountForm inherits Rectangle {
             Field {
                 label: "名前";
                 horizontal-stretch: 1;
-                LineEdit {
+                // はじめからある科目は、名前も載る場所も決まっている
+                if AccountData.account-open >= 0 && !AccountData.account-own: Label { text: AccountData.account-name; height: 32px; }
+                if AccountData.account-open < 0 || AccountData.account-own: LineEdit {
                     text <=> AccountData.account-name;
                     edited => { AccountData.account-named(); }
                     accepted => { AccountData.save-account(); }
@@ -146,7 +148,7 @@ component AccountForm inherits Rectangle {
                 }
             }
             Field {
-                label: AccountData.part(AccountData.account-kind, AccountData.places[AccountData.account-place]) + "に載る場所";
+                label: AccountData.part(AccountData.account-place) + "に載る場所";
                 horizontal-stretch: 1;
                 // 決まっている科目は、場所を見せるだけ
                 if AccountData.places.length == 1: Label { text: AccountData.places[0] == AccountData.as-is ? AccountData.account-name : AccountData.places[0]; height: 32px; }

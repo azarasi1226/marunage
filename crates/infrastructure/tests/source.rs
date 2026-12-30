@@ -375,6 +375,9 @@ fn a_private_account_keeps_private_payments_out() {
     d.sort(id, &script).unwrap();
     let guide = script.asked.lock().unwrap().remove(0).guide;
     assert!(guide.contains("この明細の口座: 個人の口座") && guide.contains("私用の支払いが混ざ"));
+    // 指示文の科目の名前は、はじめからある科目の名前になる
+    assert!(guide.contains("支払いを「未払金」にしていれば") && guide.contains("「売上」か「売掛金」に"));
+    assert!(!guide.contains("「{"));
     let set = d.ledger.pending().unwrap().remove(0);
     assert_eq!(set.title, "個人の口座の明細 1/5〜2/5");
     let shown: Vec<_> = set

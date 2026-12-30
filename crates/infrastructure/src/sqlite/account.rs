@@ -1,8 +1,6 @@
-//! 勘定科目と、決算書の行。
+//! 勘定科目。
 use super::{SqliteLedger, added_id, broken, read_id, setting_log::log, storage};
-use domain::{
-    Account, AccountId, AccountName, AccountRepository, Error, Kind, NewAccount, Place, Result, Role, Statement,
-};
+use domain::{Account, AccountId, AccountName, AccountRepository, Error, Kind, NewAccount, Place, Result, Standard};
 use rusqlite::{Connection, ErrorCode, OptionalExtension, Row, params};
 
 fn read_kind(r: &Row, i: usize) -> rusqlite::Result<Kind> {
@@ -15,16 +13,14 @@ fn read_kind(r: &Row, i: usize) -> rusqlite::Result<Kind> {
     })
 }
 
-pub(super) fn read_role(r: &Row, i: usize) -> rusqlite::Result<Option<Role>> {
-    Ok(match r.get_ref(i)?.as_str_or_null()? {
-        Some("owner_draw") => Some(Role::OwnerDraw),
-        Some("owner_loan") => Some(Role::OwnerLoan),
-        Some("capital") => Some(Role::Capital),
-        Some("stock") => Some(Role::Stock),
-        Some("opening_stock") => Some(Role::OpeningStock),
-        Some("closing_stock") => Some(Role::ClosingStock),
-        _ => None,
-    })
+/// はじめからある科目か。空なら、自分で足した科目
+pub(super) fn read_standard(r: &Row, i: usize) -> rusqlite::Result<Option<Standard>> {
+    let Some(code) = r.get_ref(i)?.as_str_or_null()? else { return Ok(None) };
+    Standard::from_code(code).map(Some).ok_or_else(|| broken(Error::UnknownAccount))
+}
+
+fn read_place(r: &Row, i: usize) -> rusqlite::Result<Place> {
+    Place::from_code(r.get_ref(i)?.as_str()?).ok_or_else(|| broken(Error::BadPlace))
 }
 
 fn kind_text(kind: Kind) -> &'static str {
@@ -41,7 +37,7 @@ fn kind_text(kind: Kind) -> &'static str {
 fn snapshot(db: &Connection, id: AccountId) -> Result<Option<String>> {
     db.query_row(
         "SELECT json_object('name', name, 'reading', reading, 'kind', kind,
-                            'statement_line_id', statement_line_id, 'is_active', is_active)
+                            'place', place, 'is_active', is_active)
            FROM accounts WHERE id=?",
         [id.get()],
         |r| r.get(0),
@@ -55,7 +51,7 @@ impl AccountRepository for SqliteLedger {
         let read = || {
             self.db
                 .prepare_cached(
-                    "SELECT id, name, reading, kind, statement_line_id, is_own, system_code, is_active
+                    "SELECT id, name, reading, kind, place, standard, is_active
                        FROM accounts ORDER BY sort_order, id",
                 )?
                 .query_map([], |r| {
@@ -64,34 +60,12 @@ impl AccountRepository for SqliteLedger {
                         name: AccountName::new(&r.get::<_, String>(1)?).map_err(broken)?,
                         reading: r.get(2)?,
                         kind: read_kind(r, 3)?,
-                        place: r.get(4)?,
-                        own: r.get(5)?,
-                        role: read_role(r, 6)?,
-                        shown: r.get(7)?,
+                        place: read_place(r, 4)?,
+                        standard: read_standard(r, 5)?,
+                        shown: r.get(6)?,
                     })
                 })?
                 .collect::<rusqlite::Result<Vec<_>>>()
-        };
-        read().map_err(storage)
-    }
-
-    fn places(&self) -> Result<Vec<Place>> {
-        let read = || {
-            self.db
-                .prepare_cached(
-                    "SELECT l.id, l.statement, p.name, l.name,
-                            EXISTS (SELECT 1 FROM statement_lines c WHERE c.parent_id = l.id)
-                       FROM statement_lines l LEFT JOIN statement_lines p ON p.id = l.parent_id ORDER BY l.sort_order",
-                )?
-                .query_map([], |r| {
-                    let profit = r.get_ref(1)?.as_str()? == "pl";
-                    let (parent, name): (Option<String>, String) = (r.get(2)?, r.get(3)?);
-                    // 中に行を持つものは、用紙の部分
-                    let (section, name) = if r.get(4)? { (Some(name), None) } else { (parent, Some(name)) };
-                    let statement = if profit { Statement::Profit } else { Statement::Balance };
-                    Ok(Place { id: r.get(0)?, statement, section, name })
-                })?
-                .collect::<rusqlite::Result<_>>()
         };
         read().map_err(storage)
     }
@@ -100,9 +74,9 @@ impl AccountRepository for SqliteLedger {
         let tx = self.begin()?;
         // 同じ分類の最後に足す。事業主貸などは、その後ろのまま
         tx.execute(
-            "INSERT INTO accounts (name, reading, kind, statement_line_id, is_active, is_own, sort_order)
-             SELECT ?1, '', ?2, ?3, ?4, 1, MAX(sort_order) + 1 FROM accounts WHERE kind=?2 AND (system_code IS NULL OR system_code <> 'owner_draw')",
-            params![a.name.as_str(), kind_text(a.kind), a.place, a.shown],
+            "INSERT INTO accounts (name, kind, place, is_active, sort_order)
+             SELECT ?1, ?2, ?3, ?4, MAX(sort_order) + 1 FROM accounts WHERE kind=?2 AND standard IS NOT ?5",
+            params![a.name.as_str(), kind_text(a.kind), a.place.code(), a.shown, Standard::OwnerDraw.code()],
         )
         .map_err(storage)?;
         let id = added_id(&tx, AccountId::new)?;
@@ -115,8 +89,8 @@ impl AccountRepository for SqliteLedger {
         let tx = self.begin()?;
         let before = snapshot(&tx, a.id)?.ok_or(Error::UnknownAccount)?;
         tx.execute(
-            "UPDATE accounts SET name=?, reading=?, statement_line_id=?, is_active=? WHERE id=?",
-            params![a.name.as_str(), a.reading, a.place, a.shown, a.id.get()],
+            "UPDATE accounts SET name=?, reading=?, place=?, is_active=? WHERE id=?",
+            params![a.name.as_str(), a.reading, a.place.code(), a.shown, a.id.get()],
         )
         .map_err(storage)?;
         log(&tx, "accounts", &a.id.to_string(), Some(before), snapshot(&tx, a.id)?)?;
@@ -134,5 +108,39 @@ impl AccountRepository for SqliteLedger {
         })?;
         log(&tx, "accounts", &id.to_string(), Some(before), None)?;
         tx.commit().map_err(storage)
+    }
+}
+
+/// はじめからある科目を、domain の一覧に合わせる。足りない科目は足し、番号と「選ぶときに出すか」は変えない
+pub(super) fn put_standards(db: &Connection) -> rusqlite::Result<()> {
+    for (i, s) in Standard::ALL.iter().enumerate() {
+        let nth = Standard::ALL[..i].iter().filter(|b| b.kind() == s.kind()).count() as i64 + 1;
+        // 分類ごとに番号を空けておき、自分で足した科目を間に入れる。事業主貸は、いつも資産の最後
+        let order = if *s == Standard::OwnerDraw { 1900 } else { kind_order(s.kind()) + nth * 10 };
+        // 同じ名前の科目を自分で足していたら、名前を譲ってもらう
+        db.execute(
+            "UPDATE accounts SET name = name || CASE
+               WHEN EXISTS (SELECT 1 FROM accounts WHERE name = ?1 || '(追加)') THEN '(追加' || id || ')'
+               ELSE '(追加)' END
+             WHERE name=?1 AND standard IS NOT ?2",
+            [s.name(), s.code()],
+        )?;
+        db.execute(
+            "INSERT INTO accounts (standard, name, reading, kind, place, is_active, sort_order)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+             ON CONFLICT (standard) DO UPDATE SET name=?2, reading=?3, kind=?4, place=?5",
+            params![s.code(), s.name(), s.reading(), kind_text(s.kind()), s.place().code(), s.shown(), order],
+        )?;
+    }
+    Ok(())
+}
+
+fn kind_order(kind: Kind) -> i64 {
+    match kind {
+        Kind::Asset => 1000,
+        Kind::Liability => 2000,
+        Kind::Equity => 3000,
+        Kind::Revenue => 4000,
+        Kind::Expense => 5000,
     }
 }

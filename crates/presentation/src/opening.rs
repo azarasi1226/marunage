@@ -1,7 +1,7 @@
 //! 設定の、開始残高。
 use super::{App, list, year, yen};
 use crate::ui::{AppWindow, Leg, OpeningData};
-use application::{AccountId, Opening, Result, Rev, format_yen, read_yen};
+use application::{AccountId, Opening, OpeningBalance, Result, Rev, format_yen, read_yen};
 use slint::{ComponentHandle, Model};
 use std::rc::Rc;
 
@@ -26,8 +26,8 @@ pub fn show(app: &App, window: &AppWindow) -> Result<()> {
     let locked = ledger.closed_through()?.is_some();
     if rows.is_empty() && !locked {
         // よく使うものを並べておく。空のままなら保存しない
-        let blank = |name| Leg { account: app.index_of(name), amount: "".into() };
-        rows = ["現金", "普通預金", "売掛金", "未払金"].map(blank).into_iter().filter(|l| l.account >= 0).collect();
+        let blank = |standard| Leg { account: app.index_of(standard), amount: "".into() };
+        rows = OpeningBalance::USUAL.map(blank).into_iter().filter(|l| l.account >= 0).collect();
     }
     let start = ledger.start_year()?.unwrap_or(app.year.get());
     let year = if saved.items.is_empty() { start } else { saved.year };

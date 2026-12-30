@@ -1,9 +1,9 @@
 use super::{Terms, read_paper::PaperJob, read_table::TableJob};
 use crate::{
     Account, AccountRepository, Ai, ClosingRepository, Date, HappenedQueryService, OpeningRepository, Paper, Result,
-    Role, SourceRepository, opening::opening_entry,
+    SourceRepository, Standard, opening::opening_entry,
 };
-use domain::{Source, check_open, find_account, role_id};
+use domain::{Source, check_open, find_standard};
 use std::{path::Path, sync::atomic::AtomicBool};
 
 /// 開いたファイル
@@ -60,7 +60,7 @@ where
         return Ok(None);
     }
     let accounts = store.accounts()?;
-    let own = find_account(&accounts, role_id(&accounts, Role::OwnerLoan)?)?.clone();
+    let own = find_standard(&accounts, Standard::OwnerLoan)?.clone();
     let first_year = opening_entry(store)?.map(|e| e.body.date().year());
     let SourceFile { name, digest, path, content } = file;
     Ok(Some(match content {
@@ -69,13 +69,13 @@ where
             ReadJob::Table(TableJob { name, digest, rows, terms: Terms { own, wallets, first_year, year } })
         }
         SourceContent::Paper(paper) => {
-            let find = |name: &str| accounts.iter().find(|a| a.shown && a.name == name).cloned();
+            let find = |standard| find_standard(&accounts, standard).ok().filter(|a| a.shown).cloned();
             // 事業用の現金や口座を使ってきた人だけ、それにする
             let past = store.happened(today.year() - 1, today.year())?;
-            let used = |name| find(name).filter(|a| past.iter().any(|h| h.credits.contains(&a.id)));
-            let cash = used("現金").unwrap_or_else(|| own.clone());
-            let bank = used("普通預金");
-            let card = find("未払金").unwrap_or_else(|| own.clone());
+            let used = |standard| find(standard).filter(|a| past.iter().any(|h| h.credits.contains(&a.id)));
+            let cash = used(Standard::Cash).unwrap_or_else(|| own.clone());
+            let bank = used(Standard::Savings);
+            let card = find(Standard::Payable).unwrap_or_else(|| own.clone());
             let wallets = accounts.into_iter().filter(Account::has_statement).collect();
             let terms = Terms { own, wallets, first_year, year };
             ReadJob::Paper(Box::new(PaperJob { name, digest, path, paper, today, card, cash, bank, terms }))

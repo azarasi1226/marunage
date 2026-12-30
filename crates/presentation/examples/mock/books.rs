@@ -14,6 +14,7 @@ pub fn fill(window: &AppWindow) {
             formal: formal.into(),
             opening: opening.into(),
             amount: amount.into(),
+            ..Default::default()
         }))),
     };
     let stock = |name: &str, amount, sign: &str, formal: &str, edit| Figure {
@@ -99,7 +100,7 @@ fn show(n: i64) -> SharedString {
 }
 
 fn figure(name: &str, amount: i64) -> Figure {
-    Figure { name: name.into(), amount: yen(amount).into(), value: amount as f32, ..Default::default() }
+    Figure { name: name.into(), amount: yen(amount).into(), value: amount as f32, account: -1, ..Default::default() }
 }
 
 impl Books {
@@ -122,18 +123,27 @@ impl Books {
 
     pub fn show(&self, window: &AppWindow) {
         let data = window.global::<BooksData>();
+        let accounts: Vec<_> = window.global::<AccountData>().get_accounts().iter().collect();
+        // 見本の行は名前だけなので、押すと開く科目を名前から探す
+        let find = |name: &str| accounts.iter().position(|a| a.name == name).map_or(-1, |i| i as i32);
+        let link = |f: Figure| Figure { account: find(&f.name), ..f };
+        let links = |f: ModelRc<Figure>| ModelRc::new(VecModel::from_iter(f.iter().map(link)));
+        let part = |p: Part| {
+            let rows = p.rows.iter().map(|h| Holding { account: find(&h.name), ..h });
+            Part { rows: ModelRc::new(VecModel::from_iter(rows)), ..p }
+        };
         let b = self.clone();
-        data.set_sales(b.sales);
-        data.set_cost(b.cost);
-        data.set_costs(b.costs);
+        data.set_sales(link(b.sales));
+        data.set_cost(link(b.cost));
+        data.set_costs(links(b.costs));
         data.set_uses_stock(b.goods.value > 0.0);
-        data.set_goods(b.goods);
-        data.set_goods_parts(b.goods_parts);
-        data.set_family(b.family);
-        data.set_gain(b.gain);
-        data.set_assets(b.assets);
-        data.set_debts(b.debts);
-        data.set_capital(b.capital);
+        data.set_goods(link(b.goods));
+        data.set_goods_parts(links(b.goods_parts));
+        data.set_family(link(b.family));
+        data.set_gain(link(b.gain));
+        data.set_assets(part(b.assets));
+        data.set_debts(part(b.debts));
+        data.set_capital(part(b.capital));
     }
 
     /// 仕訳を足し合わせて作る

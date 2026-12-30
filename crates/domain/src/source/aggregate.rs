@@ -1,5 +1,5 @@
 use super::{Layout, PaperStatement, Receipt, Sorting, SourceGroup, SourceItem, SourceKind, item::TEXT};
-use crate::{Account, AccountId, Date, Error, Kind, NewDraft, Result, Role, check_open, role_id, text::cut};
+use crate::{Account, AccountId, Date, Error, Kind, NewDraft, Result, Standard, check_open, standard_id, text::cut};
 
 /// 領収書の日付が、今年から何年前まで離れていてもよいか
 const RECENT: u16 = 2;
@@ -122,7 +122,7 @@ impl Source {
         if !self.waiting {
             return Err(Error::SameFile);
         }
-        if account.role != Some(Role::OwnerLoan) && !matches!(account.kind, Kind::Asset | Kind::Liability) {
+        if !account.is(Standard::OwnerLoan) && !matches!(account.kind, Kind::Asset | Kind::Liability) {
             return Err(Error::NotWallet);
         }
         self.account_id = Some(account.id);
@@ -191,8 +191,8 @@ impl Source {
         }
         let wallet = self.wallet()?;
         // 個人の口座に入ったお金は、事業主貸にする
-        let own = accounts.iter().any(|a| a.id == wallet && a.role == Some(Role::OwnerLoan));
-        let into = if own { role_id(accounts, Role::OwnerDraw)? } else { wallet };
+        let own = accounts.iter().any(|a| a.id == wallet && a.is(Standard::OwnerLoan));
+        let into = if own { standard_id(accounts, Standard::OwnerDraw)? } else { wallet };
         let groups = self.groups();
         if groups.len() != sortings.len() {
             return Err(Error::Conflict);

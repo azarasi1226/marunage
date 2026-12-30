@@ -1,7 +1,7 @@
 //! 科目を選ぶ欄と、設定の科目。
 use super::{App, list};
 use crate::ui::{Account as Row, AccountData, AccountGroup, AppWindow};
-use application::{Account, AccountInput, Kind, Place, Result, Role, Statement};
+use application::{Account, AccountInput, Error, Kind, Place, Result, Standard, Statement, guess_place, places_for};
 use slint::{ComponentHandle, Model, SharedString};
 use std::rc::Rc;
 
@@ -13,15 +13,15 @@ fn kind_index(kind: Kind) -> i32 {
     KINDS.iter().position(|k| *k == kind).unwrap_or(0) as i32
 }
 
-fn place_name(place: Option<&Place>) -> SharedString {
-    place.and_then(|p| p.name.as_deref()).unwrap_or(AS_IS).into()
+fn place_name(place: Place) -> SharedString {
+    place.name().unwrap_or(AS_IS).into()
 }
 
 /// 口座や支払い方法を選ぶときに、名前だけでは分かりにくい科目に添える説明
 fn note(account: &Account) -> &'static str {
-    match account.role {
-        Some(Role::OwnerLoan) => "個人の財布・口座・カード",
-        _ if account.name == "未払金" => "クレジットカード等の後払い決済",
+    match account.standard {
+        Some(Standard::OwnerLoan) => "個人の財布・口座・カード",
+        Some(Standard::Payable) => "クレジットカード等の後払い決済",
         _ => "",
     }
 }
@@ -41,10 +41,10 @@ pub fn show(app: &App, window: &AppWindow) -> Result<()> {
         note: note(a).into(),
         reading: (&a.reading).into(),
         kind: kind_index(a.kind),
-        place: place_name(app.places.iter().find(|p| p.id == a.place)),
+        place: place_name(a.place),
         shown: a.shown,
         fixed: a.is_fixed(),
-        own: a.own,
+        own: a.is_own(),
         share: ratios.iter().find(|r| r.0 == a.id).map(|r| r.1.to_string().into()).unwrap_or_default(),
     };
     data.set_accounts(list(accounts.iter().map(row)));
@@ -62,17 +62,13 @@ fn groups(app: &App, hits: &[Account], wide: bool, keep: impl Fn(&Kind) -> bool)
 }
 
 /// 帳票のどの部分に載るか。例: 貸借対照表の資産の部
-fn part(app: &App, kind: Kind, name: &str) -> String {
-    let own = |p: &&Place| p.name.is_none() && app.account.borrow().choices.iter().any(|c| c.id == p.id);
-    let place = app.places.iter().find(|p| p.name.as_deref() == Some(name)).or(app.places.iter().find(own));
-    let statement = match place.map(|p| p.statement) {
-        Some(Statement::Profit) => "損益計算書",
-        Some(Statement::Balance) => "貸借対照表",
-        None if matches!(kind, Kind::Revenue | Kind::Expense) => "損益計算書",
-        None => "貸借対照表",
+fn part(place: Place) -> String {
+    let statement = match place.statement() {
+        Statement::Profit => "損益計算書",
+        Statement::Balance => "貸借対照表",
     };
-    match place.and_then(|p| p.section.as_deref()) {
-        Some(section) => format!("{statement}の{section}"),
+    match place.part() {
+        Some(part) => format!("{statement}の{}", part.name()),
         None => statement.into(),
     }
 }
@@ -80,7 +76,10 @@ fn part(app: &App, kind: Kind, name: &str) -> String {
 pub fn wire(app: &Rc<App>, window: &AppWindow) {
     let data = window.global::<AccountData>();
     let a = app.clone();
-    data.on_part(move |kind, name| part(&a, KINDS[kind.clamp(0, 4) as usize], &name).into());
+    data.on_part(move |i| {
+        let choices = &a.account.borrow().choices;
+        choices.get(i as usize).map(|p| part(*p).into()).unwrap_or_default()
+    });
     let a = app.clone();
     data.on_search_account(move |text, used, scope| {
         a.with(|window| {
@@ -93,8 +92,8 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
                 1 => matches!(account.kind, Kind::Asset | Kind::Liability) && !account.is_fixed(),
                 2 => account.kind == Kind::Expense,
                 // はじめは支払いに使う科目だけを並べ、検索ではほかの資産と負債も出す
-                3 if account.role == Some(Role::OwnerLoan) => true,
-                3 if blank => account.is_wallet(&a.places),
+                3 if account.is(Standard::OwnerLoan) => true,
+                3 if blank => account.is_wallet(),
                 3 => matches!(account.kind, Kind::Asset | Kind::Liability) && !account.is_fixed(),
                 _ => true,
             };
@@ -166,13 +165,13 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
 fn guess(app: &App, window: &AppWindow) {
     let data = window.global::<AccountData>();
     let kind = KINDS[data.get_account_kind() as usize];
-    let Ok(place) = app.ledger.borrow().guess_place(kind, &data.get_account_name()) else { return };
-    set_place(app, window, place.id);
+    let Ok(place) = guess_place(kind, &data.get_account_name()) else { return };
+    set_place(app, window, place);
 }
 
-fn set_place(app: &App, window: &AppWindow, id: i64) {
+fn set_place(app: &App, window: &AppWindow, place: Place) {
     let data = window.global::<AccountData>();
-    let at = app.account.borrow().choices.iter().position(|p| p.id == id);
+    let at = app.account.borrow().choices.iter().position(|p| *p == place);
     data.set_account_place(at.map_or(-1, |i| i as i32));
 }
 
@@ -188,10 +187,10 @@ fn open(app: &App, window: &AppWindow, kind: i32, i: i32) {
     let account = app.accounts.borrow().get(i as usize).cloned();
     // 標準の科目の場所は用紙で決まっているので、選ばせない
     let choices = match &account {
-        Some(a) if !a.own => app.places.iter().filter(|p| p.id == a.place).cloned().collect(),
-        _ => app.ledger.borrow().places_for(KINDS[kind as usize]).unwrap_or_default(),
+        Some(a) if !a.is_own() => vec![a.place],
+        _ => places_for(KINDS[kind as usize]),
     };
-    data.set_places(list(choices.iter().map(|p| place_name(Some(p)))));
+    data.set_places(list(choices.iter().map(|p| place_name(*p))));
     app.account.borrow_mut().choices = choices;
     data.set_account_name(account.as_ref().map(|a| a.name.as_str().into()).unwrap_or_default());
     data.set_account_kind(kind);
@@ -204,7 +203,7 @@ fn open(app: &App, window: &AppWindow, kind: i32, i: i32) {
     data.set_account_placed(account.is_some());
     data.set_account_shown(account.as_ref().is_none_or(|a| a.shown));
     data.set_account_fixed(account.as_ref().is_some_and(|a| a.is_fixed()));
-    data.set_account_own(account.as_ref().is_some_and(|a| a.own));
+    data.set_account_own(account.as_ref().is_some_and(|a| a.is_own()));
     data.set_account_dirty(false);
     data.set_account_error("".into());
     data.set_account_open(i);
@@ -224,7 +223,7 @@ fn close(window: &AppWindow) {
 
 fn save(app: &App, window: &AppWindow) -> Result<()> {
     let data = window.global::<AccountData>();
-    let place = app.account.borrow().choices.get(data.get_account_place() as usize).map_or(0, |p| p.id);
+    let place = app.account.borrow().choices.get(data.get_account_place() as usize).copied().ok_or(Error::BadPlace)?;
     let input = AccountInput { name: data.get_account_name().into(), place, shown: data.get_account_shown() };
     let mut ledger = app.ledger.borrow_mut();
     match app.account_id(data.get_account_open()) {

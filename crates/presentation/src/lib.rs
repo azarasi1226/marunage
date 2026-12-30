@@ -1,7 +1,7 @@
 //! 画面(Slint)。入力を渡して機能を呼び、返ってきたものを表示するだけ。
 //! 決まりや計算をここに書かない。
 use application::{
-    Account, AccountId, Ai, Date, Error, Ledger, Place, Printer, Result, SourceFiles, format_yen, is_closed,
+    Account, AccountId, Ai, Date, Error, Ledger, Printer, Result, SourceFiles, Standard, format_yen, is_closed,
 };
 use slint::{
     ComponentHandle, LogicalPosition, Model, ModelRc, SharedString, Timer, TimerMode, VecModel, Weak,
@@ -47,7 +47,6 @@ struct App {
     year: Cell<u16>,
     /// 画面では、科目をこの並びの番号で指す
     accounts: RefCell<Vec<Account>>,
-    places: Vec<Place>,
     /// 最後に読んだときの、ほかのソフトによる変更の数
     outside: Cell<i64>,
 
@@ -83,7 +82,6 @@ pub fn run(
     let year = if today.month() <= 3 && ledger.start_year()?.is_some_and(|y| y <= last) { last } else { today.year() };
     let app = Rc::new(App {
         window: window.as_weak(),
-        places: ledger.places()?,
         books: RefCell::new(books::Desk::new(ledger.books(year)?)),
         ledger: RefCell::new(ledger),
         ai,
@@ -303,8 +301,9 @@ impl App {
         self.accounts.borrow().iter().position(|a| Some(a.id) == id).map_or(-1, |i| i as i32)
     }
 
-    fn index_of(&self, name: &str) -> i32 {
-        self.accounts.borrow().iter().position(|a| a.name == name).map_or(-1, |i| i as i32)
+    /// はじめからある科目の、画面での番号
+    fn index_of(&self, standard: Standard) -> i32 {
+        self.accounts.borrow().iter().position(|a| a.is(standard)).map_or(-1, |i| i as i32)
     }
 }
 

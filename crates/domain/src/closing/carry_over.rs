@@ -1,15 +1,15 @@
-use crate::{AccountId, Balances, Kind, Role};
+use crate::{AccountId, Balances, Kind, Standard};
 
 /// 期末の残高から、翌年1月1日の残高を作る。
 /// 資産と負債だけを移し、事業主貸・事業主借と利益は、差額の元入金にまとまる
 pub fn carry_over(
     closing: &Balances,
-    about: impl Fn(AccountId) -> Option<(Kind, Option<Role>)>,
+    about: impl Fn(AccountId) -> Option<(Kind, Option<Standard>)>,
     capital: AccountId,
 ) -> Balances {
     let moves = |id| {
-        about(id).is_some_and(|(kind, role)| {
-            matches!(kind, Kind::Asset | Kind::Liability) && !role.is_some_and(Role::is_owner)
+        about(id).is_some_and(|(kind, standard)| {
+            matches!(kind, Kind::Asset | Kind::Liability) && !standard.is_some_and(Standard::is_owner)
         })
     };
     let mut next: Balances = closing.iter().filter(|(id, n)| **n != 0 && moves(**id)).map(|(i, n)| (*i, *n)).collect();
@@ -27,7 +27,7 @@ mod tests {
 
     #[test]
     fn owner_accounts_and_profit_become_capital() {
-        use {Kind::*, Role::*};
+        use {Kind::*, Standard::*};
         let about = |id: AccountId| {
             [
                 (Asset, None),

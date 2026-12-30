@@ -1,12 +1,12 @@
 //! 下書き。
 use crate::sqlite::{
-    account::read_role,
+    account::read_standard,
     broken,
     entry::{read_action, read_side},
     read_date, read_id, read_id_or_none, read_text, storage,
 };
 use domain::{
-    AccountId, Action, Amount, Draft, DraftBody, DraftLine, EntryNo, Error, Partner, Reason, Result, Rev, Role,
+    AccountId, Action, Amount, Draft, DraftBody, DraftLine, EntryNo, Error, Partner, Reason, Result, Rev, Standard,
     Summary, TWIN_DAYS,
 };
 use rusqlite::{Connection, OptionalExtension};
@@ -68,10 +68,10 @@ fn read(db: &Connection, id: i64) -> rusqlite::Result<Draft> {
 
 /// 事業のお金が動かない案か
 fn private(db: &Connection, id: i64) -> rusqlite::Result<bool> {
-    let sql = "SELECT a.system_code FROM draft_lines l LEFT JOIN accounts a ON a.id = l.account_id WHERE l.draft_id=?";
-    let roles: Vec<Option<Role>> =
-        db.prepare_cached(sql)?.query_map([id], |r| read_role(r, 0))?.collect::<rusqlite::Result<_>>()?;
-    Ok(!roles.is_empty() && roles.iter().all(|r| r.is_some_and(Role::is_owner)))
+    let sql = "SELECT a.standard FROM draft_lines l LEFT JOIN accounts a ON a.id = l.account_id WHERE l.draft_id=?";
+    let standards: Vec<Option<Standard>> =
+        db.prepare_cached(sql)?.query_map([id], |r| read_standard(r, 0))?.collect::<rusqlite::Result<_>>()?;
+    Ok(!standards.is_empty() && standards.iter().all(|s| s.is_some_and(Standard::is_owner)))
 }
 
 /// 同じ口座から同じ向きに同じ金額が動き、日付の近い仕訳。

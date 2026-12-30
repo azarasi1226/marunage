@@ -1,7 +1,7 @@
 //! 1年分の計算。年初の残高と、その年の仕訳の合計から、年末の残高と自動の仕訳を作る。
 //!
 //! 残高は「借方の合計 − 貸方の合計」で持つ。資産と費用はプラス、負債・資本・収益はマイナスになる。
-use crate::{Account, AccountId, BusinessRatio, Ratio, Result, Role, Side, Stock, carry_over, role_id};
+use crate::{Account, AccountId, BusinessRatio, Ratio, Result, Side, Standard, Stock, carry_over, standard_id};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// 科目の番号ごとの残高
@@ -86,17 +86,17 @@ impl Year {
         Self { year, accounts, opening, first, totals, shares, stock }
     }
 
-    fn role(&self, role: Role) -> Result<AccountId> {
-        role_id(&self.accounts, role)
+    fn id(&self, standard: Standard) -> Result<AccountId> {
+        standard_id(&self.accounts, standard)
     }
 
     /// 売上原価の計算。商品の残高を費用に移してから、数えた在庫を商品に戻す。
     /// 数えるまでは何もしないので、年初の在庫はそのまま残る
     fn stock_entries(&self) -> Result<Vec<(AutoKind, Vec<AutoLine>)>> {
         let Some(stock) = self.stock else { return Ok(vec![]) };
-        let goods = self.role(Role::Stock)?;
+        let goods = self.id(Standard::Stock)?;
         let held: i64 = [&self.opening, &self.totals].iter().filter_map(|b| b.get(&goods)).sum();
-        let (start, end) = (self.role(Role::OpeningStock)?, self.role(Role::ClosingStock)?);
+        let (start, end) = (self.id(Standard::OpeningStock)?, self.id(Standard::ClosingStock)?);
         let list = [
             (AutoKind::OpeningStock, vec![line(start, held), line(goods, -held)]),
             (AutoKind::ClosingStock, vec![line(goods, stock.yen()), line(end, -stock.yen())]),
@@ -106,8 +106,8 @@ impl Year {
 
     /// 翌年に移す残高
     pub fn next(&self) -> Result<Balances> {
-        let about = |id| self.accounts.iter().find(|a| a.id == id).map(|a| (a.kind, a.role));
-        Ok(carry_over(&self.closing()?, about, self.role(Role::Capital)?))
+        let about = |id| self.accounts.iter().find(|a| a.id == id).map(|a| (a.kind, a.standard));
+        Ok(carry_over(&self.closing()?, about, self.id(Standard::Capital)?))
     }
 
     /// 自動の仕訳も入れた、年末の残高
@@ -119,7 +119,7 @@ impl Year {
         for l in self.stock_entries()?.into_iter().flat_map(|(_, lines)| lines) {
             *closing.entry(l.account_id).or_default() += l.side.sign() * l.amount;
         }
-        let draw = self.role(Role::OwnerDraw)?;
+        let draw = self.id(Standard::OwnerDraw)?;
         for Share { account_id, private, .. } in &self.shares {
             *closing.entry(*account_id).or_default() -= private;
             *closing.entry(draw).or_default() += private;
@@ -157,7 +157,7 @@ impl Year {
             lines.sort_by_key(|l| l.side == Side::Credit);
             list.push(AutoEntry { kind, date: format!("{year}-12-31"), lines, share: None });
         }
-        let draw = self.role(Role::OwnerDraw)?;
+        let draw = self.id(Standard::OwnerDraw)?;
         for s in &self.shares {
             let mut lines = vec![line(draw, s.private), line(s.account_id, -s.private)];
             lines.sort_by_key(|l| l.side == Side::Credit);

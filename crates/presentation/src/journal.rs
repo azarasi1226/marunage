@@ -3,7 +3,7 @@ use super::{App, day, list, split, sync, yen};
 use crate::ui::{AppWindow, Auto, Entry, JournalData, Leg, SplitData, Version};
 use application::{
     Action, AutoEntryView, AutoKind, EntryInput, EntryNo, EntryView, Filter, Found, LineView, Result, Rev, Side,
-    month_of,
+    Standard, month_of,
 };
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::rc::Rc;
@@ -176,7 +176,7 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
                     e.date = format!("{}/{}", a.today.month(), a.today.day()).into();
                 }
                 let blank = |account| list([Leg { account, amount: "".into() }]);
-                split::put(window, blank(-1), blank(a.index_of("普通預金")));
+                split::put(window, blank(-1), blank(a.index_of(Standard::Savings)));
             } else {
                 split::put(window, copy(&e.debits), copy(&e.credits));
             }

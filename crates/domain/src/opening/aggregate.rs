@@ -1,6 +1,6 @@
 use crate::{
-    Account, AccountId, Action, Amount, Date, Entry, EntryBody, Error, Kind, Line, Result, Revision, Role, Side,
-    Summary, find_account, role_id,
+    Account, AccountId, Action, Amount, Date, Entry, EntryBody, Error, Kind, Line, Result, Revision, Side, Standard,
+    Summary, find_account, standard_id,
 };
 
 /// 使い始めの日に持っていた資産と負債。元入金は差額から計算する
@@ -12,6 +12,9 @@ pub struct OpeningBalance {
 }
 
 impl OpeningBalance {
+    /// 初めて入れるときに並べておく科目
+    pub const USUAL: [Standard; 4] = [Standard::Cash, Standard::Savings, Standard::Receivables, Standard::Payable];
+
     pub fn new(year: u16, items: &[(AccountId, Amount)], accounts: &[Account]) -> Result<Self> {
         let mut lines: Vec<Line> = vec![];
         let mut capital = 0;
@@ -29,7 +32,7 @@ impl OpeningBalance {
             lines.push(Line::new(side, *id, *amount));
             capital += account.kind.sign() * amount.yen();
         }
-        Ok(Self { year, lines, capital, capital_id: role_id(accounts, Role::Capital)? })
+        Ok(Self { year, lines, capital, capital_id: standard_id(accounts, Standard::Capital)? })
     }
 
     /// 元入金。負債のほうが多ければマイナス

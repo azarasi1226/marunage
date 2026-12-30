@@ -1,14 +1,14 @@
-"""crates/infrastructure/migrations/ のSQLから docs/er.html を作る。 実行: python3 tools/gen_er.py"""
+"""crates/infrastructure/migrations/init.sql から docs/er.html を作る。 実行: python3 tools/gen_er.py"""
 import html, pathlib, re, sqlite3
 ROOT = pathlib.Path(__file__).parent.parent
-SQL = "".join(p.read_text("utf-8") for p in sorted((ROOT / "crates/infrastructure/migrations").glob("*.sql")))
+SQL = (ROOT / "crates/infrastructure/migrations/init.sql").read_text("utf-8")
 e = html.escape
 # 図での置き場所。表を足したらここにも足す(足し忘れるとエラーになる)
 GROUPS = [
     ("集める", ["sources", "source_items"]),
     ("下書き", ["change_sets", "drafts", "draft_lines"]),
     ("帳簿", ["entries", "entry_revisions", "entry_lines"]),
-    ("科目と決算書", ["statement_lines", "accounts", "business_ratios", "closings", "closing_balances"]),
+    ("科目と決算書", ["accounts", "business_ratios", "closings", "closing_balances"]),
 ]
 ALONE = ["chats", "chat_messages", "watches", "watch_skips", "distinct_names", "distinct_entries", "stocks", "setting_log", "preferences"]
 # 線が重なるので図では省き、欄の「→」だけで示す関係
@@ -18,12 +18,6 @@ title = dict(re.findall(r"^-- @ (\w+) (.+)$", SQL, re.M))
 notes = {}
 for name, body in re.findall(r"CREATE TABLE (\w+) \((.*?)\n\) STRICT;", SQL, re.S):
     notes[name] = dict(re.findall(r"^  (\w+)\s+(?:TEXT|INTEGER)\b.*?-- (.+)$", body, re.M))
-for name, col, note in re.findall(r"^ALTER TABLE (\w+) ADD COLUMN (\w+) .*?; -- (.+)$", SQL, re.M):
-    notes[name][col] = note
-for name, col in re.findall(r"^ALTER TABLE (\w+) DROP COLUMN (\w+);", SQL, re.M):
-    del notes[name][col]
-for old, new in re.findall(r"^ALTER TABLE (\w+) RENAME TO (\w+);$", SQL, re.M):  # 作り直した表
-    notes[new] = notes.pop(old)
 db = sqlite3.connect(":memory:"); db.executescript(SQL)
 tables = [r[0] for r in db.execute("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%'")]
 placed = [t for _, g in GROUPS for t in g] + ALONE
@@ -101,7 +95,7 @@ svg .col,svg .tn{{font-family:"Cascadia Code",Consolas,monospace}}svg .pk{{font-
 <div class="er" tabindex="0" role="region" aria-label="ER図"><svg viewBox="0 0 {width} {height}" role="img" aria-label="表の関係。内容は下の表の定義と同じ">{"".join(s)}</svg></div>
 <main>
 <p>枝分かれは「多」、短い棒は「1」。緑の太枠は追記だけできる表。<code>draft_lines</code>、<code>closing_balances</code>から<code>accounts</code>への線は省略。</p>
-<p><code>crates/infrastructure/migrations/</code>から<code>python3 tools/gen_er.py</code>で生成。</p>
+<p><code>crates/infrastructure/migrations/init.sql</code>から<code>python3 tools/gen_er.py</code>で生成。</p>
 {defs}
 </main></body></html>
 ''', "utf-8")

@@ -1,5 +1,5 @@
 //! AIから受け取る形。
-use application::{Account, AccountId, DraftInput, EntryInput, EntryNo, LineInput, Proposal, Rev, Side};
+use application::{Account, AccountId, DraftInput, EntryInput, EntryNo, LineInput, Proposal, Rev, Side, find_named};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -94,7 +94,7 @@ pub struct DraftFix {
 }
 
 pub fn account_id(accounts: &[Account], name: &str) -> Result<AccountId, String> {
-    let found = accounts.iter().find(|a| a.name == name.trim()).map(|a| a.id);
+    let found = find_named(accounts, name).map(|a| a.id);
     found.ok_or_else(|| format!("「{name}」という科目はありません。list_accounts の名前を使ってください"))
 }
 

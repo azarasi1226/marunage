@@ -1,15 +1,16 @@
 //! 帳簿のファイルの形。新しい帳簿を作り、古い形の帳簿は今の形に直す。
-use super::storage;
+use super::{account::put_standards, storage};
 use domain::{Error, Result};
 use rusqlite::{Connection, TransactionBehavior};
 
-/// 新しい帳簿の形と、その版
-const INIT: &str = include_str!("../../migrations/0024_init.sql");
-const INIT_VERSION: usize = 24;
-/// `INIT` のあとの変更。形を変えるときは、ここに足し、前の版の帳簿を開くテストも足す
-const LATER: &[&str] = &[];
+/// 新しい帳簿の形。いつも今の版にしておく
+const INIT: &str = include_str!("../../migrations/init.sql");
+/// 直して開ける、一番古い版
+const OLDEST: usize = 24;
+/// 前の版を1つずつ新しくする変更。形を変えるときは、`INIT` を直し、ここにも足し、前の版の帳簿を開くテストも足す
+const LATER: &[&str] = &[include_str!("../../migrations/0025_standard_accounts.sql")];
 
-const LATEST: usize = INIT_VERSION + LATER.len();
+const LATEST: usize = OLDEST + LATER.len();
 
 /// 帳簿の版。まだ何も入っていなければ0
 fn version(db: &Connection) -> Result<usize> {
@@ -19,16 +20,12 @@ fn version(db: &Connection) -> Result<usize> {
 
 /// 今の形にするために、順に実行するもの
 fn steps(done: usize) -> Result<Vec<&'static str>> {
-    let first = match done {
-        0 => Some(INIT),
-        INIT_VERSION..=LATEST => None,
-        _ if done > LATEST => {
-            return Err(Error::Storage("帳簿が、このソフトより新しい版で作られています".into()));
-        }
-        _ => return Err(Error::Storage("帳簿が古い版で作られているので、このソフトでは開けません".into())),
-    };
-    let later = LATER.iter().skip(done.saturating_sub(INIT_VERSION)).copied();
-    Ok(first.into_iter().chain(later).collect())
+    match done {
+        0 => Ok(vec![INIT]),
+        OLDEST..=LATEST => Ok(LATER[done - OLDEST..].to_vec()),
+        _ if done > LATEST => Err(Error::Storage("帳簿が、このソフトより新しい版で作られています".into())),
+        _ => Err(Error::Storage("帳簿が古い版で作られているので、このソフトでは開けません".into())),
+    }
 }
 
 /// 前からある帳簿の形を変えるなら、今の版を返す
@@ -55,6 +52,7 @@ fn update(db: &mut Connection) -> Result<()> {
     for sql in steps {
         tx.execute_batch(sql).map_err(storage)?;
     }
+    put_standards(&tx).map_err(storage)?;
     let loose = tx.prepare("PRAGMA foreign_key_check").and_then(|mut q| q.exists([])).map_err(storage)?;
     if loose {
         return Err(Error::Storage("帳簿を新しい形にできませんでした。元の帳簿は変えていません".into()));

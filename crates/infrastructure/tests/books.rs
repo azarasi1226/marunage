@@ -1,7 +1,7 @@
 //! 開始残高から決算書まで。金額は画面のモックの見本と同じ考え方で、手で計算した
 use application::{
-    AccountId, AutoKind, Date, EntryInput, EntryNo, Error, Ledger, LedgerAccount, LineInput, Opening, Printer, Rev,
-    Sheet, Side,
+    AccountId, AutoKind, Date, EntryInput, EntryNo, Error, Ledger, LedgerAccount, LineInput, Opening, Place, Printer,
+    Rev, Sheet, Side,
 };
 use common::{Folder, later, new_ledger as new, nth, rev};
 use infrastructure::PdfPrinter;
@@ -383,18 +383,18 @@ fn statements_add_up_to_the_profit() {
     }
     l.set_stock(2027, "800").unwrap();
     balanced(&l, 2027);
-    let (books, places) = (l.books(2027).unwrap(), l.places().unwrap());
-    let p = books.profit_statement(&places);
+    let books = l.books(2027).unwrap();
+    let p = books.profit_statement();
     assert_eq!((p.sales.amount, p.goods.amount, p.family.amount, p.reserve.amount), (400_040, 2200, 50_000, 500));
     assert_eq!(p.costs.amount, 28_000 + 1820 + 60);
     assert_eq!(p.costs.items.iter().map(|i| i.name.as_str()).collect::<Vec<_>>(), ["地代家賃", "水道光熱費", "諸会費"]);
-    assert_eq!(p.costs.items[2].line, None);
+    assert_eq!(p.costs.items[2].place, Place::OwnCost);
     assert_eq!(books.profit, p.sales.amount - p.goods.amount - p.costs.amount - p.family.amount - p.reserve.amount);
-    let b = books.balance_sheet(&places);
+    let b = books.balance_sheet();
     assert_eq!(b.assets.amount, b.debts.amount + b.capital.amount + books.profit);
     assert_eq!(b.assets.opening, b.debts.opening + b.capital.opening);
     let bank = b.assets.items.iter().find(|i| i.name == "普通預金").unwrap();
-    assert_eq!(bank.line.as_deref(), Some("その他の預金"));
+    assert_eq!(bank.place, Place::OtherDeposit);
 }
 
 #[test]
@@ -402,7 +402,7 @@ fn stock_moves_the_cost_of_unsold_goods_to_the_next_year() {
     let mut l = new();
     open(&mut l, 0, 2027, &[("普通預金", "500000"), ("商品", "100000")]).unwrap();
     let goods = |l: &Ledger, year| {
-        let p = l.books(year).unwrap().profit_statement(&l.places().unwrap());
+        let p = l.books(year).unwrap().profit_statement();
         let items: Vec<_> = p.goods.items.iter().map(|i| (i.name.clone(), i.amount)).collect();
         (items, p.goods.amount, l.books(year).unwrap().profit)
     };

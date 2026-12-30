@@ -187,7 +187,12 @@ fn set_place(window: &AppWindow, place: &str) {
 pub fn wire(window: &AppWindow, renamed: impl Fn(&str, &str) + 'static, drafted: impl Fn(&str) -> bool + 'static) {
     let data = window.global::<AccountData>();
     let weak = window.as_weak();
-    data.on_part(|kind, place| part(kind, &place).into());
+    let w = window.as_weak();
+    data.on_part(move |i| {
+        let window = w.unwrap();
+        let data = window.global::<AccountData>();
+        part(data.get_account_kind(), &data.get_places().row_data(i as usize).unwrap_or_default()).into()
+    });
     data.on_search_account(move |text, used, scope| {
         let window = weak.unwrap();
         let data = window.global::<AccountData>();

@@ -60,6 +60,8 @@ pub enum Error {
     TakenName,
     /// 計算で使う科目や、足せない分類を変えようとした
     FixedAccount,
+    /// はじめからある科目の名前を変えようとした
+    StandardName,
     /// その分類の科目を載せられない場所
     BadPlace,
     /// 使っている仕訳や下書きがあるので、科目を消せない
@@ -144,6 +146,7 @@ impl fmt::Display for Error {
             Self::BadName => write!(f, "名前に空白と / + は使えません"),
             Self::TakenName => write!(f, "同じ名前の科目があります"),
             Self::FixedAccount => write!(f, "この科目は計算に使うので変えられません"),
+            Self::StandardName => write!(f, "はじめからある科目の名前は変えられません"),
             Self::BadPlace => write!(f, "この科目は、そこには載せられません"),
             Self::AccountInUse => write!(f, "使っている仕訳があるので消せません。「選ぶときに出す」を外してください"),
             Self::Closed(year) => write!(f, "{year}年は締めています。直すには、先に締めを外してください"),

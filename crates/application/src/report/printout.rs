@@ -129,7 +129,6 @@ where
 {
     let (y, provisional) = load_year(store, year)?;
     let books = Books::of(&y, provisional)?;
-    let places = store.places()?;
     let journal = journal(&y, store.entries(year)?)?;
     let ledger = y.accounts.iter().map(|a| LedgerAccount {
         name: a.name.to_string(),
@@ -140,8 +139,8 @@ where
         year,
         made,
         closed: is_closed(store.closed_through()?, year),
-        profit: ProfitForm::new(&books.profit_statement(&places), books.profit, &places, &y.accounts, &journal),
-        balance: BalanceForm::new(&books.balance_sheet(&places), books.profit, &places),
+        profit: ProfitForm::new(&books.profit_statement(), books.profit, &y.accounts, &journal),
+        balance: BalanceForm::new(&books.balance_sheet(), books.profit),
         ledger: ledger.filter(|a| !a.rows.is_empty()).collect(),
         journal,
     })

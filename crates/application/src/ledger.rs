@@ -2,7 +2,7 @@
 //! 機能の説明は、同じ名前のファイルにある。
 use crate::{
     Accent, Account, AccountId, AccountInput, Backup, Books, Change, ChatSummary, ChatView, Date, Double, Draft,
-    DraftSet, EntryInput, EntryNo, EntryView, Filter, Found, Kind, Message, Mistakes, Month, Opening, Place, Posting,
+    DraftSet, EntryInput, EntryNo, EntryView, Filter, Found, Kind, Message, Mistakes, Month, Opening, Posting,
     Printout, Prompt, Ratio, ReadJob, Recurring, RecurringKey, Recurrings, Result, Rev, SortJob, Sorted, Source,
     SourceFile, SourceView, Store, Theme, Typo, account, backup, chat, closing, draft, entry, mistake, opening, ratio,
     recurring, report, source, stock, sync, theme,
@@ -43,18 +43,6 @@ impl Ledger {
 
     pub fn find_accounts(&self, text: &str) -> Result<Vec<Account>> {
         account::find_accounts(&*self.store, text)
-    }
-
-    pub fn guess_place(&self, kind: Kind, name: &str) -> Result<Place> {
-        account::guess_place(&*self.store, kind, name)
-    }
-
-    pub fn places(&self) -> Result<Vec<Place>> {
-        account::places(&*self.store)
-    }
-
-    pub fn places_for(&self, kind: Kind) -> Result<Vec<Place>> {
-        account::places_for(&*self.store, kind)
     }
 
     pub fn show_account(&mut self, id: AccountId) -> Result<()> {

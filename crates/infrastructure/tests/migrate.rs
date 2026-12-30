@@ -1,0 +1,112 @@
+//! 前の版の帳簿を開く
+use application::{Account, Kind, Ledger, Place, Standard};
+use common::Folder;
+use rusqlite::Connection;
+use std::path::Path;
+
+mod common;
+
+/// 版24の帳簿。はじめからある科目の名前を変えられたので、変えたものも入れておく
+fn old_ledger(path: &Path) {
+    let db = Connection::open(path).unwrap();
+    db.execute_batch(include_str!("files/v24.sql")).unwrap();
+    db.execute_batch(
+        "UPDATE accounts SET name='電話代', reading='', is_active=0 WHERE name='通信費';
+         INSERT INTO accounts (name, kind, statement_line_id, sort_order, is_own) VALUES
+           ('通信費', 'expense', 6, 5241, 1), ('みどり銀行', 'asset', 32, 1191, 1);
+         BEGIN;
+         INSERT INTO entries (no) VALUES (1);
+         INSERT INTO entry_lines
+           SELECT 1, 1, 1, 'debit', id, name, 300 FROM accounts WHERE name='電話代';
+         INSERT INTO entry_lines
+           SELECT 1, 1, 2, 'credit', id, name, 300 FROM accounts WHERE name='みどり銀行';
+         INSERT INTO entry_revisions (entry_no, rev, action, date, summary, origin, recorded_by)
+           VALUES (1, 1, 'create', '2027-01-05', '電話', 'human', 'me');
+         INSERT INTO business_ratios SELECT 2027, id, 4000 FROM accounts WHERE name='電話代';
+         COMMIT;
+         PRAGMA user_version = 24;",
+    )
+    .unwrap();
+}
+
+fn accounts(path: &Path, sql: &str) -> Vec<(i64, i64)> {
+    let db = Connection::open(path).unwrap();
+    let mut rows = db.prepare(sql).unwrap();
+    rows.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().map(Result::unwrap).collect()
+}
+
+/// 表と索引の形。空白の違いは見ない
+fn shape(path: &Path) -> Vec<(String, String)> {
+    let db = Connection::open(path).unwrap();
+    let mut rows = db.prepare("SELECT name, sql FROM sqlite_schema WHERE sql IS NOT NULL ORDER BY name").unwrap();
+    let tidy = |sql: String| sql.replace('"', "").split_whitespace().collect::<Vec<_>>().join(" ");
+    rows.query_map([], |r| Ok((r.get(0)?, tidy(r.get(1)?)))).unwrap().map(Result::unwrap).collect()
+}
+
+#[test]
+fn version_24_becomes_the_present_form() {
+    let (dir, fresh) = (Folder::new("v24"), Folder::new("v24-fresh"));
+    let (path, new) = (dir.path().join("ledger.db"), fresh.path().join("ledger.db"));
+    old_ledger(&path);
+    let order = "SELECT id, sort_order FROM accounts ORDER BY id";
+    let before = accounts(&path, order);
+    let l = dir.ledger();
+    drop(fresh.ledger());
+    assert!(dir.path().join("ledger.v24.db").exists());
+    assert_eq!(shape(&path), shape(&new));
+    // 番号と並びは変わらない
+    assert_eq!(accounts(&path, order), before);
+
+    let all = l.all_accounts().unwrap();
+    for s in Standard::ALL {
+        let a = all.iter().find(|a| a.is(*s)).unwrap();
+        assert_eq!(
+            (a.name.as_str(), a.reading.as_str(), a.kind, a.place),
+            (s.name(), s.reading(), s.kind(), s.place())
+        );
+    }
+    let own: Vec<_> = all.iter().filter(|a| a.is_own()).map(|a| (a.name.as_str(), a.kind, a.place)).collect();
+    let expected = [("みどり銀行", Kind::Asset, Place::OtherDeposit), ("通信費(追加)", Kind::Expense, Place::OwnCost)];
+    assert_eq!(own, expected);
+    keeps_entries(&l, &all);
+}
+
+fn keeps_entries(l: &Ledger, all: &[Account]) {
+    let phone = all.iter().find(|a| a.is(Standard::Communication)).unwrap();
+    assert!(!phone.shown);
+    let lines = l.entries(2027).unwrap().remove(0).lines;
+    assert_eq!((lines[0].account_id, lines[0].amount), (Some(phone.id), 300));
+    assert_eq!(l.ratios(2027).unwrap()[0].0, phone.id);
+    assert_eq!(l.books(2027).unwrap().profit, -120);
+}
+
+#[test]
+fn a_new_ledger_keeps_the_order_of_version_24() {
+    let (old, new) = (Folder::new("order-old"), Folder::new("order-new"));
+    let (a, b) = (old.path().join("ledger.db"), new.path().join("ledger.db"));
+    Connection::open(&a).unwrap().execute_batch(include_str!("files/v24.sql")).unwrap();
+    drop(new.ledger());
+    let names = |path: &Path| -> Vec<(String, i64, bool)> {
+        let db = Connection::open(path).unwrap();
+        let mut rows = db.prepare("SELECT name, sort_order, is_active FROM accounts ORDER BY sort_order").unwrap();
+        rows.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).unwrap().map(Result::unwrap).collect()
+    };
+    assert_eq!(names(&a), names(&b));
+}
+
+#[test]
+fn a_ledger_opens_even_if_the_given_way_name_is_taken() {
+    let dir = Folder::new("taken");
+    let path = dir.path().join("ledger.db");
+    old_ledger(&path);
+    // はじめからある科目どうしで名前を入れ替え、譲ったあとの名前も先に使っておく
+    let sql = "UPDATE accounts SET name='仮' WHERE name='現金';
+        UPDATE accounts SET name='現金' WHERE name='普通預金';
+        UPDATE accounts SET name='普通預金' WHERE name='仮';
+        INSERT INTO accounts (name, kind, statement_line_id, sort_order, is_own) VALUES
+          ('通信費(追加)', 'expense', 6, 5242, 1);";
+    Connection::open(&path).unwrap().execute_batch(sql).unwrap();
+    let all = dir.ledger().all_accounts().unwrap();
+    assert!(Standard::ALL.iter().all(|s| all.iter().any(|a| a.is(*s) && a.name == s.name())));
+    assert_eq!(all.iter().filter(|a| a.is_own() && a.name.starts_with("通信費(追加")).count(), 2);
+}

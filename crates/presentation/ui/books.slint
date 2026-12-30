@@ -8,12 +8,12 @@ import { PrintData } from "print.slint";
 import { MonthSelect } from "select.slint";
 import { YearData } from "year.slint";
 
-// no=元の仕訳の番号
+// no=元の仕訳の番号。account=元帳を開く科目。科目でない行は -1
 export struct Posting { no: int, date: string, summary: string, other: string, debit: string, credit: string, balance: string }
 // 損益計算書の1行。edit=金額をその場で入れる行。value は棒の長さに使う金額。内訳には要らない。sign=内訳の中で足し引きがあるときの記号。formal=e-Taxでの名前。違うときだけ入れる
-export struct Figure { name: string, amount: string, value: float, sign: string, formal: string, edit: bool }
+export struct Figure { name: string, amount: string, value: float, sign: string, formal: string, edit: bool, account: int }
 // 貸借対照表の1行。年初も今も0円の科目は入れない。formal=e-Taxでの名前。違うときだけ入れる
-export struct Holding { name: string, formal: string, opening: string, amount: string }
+export struct Holding { name: string, formal: string, opening: string, amount: string, account: int }
 // 貸借対照表の1つの部
 export struct Part { name: string, opening: string, amount: string, rows: [Holding] }
 
@@ -21,7 +21,6 @@ export global BooksData {
     in-out property <int> ledger; // 総勘定元帳で最初に開く科目
     pure callback postings(int, int) -> [Posting]; // その科目の元帳。月は 0 なら1年分
     pure callback posting-months(int) -> [int]; // その科目の動きがある月
-    pure callback find-account(string) -> int; // 名前から科目の番号を探す。なければ -1
     in property <Figure> sales;
     in property <Figure> cost;
     in property <[Figure]> costs;
@@ -65,8 +64,7 @@ component Piece inherits Rectangle {
 
 // 押すと、その科目の元帳が開く行。科目でない行(経費の合計など)は押せない
 component Link inherits Rectangle {
-    in property <string> name;
-    property <int> account: BooksData.find-account(root.name);
+    in property <int> account;
     callback open(int);
     background: touch.has-hover ? Theme.panel : transparent;
     touch := TouchArea { enabled: root.account >= 0; mouse-cursor: pointer; clicked => { root.open(root.account); } }
@@ -95,7 +93,7 @@ component Term inherits VerticalLayout {
     callback open(int); // 科目の元帳を開く
     Link {
         height: 64px;
-        name: root.figure.name;
+        account: root.figure.account;
         open(id) => { root.open(id); }
         HorizontalLayout {
             padding-left: 16px;
@@ -109,7 +107,7 @@ component Term inherits VerticalLayout {
     }
     for f in root.parts: Link {
         height: f.edit ? 40px : 32px;
-        name: f.name;
+        account: f.account;
         open(id) => { root.open(id); }
         HorizontalLayout {
             padding-left: 16px;
@@ -222,7 +220,7 @@ component PartView inherits VerticalLayout {
     Line { }
     for f in root.part.rows: Link {
         height: f.formal == "" ? 36px : 54px;
-        name: f.name;
+        account: f.account;
         open(id) => { root.open(id); }
         Amounts { y: 0; height: 36px; name: f.name; opening: f.opening; amount: f.amount; }
         if f.formal != "": Sub { x: 8px; y: 32px; height: 18px; text: f.formal; }

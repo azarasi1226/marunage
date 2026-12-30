@@ -217,10 +217,6 @@ pub fn wire(window: &AppWindow, selected: i32) -> impl Fn(i32) + use<> {
     window
         .global::<BooksData>()
         .on_postings(move |id, _| ledgers[(weak.unwrap().global::<YearData>().get_year() - 2027) as usize](id));
-    let accounts = window.global::<AccountData>().get_accounts();
-    window.global::<BooksData>().on_find_account(move |name| {
-        accounts.iter().position(|a| a.kind >= 0 && a.name == name).map_or(-1, |i| i as i32)
-    });
     let years = Rc::new([this, next]);
     let (weak, list, all) = (window.as_weak(), entries.clone(), years.clone());
     data.on_switch_auto(move |on| {

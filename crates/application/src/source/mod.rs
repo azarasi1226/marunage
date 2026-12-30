@@ -2,7 +2,7 @@
 //! 明細は、AIに列の意味と相手ごとの科目だけを答えてもらい、日付と金額はファイルからそのまま読む。
 //! 領収書は、AIに画像を読んでもらう。
 use crate::{Account, Ai, Error, Heard, Message, Paper, Prompt, Result, SourceKind};
-use domain::Source;
+use domain::{Source, find_named};
 use serde::de::DeserializeOwned;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -83,7 +83,7 @@ impl Terms {
         if source.kind == SourceKind::Bill {
             source.choose_account(&self.own)?;
         }
-        if let Some(account) = self.wallets.iter().find(|a| account == Some(a.name.as_str())) {
+        if let Some(account) = account.and_then(|name| find_named(&self.wallets, name)) {
             source.choose_account(account)?;
         }
         Ok(source)

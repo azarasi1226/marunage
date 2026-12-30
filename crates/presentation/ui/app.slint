@@ -231,7 +231,7 @@ export component AppWindow inherits Window {
                 for m in root.menu: item := NavItem {
                     item: m;
                     // 承認待ちは、下書きが残っている間はAIがなくても使える
-                    needs-ai: AiData.off && (m.page == Page.source || (Data.complete && m.page == Page.review && ReviewData.waiting == 0 && root.page != Page.review));
+                    needs-ai: AiData.off && (m.page == Page.source || (m.page == Page.review && ReviewData.waiting == 0 && root.page != Page.review));
                     property <bool> tipped: self.needs-ai && self.has-hover;
                     changed tipped => {
                         if tipped { root.tip-y = item.absolute-position.y; root.tip-ai = true; root.tip = m.tip; } else if root.tip == m.tip { root.tip = ""; }

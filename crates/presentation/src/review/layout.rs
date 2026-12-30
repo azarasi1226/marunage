@@ -1,5 +1,5 @@
 //! 承認待ちのカードの並べ方。同じものを束ね、開いた束と直しているカードの場所を取る。
-use crate::ui::{AppWindow, Bundle, Card, CardSide, Group, Need, Place, ReviewData};
+use crate::ui::{AppWindow, Before, Bundle, Card, CardSide, Group, Need, Place, ReviewData};
 use crate::{list, yen};
 use slint::{ComponentHandle, Model, ModelRc};
 
@@ -58,48 +58,114 @@ fn flow(items: &[Item], columns: usize, gap: f32) -> (Vec<Place>, f32) {
     (places, (y - gap).max(0.0))
 }
 
-fn lines(side: &CardSide) -> usize {
-    side.names.split('\n').count()
+/// どれも横2枚分なら、2列を1列とみなして置く。同じ段に、組がいくつか並ぶ
+fn place(items: &[Item], columns: usize, gap: f32) -> (Vec<Place>, f32) {
+    if columns < 2 || items.iter().any(|i| i.span < 2) {
+        return flow(items, columns, gap);
+    }
+    let halves: Vec<Item> = items.iter().map(|i| Item { span: i.span / 2, height: i.height }).collect();
+    let (places, height) = flow(&halves, columns / 2, gap);
+    (places.into_iter().map(|p| Place { column: p.column * 2, span: p.span * 2, ..p }).collect(), height)
+}
+
+/// カードに出す借方か貸方。`own` と `other` は、科目の名前と金額。変更なら、もう一方のカードと違う行に色を付ける
+pub fn card_side(own: &[(String, i64)], other: Option<&[(String, i64)]>, unknown: bool) -> CardSide {
+    let same = |l: &&(String, i64)| {
+        // 科目が1つなら金額を書かないので、名前だけを比べる
+        other.is_none_or(|other| other.iter().any(|o| o.0 == l.0 && (own.len() == 1 || o.1 == l.1)))
+    };
+    let names = |lines: &[&(String, i64)]| lines.iter().map(|l| l.0.as_str()).collect::<Vec<_>>().join("\n").into();
+    let amounts = |lines: &[&(String, i64)]| {
+        let all = lines.iter().map(|l| yen(l.1).to_string()).collect::<Vec<_>>().join("\n");
+        if own.len() > 1 { all.into() } else { "".into() }
+    };
+    let (kept, changed): (Vec<_>, Vec<_>) = own.iter().partition(same);
+    CardSide {
+        names: names(&own.iter().collect::<Vec<_>>()),
+        same: names(&kept),
+        same_amounts: amounts(&kept),
+        changed: names(&changed),
+        changed_amounts: amounts(&changed),
+        unknown,
+    }
+}
+
+/// 科目のほかに変わる所があるか
+fn differs(card: &Card) -> bool {
+    let old = &card.old;
+    (&card.name, &card.partner, &card.date, &card.amount) != (&old.name, &old.partner, &old.date, &old.amount)
 }
 
 /// カードの高さ。束の中のカードは、科目を出さない
 fn height(card: &Card, many: bool, inside: bool) -> f32 {
-    let sides = [&card.debit, &card.credit];
-    let body = if sides.iter().any(|s| !s.before.is_empty()) {
-        56.0
-    } else if sides.iter().any(|s| s.unknown) {
-        34.0
-    } else {
-        sides.iter().map(|s| lines(s)).max().unwrap_or(1) as f32 * 20.0
+    let lines = |s: &CardSide| {
+        let count = |names: &str| if names.is_empty() { 0.0 } else { names.split('\n').count() as f32 * 20.0 };
+        let changed = if s.changed.is_empty() { 0.0 } else { 7.0 };
+        count(&s.same) + count(&s.changed) + changed
     };
+    let old = [&card.old.debit, &card.old.credit].into_iter().filter(|_| card.paired).map(lines);
+    let new = [&card.debit, &card.credit].into_iter().map(|s| if s.unknown { 34.0 } else { lines(s) });
+    let body = new.chain(old).fold(20.0, f32::max);
     let days = if many { 32.0 } else { 0.0 };
-    let partner = if card.partner.is_empty() { 0.0 } else { 22.0 };
+    let named = !card.partner.is_empty() || card.paired && !card.old.partner.is_empty();
+    let partner = if named { 22.0 } else { 0.0 };
     let twin = if card.twin.is_empty() { 0.0 } else { 24.0 };
     let buttons =
         if card.kind == 3 || [Need::Twin, Need::Stale, Need::Private].contains(&card.need) { 42.0 } else { 0.0 };
     days + partner + twin + buttons + if inside { 92.0 } else { 136.0 + body }
 }
 
-/// 束の表に出すカード。1件だけなら、そのカードのまま
-fn face(name: &str, cards: &[Card], amounts: &[i64]) -> Card {
+/// 変更の、台の余白と、狭いときに縦に並べる2枚の間。ui/review.slint と合わせる
+const TRAY: f32 = 14.0;
+const DOWN: f32 = 36.0;
+
+/// 台も入れた高さと、横に何枚分か。変更は、前と後の2枚を1つの台にのせる
+fn size(card: &Card, many: bool, inside: bool, columns: usize) -> Item {
+    let one = height(card, many, inside);
+    let pile = if many { 10.0 } else { 0.0 };
+    match card.paired {
+        false => Item { span: 1, height: one },
+        true if columns < 2 => Item { span: 2, height: 2.0 * (one + pile + TRAY) + DOWN },
+        true => Item { span: 2, height: one + pile + 2.0 * TRAY },
+    }
+}
+
+/// 束の表に出すカード。1件だけなら、そのカードのまま。名前と金額は、後と前
+fn face([name, old_name]: [&str; 2], cards: &[Card], amounts: &[[i64; 2]]) -> Card {
     let first = cards[0].clone();
     if cards.len() == 1 {
         return first;
     }
-    let days: Vec<_> = cards.iter().map(|c| c.date.as_str()).filter(|d| !d.is_empty()).collect();
-    let date = match (days.first(), days.last()) {
-        (Some(from), Some(to)) if from != to => format!("{from}〜{to}"),
-        (from, _) => from.copied().unwrap_or_default().into(),
+    let days = |date: fn(&Card) -> &str| {
+        let days: Vec<_> = cards.iter().map(date).filter(|d| !d.is_empty()).collect();
+        match (days.first(), days.last()) {
+            (Some(from), Some(to)) if from != to => format!("{from}〜{to}"),
+            (from, _) => from.copied().unwrap_or_default().into(),
+        }
     };
-    let total: i64 = amounts.iter().sum();
-    let side = |s: CardSide| CardSide { amounts: "".into(), ..s };
-    let partner = first.partner.clone();
+    let total = |i: usize| match amounts.iter().map(|a| a[i]).sum() {
+        0 => "金額が不明".into(),
+        total => format!("{}円", yen(total)),
+    };
+    let side = |s: CardSide| CardSide { same_amounts: "".into(), changed_amounts: "".into(), ..s };
+    // 取引先は、全部同じときだけ束の表に出す
+    let partner = |of: fn(&Card) -> &slint::SharedString| {
+        let first = of(&cards[0]);
+        if cards.iter().all(|c| of(c) == first) { first.clone() } else { "".into() }
+    };
     Card {
         name: name.into(),
-        // 取引先は、全部同じときだけ束の表に出す
-        partner: if cards.iter().all(|c| c.partner == partner) { partner } else { "".into() },
-        date: date.into(),
-        amount: if total == 0 { "金額が不明".into() } else { format!("{}円", yen(total)).into() },
+        partner: partner(|c| &c.partner),
+        date: days(|c| &c.date).into(),
+        amount: total(0).into(),
+        old: Before {
+            name: old_name.into(),
+            partner: partner(|c| &c.old.partner),
+            date: days(|c| &c.old.date).into(),
+            amount: total(1).into(),
+            debit: side(first.old.debit),
+            credit: side(first.old.credit),
+        },
         twin: "".into(),
         paper: false,
         checked: cards.iter().all(|c| c.checked),
@@ -110,14 +176,23 @@ fn face(name: &str, cards: &[Card], amounts: &[i64]) -> Card {
 }
 
 /// 同じ科目で、同じ理由で並ぶカードを束ねる。`cards` は日付の順に1件以上。`amounts` はその金額
-pub fn bundle(name: &str, reason: &str, simple: bool, mut cards: Vec<Card>, amounts: &[i64]) -> Bundle {
-    let face = face(name, &cards, amounts);
-    if cards.len() > 1 && !face.partner.is_empty() {
-        cards.iter_mut().for_each(|c| c.partner = "".into());
+/// 名前と金額は、後と前
+pub fn bundle(names: [&str; 2], reason: &str, simple: bool, mut cards: Vec<Card>, amounts: &[[i64; 2]]) -> Bundle {
+    let [name, old_name] = names;
+    let face = face(names, &cards, amounts);
+    if cards.len() > 1 {
+        for c in &mut cards {
+            // 科目が変わることは束の上に出るので、ほかに変わる所がなければ1枚で出す
+            c.paired &= differs(c);
+            if !face.partner.is_empty() && (!c.paired || face.partner == face.old.partner) {
+                (c.partner, c.old.partner) = ("".into(), "".into());
+            }
+        }
     }
-    let [debit, credit] = [&face.debit, &face.credit].map(|s| format!("{}<{}", s.names, s.before));
+    let [debit, credit] = [(&face.debit, &face.old.debit), (&face.credit, &face.old.credit)]
+        .map(|(new, old)| format!("{}<{}", new.names, old.names));
     Bundle {
-        key: format!("{} {:?} {} {name} {debit} {credit}", face.kind, face.need, face.alert).into(),
+        key: format!("{} {:?} {} {name}<{old_name} {debit} {credit}", face.kind, face.need, face.alert).into(),
         count: cards.len() as i32,
         picked: cards.iter().filter(|c| c.checked).count() as i32,
         reason: reason.into(),
@@ -137,42 +212,41 @@ fn arrange_groups(data: &ReviewData, groups: Vec<Group>) -> Vec<Group> {
     // 開いた束の見出しの高さ。狭いときは2段になる
     let head = if data.get_narrow() { 106.0 } else { 64.0 };
     let (open, editing, editor) = (data.get_open(), data.get_editing(), data.get_editor_height());
-    let item = |card: &Card, inside: bool| {
-        if card.id == editing {
-            Item { span: 2, height: editor }
-        } else {
-            Item { span: 1, height: height(card, false, inside) }
-        }
+    let item = |card: &Card, inside: bool, columns: usize| {
+        if card.id == editing { Item { span: 2, height: editor } } else { size(card, false, inside, columns) }
     };
     let is_open = |b: &Bundle| b.count > 1 && b.key == open;
     let calm = |g: &Group| {
         let one = g.bundles.row_data(0).filter(|_| g.bundles.row_count() == 1);
         one.is_some_and(|b| !is_open(&b) && !(b.count == 1 && b.face.id == editing))
     };
-    // 変更と削除が1つずつなら、横に並べる
-    let pair = columns > 1 && groups.len() == 4 && calm(&groups[2]) && calm(&groups[3]);
+    // 変更と削除が1つずつなら、横に並べる。変更は2枚を並べるので、広いときだけ
+    let pair = columns > 3 && groups.len() == 4 && calm(&groups[2]) && calm(&groups[3]);
     let arrange = |(i, g): (usize, Group)| {
-        let columns = if pair && i >= 2 { 1 } else { columns };
+        let columns = if pair && i >= 2 { columns / 2 } else { columns };
         let mut bundles: Vec<Bundle> = g.bundles.iter().collect();
         let mut items = vec![];
         for b in &mut bundles {
             b.open = is_open(b);
             if !b.open {
                 items.push(if b.count == 1 {
-                    item(&b.face, false)
+                    item(&b.face, false, columns)
                 } else {
-                    Item { span: 1, height: height(&b.face, true, false) }
+                    size(&b.face, true, false, columns)
                 });
                 continue;
             }
             let cards: Vec<Card> = b.cards.iter().collect();
-            let (places, inner) =
-                flow(&cards.iter().map(|c| item(c, true)).collect::<Vec<_>>(), inner_columns, INNER_GAP);
+            let (places, inner) = place(
+                &cards.iter().map(|c| item(c, true, inner_columns)).collect::<Vec<_>>(),
+                inner_columns,
+                INNER_GAP,
+            );
             b.cards = list(cards.into_iter().zip(places).map(|(c, place)| Card { place, ..c }));
             // 1列しかなくても、開いた束として置く
             items.push(Item { span: columns.max(2), height: head + inner + FOOT });
         }
-        let (places, height) = flow(&items, columns, GAP);
+        let (places, height) = place(&items, columns, GAP);
         bundles.iter_mut().zip(places).for_each(|(b, place)| b.place = place);
         Group { height, pair, bundles: list(bundles), ..g }
     };
@@ -274,6 +348,31 @@ mod tests {
         let (places, height) = at(&[one, (2, 216.0), one, one, one], 3);
         assert_eq!(places, [(0, 0.0), (1, 0.0), (0, 116.0), (0, 232.0), (1, 232.0)]);
         assert_eq!(height, 332.0);
+    }
+
+    #[test]
+    fn 変更の組は同じ段にいくつか並ぶ() {
+        let pairs: Vec<_> = (0..3).map(|_| Item { span: 2, height: 100.0 }).collect();
+        let at = |columns| {
+            let (places, height) = place(&pairs, columns, 16.0);
+            (places.iter().map(|p| (p.column, p.y, p.span)).collect::<Vec<_>>(), height)
+        };
+        assert_eq!(at(4), (vec![(0, 0.0, 2), (2, 0.0, 2), (0, 116.0, 2)], 216.0));
+        assert_eq!(at(3), (vec![(0, 0.0, 2), (0, 116.0, 2), (0, 232.0, 2)], 332.0));
+    }
+
+    #[test]
+    fn 変わった科目だけに色を付ける() {
+        let lines = |of: &[(&str, i64)]| of.iter().map(|l| (l.0.to_owned(), l.1)).collect::<Vec<_>>();
+        let side = |own: &[(&str, i64)], other: &[(&str, i64)]| {
+            let s = card_side(&lines(own), Some(&lines(other)), false);
+            [s.same, s.same_amounts, s.changed, s.changed_amounts].map(String::from)
+        };
+        let (old, new) = ([("普通預金", 5280), ("仕入", 1)], [("普通預金", 5280)]);
+        assert_eq!(side(&old, &new), ["普通預金", "5,280", "仕入", "1"]);
+        assert_eq!(side(&new, &old), ["普通預金", "", "", ""]);
+        assert_eq!(side(&[("普通預金", 5000)], &new), ["普通預金", "", "", ""]);
+        assert_eq!(side(&[("未払金", 5280)], &new), ["", "", "未払金", ""]);
     }
 
     #[test]

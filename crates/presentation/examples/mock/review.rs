@@ -1,7 +1,7 @@
 //! 承認待ちの見本。操作で中身を変え、描き直す
 use super::{chat, mistake, split::*};
 use presentation::{review::layout, ui::*};
-use slint::{ComponentHandle, Model, ModelRc, VecModel, Weak};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
 use std::{cell::RefCell, rc::Rc};
 
 const REVIEW: usize = 0;
@@ -20,7 +20,10 @@ pub struct Draft {
     pub partner: String,
     pub date: String,
     pub split: Split,
+    /// 変更前の科目
     pub before: String,
+    /// 変更前の名前、日付、金額。科目だけの変更なら `None`
+    pub was: Option<(&'static str, &'static str, i64)>,
     pub reason: &'static str,
     pub checked: bool,
 }
@@ -31,11 +34,21 @@ impl Draft {
         if self.need == Need::None { self.kind } else { REVIEW }
     }
     pub fn same_row(&self, other: &Self) -> bool {
-        let key = |d: &Self| (d.group(), d.name.clone(), d.need, d.split.line(), d.before.clone());
+        let key = |d: &Self| (d.group(), d.name.clone(), d.need, d.split.line(), d.before.clone(), d.was.map(|w| w.0));
         key(self) == key(other)
     }
     pub fn card(&self) -> Card {
-        let before = (!self.before.is_empty()).then(|| Split::new(&self.before, 0));
+        let day = |date: &str| SharedString::from(date.trim_start_matches('0').replace("-0", "/").replace('-', "/"));
+        let money = |total| match total {
+            0 => SharedString::from("金額が不明"),
+            _ => format!("{}円", yen(total)).into(),
+        };
+        let (old_name, old_date, old_total) =
+            self.was.unwrap_or((self.name.as_str(), self.date.as_str(), self.split.total()));
+        let before = (!self.before.is_empty()).then(|| Split::new(&self.before, old_total));
+        let side = |own: &[(String, i64)], other: Option<&[(String, i64)]>| {
+            layout::card_side(own, other, own.len() == 1 && own[0].0 == UNKNOWN)
+        };
         Card {
             id: self.id,
             kind: self.group() as i32,
@@ -45,14 +58,19 @@ impl Draft {
             alert: self.alert.into(),
             name: self.name.as_str().into(),
             partner: self.partner.as_str().into(),
-            date: self.date.trim_start_matches('0').replace("-0", "/").replace('-', "/").into(),
-            amount: if self.split.total() == 0 {
-                "金額が不明".into()
-            } else {
-                format!("{}円", yen(self.split.total())).into()
-            },
-            debit: card_side(&self.split.debits, before.as_ref().map(|b| &b.debits[..])),
-            credit: card_side(&self.split.credits, before.as_ref().map(|b| &b.credits[..])),
+            date: day(&self.date),
+            amount: money(self.split.total()),
+            debit: side(&self.split.debits, before.as_ref().map(|b| &b.debits[..])),
+            credit: side(&self.split.credits, before.as_ref().map(|b| &b.credits[..])),
+            paired: before.is_some(),
+            old: before.map_or_else(Before::default, |b| Before {
+                name: old_name.into(),
+                partner: self.partner.as_str().into(),
+                date: day(old_date),
+                amount: money(b.total()),
+                debit: side(&b.debits, Some(&self.split.debits)),
+                credit: side(&b.credits, Some(&self.split.credits)),
+            }),
             checked: self.checked,
             place: Place::default(),
         }
@@ -74,18 +92,6 @@ impl Draft {
     pub fn choose(&mut self, account: &str) {
         self.split.legs().filter(|l| l.0 == UNKNOWN).for_each(|l| l.0 = account.into());
         self.settle();
-    }
-}
-
-/// `before` は変更前の科目。同じなら出さない
-fn card_side(legs: &[(String, i64)], before: Option<&[(String, i64)]>) -> CardSide {
-    let names = |legs: &[(String, i64)]| legs.iter().map(|l| l.0.as_str()).collect::<Vec<_>>().join("\n");
-    let amounts = || legs.iter().map(|l| yen(l.1)).collect::<Vec<_>>().join("\n");
-    CardSide {
-        names: names(legs).into(),
-        amounts: if legs.len() > 1 { amounts().into() } else { "".into() },
-        before: before.map(names).filter(|b| *b != names(legs)).unwrap_or_default().into(),
-        unknown: legs.len() == 1 && legs[0].0 == UNKNOWN,
     }
 }
 
@@ -188,6 +194,7 @@ pub fn spread(
         date: format!("{:02}-{:02}", 1 + i * 12 / count, if count > 12 { day + (i % 2) * 14 } else { day }),
         split: Split::new(accounts, base + (i64::from(i) * 7 % 5) * swing),
         before: String::new(),
+        was: None,
         reason,
         checked: true,
     };
@@ -215,10 +222,6 @@ pub fn card() -> Vec<Vec<Draft>> {
     gap.reason = "ほかの月は毎月ある";
     let mut twice = spread("モバイルSUICA", "旅費交通費 / 未払金", "6/10 SUICA 5,000円が帳簿にある", 1, 10, 5000, 0);
     twice[0].date = "06-10".into();
-    let mut parking = spread("駐車場", "地代家賃 / 未払金", "去年は地代家賃になっている", 6, 8, 3000, 0);
-    for d in &mut parking {
-        (d.kind, d.before) = (CHANGE, "旅費交通費 / 未払金".into());
-    }
     let mut extra = spread("SUICA", "旅費交通費 / 未払金", "6/10 SUICA 5,000円が2件ある", 1, 10, 5000, 0);
     (extra[0].kind, extra[0].checked, extra[0].date) = (DELETE, false, "06-10".into());
     vec![
@@ -239,8 +242,33 @@ pub fn card() -> Vec<Vec<Draft>> {
         spread("宅配便", "荷造運賃 / 未払金", "配送会社への支払い", 1, 19, 1150, 0),
         spread("ドメイン更新", "通信費 / 未払金", "去年も同じ科目", 1, 23, 1628, 0),
         spread("名刺", "広告宣伝費 / 未払金", "印刷会社での買い物", 1, 27, 2480, 0),
-        parking,
         extra,
+    ]
+}
+
+/// 帳簿の見直し。変更だけが並ぶ
+pub fn fixes() -> Vec<Vec<Draft>> {
+    let mut parking = spread("駐車場", "地代家賃 / 未払金", "去年は地代家賃になっている", 6, 8, 3000, 0);
+    for d in &mut parking {
+        (d.kind, d.before) = (CHANGE, "旅費交通費 / 未払金".into());
+    }
+    let fix = |name, accounts, amount, before: &str, was| {
+        let mut one = spread(name, accounts, "去年と違う", 1, 20, amount, 0);
+        (one[0].kind, one[0].before, one[0].was) = (CHANGE, before.into(), Some(was));
+        one[0].date = "06-20".into();
+        one
+    };
+    vec![
+        parking,
+        fix(
+            "プリンターのインク",
+            "消耗品費 / 普通預金",
+            5280,
+            "消耗品費 / 普通預金 5280 + 仕入 1",
+            ("プリンターのインク", "06-20", 5281),
+        ),
+        fix("電気代", "水道光熱費 / 普通預金", 7076, "接待交際費 / 普通預金", ("電気代", "06-20", 7076)),
+        fix("ガス代", "水道光熱費 / 普通預金", 4902, "水道光熱費 / 普通預金", ("ガス", "06-13", 4902)),
     ]
 }
 
@@ -556,9 +584,10 @@ fn group<'a>(drafts: impl Iterator<Item = &'a Draft>) -> Group {
     }
     let bundle = |r: &mut Vec<&Draft>| {
         r.sort_by(|a, b| a.date.cmp(&b.date));
-        let amounts: Vec<_> = r.iter().map(|d| d.split.total()).collect();
+        let amounts: Vec<_> = r.iter().map(|d| [d.split.total(), d.was.map_or(d.split.total(), |w| w.2)]).collect();
         let simple = r.iter().all(|d| d.split.debits.len() == 1 && d.split.credits.len() == 1);
-        layout::bundle(&r[0].name, r[0].reason, simple, r.iter().map(|d| d.card()).collect(), &amounts)
+        let names = [r[0].name.as_str(), r[0].was.map_or(r[0].name.as_str(), |w| w.0)];
+        layout::bundle(names, r[0].reason, simple, r.iter().map(|d| d.card()).collect(), &amounts)
     };
     rows.sort_by_key(|r| r.len() == 1);
     let bundles: Vec<_> = rows.iter_mut().map(bundle).collect();

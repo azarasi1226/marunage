@@ -1,10 +1,9 @@
 //! 下書きから、カードと束を作る。
 use super::Desk;
-use super::layout::bundle;
-use crate::ui::{Card, CardSide, Group, Need, Place};
+use super::layout::{bundle, card_side};
+use crate::ui::{Before, Card, CardSide, Group, Need, Place};
 use crate::{App, list, yen};
-use application::{Action, DraftBody, DraftView, Error, LineView, Side};
-use slint::SharedString;
+use application::{Action, DraftBody, DraftView, EntryView, Error, LineView, Side};
 
 /// 確認が必要な理由と、カードに出す言葉
 pub fn need(d: &DraftView) -> (Need, String) {
@@ -35,30 +34,26 @@ fn heading(d: &DraftView) -> String {
     }
 }
 
-fn side(new: &[LineView], old: Option<&[LineView]>, side: Side) -> CardSide {
-    fn on(lines: &[LineView], side: Side) -> Vec<&LineView> {
-        lines.iter().filter(|l| l.side == side).collect()
-    }
+/// 科目の名前と金額
+fn lines(of: &[LineView], side: Side) -> Vec<(String, i64)> {
     let name =
-        |l: &&LineView| if l.account_id.is_none() { "科目が不明".to_owned() } else { l.account_name.clone() };
-    let names = |lines: &[&LineView]| lines.iter().map(name).collect::<Vec<_>>().join("\n");
-    let lines = on(new, side);
-    let amounts = lines.iter().map(|l| yen(l.amount).to_string()).collect::<Vec<_>>().join("\n");
-    CardSide {
-        names: names(&lines).into(),
-        amounts: if lines.len() > 1 { amounts.into() } else { "".into() },
-        before: old.map(|old| names(&on(old, side))).filter(|b| *b != names(&lines)).unwrap_or_default().into(),
-        unknown: lines.len() == 1 && lines[0].account_id.is_none(),
-    }
+        |l: &LineView| if l.account_id.is_none() { "科目が不明".to_owned() } else { l.account_name.clone() };
+    of.iter().filter(|l| l.side == side).map(|l| (name(l), l.amount)).collect()
 }
 
-/// 下書きの借方か貸方。変更なら、変わる前の科目も入れる
-fn sides(d: &DraftView, on: Side) -> CardSide {
-    let old = d.before.as_ref().filter(|_| d.draft.action == Action::Update).map(|b| &b.lines[..]);
-    side(&d.lines, old, on)
+/// 変更前の仕訳。変更でなければ `None`
+fn before(d: &DraftView) -> Option<&EntryView> {
+    d.before.as_ref().filter(|_| d.draft.action == Action::Update)
 }
 
-type Key = (i32, (Need, String), String, [(SharedString, SharedString); 2]);
+/// 下書きの借方か貸方。変更なら、変わる所が分かるようにする
+fn side(d: &DraftView, on: Side) -> CardSide {
+    let new: Vec<_> = d.lines.iter().filter(|l| l.side == on).collect();
+    let old = before(d).map(|b| lines(&b.lines, on));
+    card_side(&lines(&d.lines, on), old.as_deref(), new.len() == 1 && new[0].account_id.is_none())
+}
+
+type Key = (i32, (Need, String), [String; 2], [Vec<String>; 4]);
 
 /// 並べる場所。確認が必要なものは、種類によらず先頭に出す
 pub fn group(d: &DraftView) -> i32 {
@@ -72,8 +67,15 @@ pub fn group(d: &DraftView) -> i32 {
 
 /// これが同じものを1つの束にする。科目が1つでも違えば、別の束になる
 pub fn key(d: &DraftView) -> Key {
-    let names = [Side::Debit, Side::Credit].map(|s| sides(d, s)).map(|s| (s.names, s.before));
-    (group(d), need(d), heading(d), names)
+    let names = |of: &[LineView], on| lines(of, on).into_iter().map(|l| l.0).collect();
+    let old = before(d).map_or(&[][..], |b| &b.lines);
+    let sides = [(&d.lines[..], Side::Debit), (&d.lines, Side::Credit), (old, Side::Debit), (old, Side::Credit)];
+    (group(d), need(d), headings(d), sides.map(|(of, on)| names(of, on)))
+}
+
+/// 束の名前の、後と前
+fn headings(d: &DraftView) -> [String; 2] {
+    [heading(d), before(d).map(|_| d.old_name()).unwrap_or_default()]
 }
 
 fn card(app: &App, d: &DraftView, checked: bool) -> Card {
@@ -81,6 +83,14 @@ fn card(app: &App, d: &DraftView, checked: bool) -> Card {
     // 店の名前しか分からないときは、摘要と取引先が同じになる。2回は出さない
     let new = d.draft.body.as_ref().map(|b| b.partner());
     let partner = new.or(d.before.as_ref().map(|b| b.partner.as_str())).filter(|p| *p != d.name());
+    let old = before(d);
+    // 「6月分」のような所だけが変わるなら、摘要をそのまま出す
+    let whole =
+        d.draft.body.as_ref().zip(old).filter(|(new, old)| d.name() == d.old_name() && new.summary() != old.summary);
+    let [name, old_name] = match whole {
+        Some((new, old)) => [new.summary().to_owned(), old.summary.clone()],
+        None => [d.name(), d.old_name()],
+    };
     Card {
         id: d.draft.id as i32,
         kind: group(d),
@@ -88,14 +98,29 @@ fn card(app: &App, d: &DraftView, checked: bool) -> Card {
         alert: alert.into(),
         twin: d.twin.as_ref().map(|t| format!("{} {}", app.date(&t.date), t.summary)).unwrap_or_default().into(),
         paper: d.paper.is_some(),
-        name: d.name().into(),
+        name: name.into(),
         partner: partner.unwrap_or_default().into(),
         date: app.date(&d.date()),
-        amount: amount(d).into(),
-        debit: sides(d, Side::Debit),
-        credit: sides(d, Side::Credit),
+        amount: amount(d.total()).into(),
+        debit: side(d, Side::Debit),
+        credit: side(d, Side::Credit),
+        paired: old.is_some(),
+        old: old.map(|b| was(app, d, b, old_name)).unwrap_or_default(),
         checked,
         place: Place::default(),
+    }
+}
+
+/// 変更の、左に出すカード
+fn was(app: &App, d: &DraftView, old: &EntryView, name: String) -> Before {
+    let side = |on| card_side(&lines(&old.lines, on), Some(&lines(&d.lines, on)), false);
+    Before {
+        partner: if old.partner == name { "".into() } else { old.partner.as_str().into() },
+        name: name.into(),
+        date: app.date(&old.date),
+        amount: amount(old.total()).into(),
+        debit: side(Side::Debit),
+        credit: side(Side::Credit),
     }
 }
 
@@ -114,7 +139,7 @@ pub fn groups(app: &App, desk: &Desk) -> Vec<Group> {
     rows.sort_by_key(|r| (need(r[0]).0 == Need::Private, r.len() == 1));
     let pack = |r: &mut Vec<&DraftView>| {
         r.sort_by_key(|d| d.date());
-        let amounts: Vec<_> = r.iter().map(|d| d.total()).collect();
+        let amounts: Vec<_> = r.iter().map(|d| [d.total(), before(d).map_or(0, |b| b.total())]).collect();
         let mut reasons: Vec<&str> = vec![];
         for d in r.iter().filter(|d| d.paper.is_none()) {
             if !reasons.contains(&d.draft.reason.as_str()) {
@@ -122,8 +147,9 @@ pub fn groups(app: &App, desk: &Desk) -> Vec<Group> {
             }
         }
         let simple = r.iter().all(|d| d.draft.body.as_ref().is_some_and(DraftBody::is_simple));
+        let [name, old_name] = headings(r[0]);
         bundle(
-            &heading(r[0]),
+            [&name, &old_name],
             &reasons.join("、"),
             simple,
             r.iter().map(|d| card(app, d, desk.checked(d))).collect(),
@@ -146,11 +172,6 @@ pub fn groups(app: &App, desk: &Desk) -> Vec<Group> {
     (0..4).map(group).collect()
 }
 
-/// 変更で合計が変わるなら、前の金額も出す
-fn amount(d: &DraftView) -> String {
-    match d.before.as_ref().filter(|b| d.draft.action == Action::Update && b.total() != d.total()) {
-        Some(before) => format!("{}円 → {}円", yen(before.total()), yen(d.total())),
-        None if d.total() == 0 => "金額が不明".into(),
-        None => format!("{}円", yen(d.total())),
-    }
+fn amount(total: i64) -> String {
+    if total == 0 { "金額が不明".into() } else { format!("{}円", yen(total)) }
 }

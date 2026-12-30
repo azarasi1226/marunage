@@ -27,6 +27,11 @@ impl DraftView {
         }
     }
 
+    /// 変更前の名前。変更でなければ空
+    pub fn old_name(&self) -> String {
+        self.before.as_ref().map(|b| name_of(&b.summary)).unwrap_or_default()
+    }
+
     /// `2027-06-13` の形。決まっていなければ空
     pub fn date(&self) -> String {
         match (&self.draft.body, &self.before) {

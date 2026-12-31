@@ -5,19 +5,32 @@
 <h1>漫画の描き方</h1>
 <p>AIに漫画を描かせるときは、このページを読ませる。</p>
 
-<h2>読む順番</h2>
+<h2>形は2つ</h2>
+<div class="scroll"><table>
+<tr><th></th><th>縦読み</th><th>4コマ</th></tr>
+<tr><td>使う所</td><td>サイトの記事</td><td>XなどのSNS</td></tr>
+<tr><td>役割</td><td>分かるまで、ちゃんと説明する</td><td>興味を持ってもらい、記事へ進んでもらう</td></tr>
+<tr><td>読む順番</td><td>上から下だけ</td><td>右上、左上、右下、左下</td></tr>
+<tr><td>セリフ</td><td>横書き</td><td>縦書き。行は右から左</td></tr>
+<tr><td>長さ</td><td>10〜15コマ</td><td>4コマ</td></tr>
+</table></div>
+<p>迷ったら縦読みにする。</p>
+
+<h2>縦読みの決まり</h2>
 <ul>
-<li><b>右上から左へ、次に下の段へ。</b>4コマなら、右上、左上、右下、左下。</li>
-<li>コマの中も右から左。先に話す人を右に置く。</li>
-<li>吹き出しは縦書き。行も右から左。</li>
-<li>スマホでは、1コマずつ縦に並べる。</li>
+<li>コマは縦に1列だけ。横に2つ並べない。</li>
+<li>1つのコマで伝えるのは1つ。長くなるなら、コマを分ける。</li>
+<li>コマの中も、上にあるものから読む。</li>
+<li>大事な所と驚く所は、枠を付けずに幅いっぱいに出す。</li>
+<li>スマホの幅で読める字の大きさにする。</li>
+<li>最後に、まとめを3行で書く。</li>
 </ul>
 
 <h2>話の作り方</h2>
 <ol>
 <li>困る。読む人と同じ疑問を、そのまま言う。</li>
 <li>答える。一番大事なことを、一言で言う。</li>
-<li>例を見せる。身近なものと、きりのいい金額を使う。</li>
+<li>例を見せる。身近なものと、きりのいい金額を使う。縦読みなら2つ見せる。</li>
 <li>落とす。笑えるか、ほっとする終わり方にする。</li>
 </ol>
 <ul>
@@ -43,6 +56,9 @@
 </ul>
 
 <h2>見本</h2>
-<img src="images/comic/debit-credit.svg" alt="4コマ漫画「借方・貸方って何？」" style="width:100%;border-radius:14px">
+<h3>縦読み</h3>
+<img src="images/comic/debit-credit-scroll.svg" alt="縦読みの漫画「借方・貸方って何？」" style="display:block;width:100%;max-width:480px">
+<h3>4コマ</h3>
+<img src="images/comic/debit-credit.svg" alt="4コマ漫画「借方・貸方って何？」" style="display:block;width:100%;max-width:800px">
 <p><code>python3 tools/draw_comic.py</code> で描き直せる。</p>
 </main></body></html>

@@ -1,6 +1,6 @@
 -- まるなげ会計 データベースの原本(SQLite)
 -- 接続するたびに PRAGMA foreign_keys = ON を実行すること。
--- 「--」の説明は tools/gen_er.py が読み取り、docs/er.html を作る。
+-- 「--」の説明は tools/gen_er.py が読み取り、docs/tech/er.html を作る。
 -- 新しい帳簿は、これだけで作る。形を変えるときは、このファイルを直し、前の版の帳簿を直すSQL(番号のファイル)も足す。
 -- はじめからある科目は domain の Standard にあり、ここには書かない。
 

@@ -1,4 +1,4 @@
-"""crates/infrastructure/migrations/init.sql から docs/er.html を作る。 実行: python3 tools/gen_er.py"""
+"""crates/infrastructure/migrations/init.sql から docs/tech/er.html を作る。 実行: python3 tools/gen_er.py"""
 import html, pathlib, re, sqlite3
 ROOT = pathlib.Path(__file__).parent.parent
 SQL = (ROOT / "crates/infrastructure/migrations/init.sql").read_text("utf-8")
@@ -80,16 +80,16 @@ def table(t):
         + (f'<a href="#{ref[c["name"]]}">{e(title[ref[c["name"]]])}</a>を指す' if c["name"] in ref else "") + "</td></tr>" for c in cols[t])
     return (f'<h3 id="{t}">{e(title[t])} <code>{t}</code></h3><div class="scroll"><table><thead><tr><th>欄</th><th>内容</th><th>型</th><th>空欄</th><th>キー</th></tr></thead><tbody>{rows}</tbody></table></div>')
 defs = "".join(f"<h2>{g}</h2>" + "".join(map(table, ts)) for g, ts in GROUPS + [("そのほか", ALONE)])
-(ROOT / "docs/er.html").write_text(f'''<!DOCTYPE html>
+(ROOT / "docs/tech/er.html").write_text(f'''<!DOCTYPE html>
 <!-- tools/gen_er.py が作るファイル。直接編集しない -->
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ER図</title><link rel="stylesheet" href="style.css">
+<title>ER図</title><link rel="stylesheet" href="../style.css">
 <style>
 .er{{overflow-x:auto;padding:24px max(2vw,16px)}}.er svg{{display:block;margin:auto;min-width:1100px;width:100%;max-width:{width}px;height:auto}}
 .box{{fill:var(--bg);stroke:var(--sub)}}.book{{fill:var(--soft);stroke:var(--link);stroke-width:2.5}}.rel{{fill:none;stroke:var(--link);stroke-width:1.8}}
 svg text{{fill:var(--ink);font-size:14px}}svg .grp{{font-size:20px;font-weight:700}}svg .tt{{font-size:16px;font-weight:700}}svg .tn,svg .mk{{fill:var(--sub);font-size:12.5px}}
 svg .col,svg .tn{{font-family:"Cascadia Code",Consolas,monospace}}svg .pk{{font-weight:700}}
-</style><script src="menu.js" defer></script></head><body>
+</style><script src="../menu.js" defer></script></head><body>
 <main style="padding-bottom:0"><h1>ER図</h1></main>
 <div class="er" tabindex="0" role="region" aria-label="ER図"><svg viewBox="0 0 {width} {height}" role="img" aria-label="表の関係。内容は下の表の定義と同じ">{"".join(s)}</svg></div>
 <main>
@@ -98,4 +98,4 @@ svg .col,svg .tn{{font-family:"Cascadia Code",Consolas,monospace}}svg .pk{{font-
 {defs}
 </main></body></html>
 ''', "utf-8")
-print("docs/er.html", len(tables), "表")
+print("docs/tech/er.html", len(tables), "表")

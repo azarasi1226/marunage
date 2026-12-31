@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>コードの構成</title><link rel="stylesheet" href="style.css">
+<title>コードの構成</title><link rel="stylesheet" href="../style.css">
 <style>
 .dep{margin:20px 0}.dep svg{display:block;width:100%;max-width:720px;height:auto;margin:auto}
 .o4{fill:light-dark(#e3e6ea,#2c3238)}.o2{fill:light-dark(#a9dcc3,#1f5a45)}.o1{fill:#00463c}
@@ -8,7 +8,7 @@
 .dep circle,.dep path{stroke:var(--bg);stroke-width:4}
 .dep text{font-size:17px;fill:var(--ink);text-anchor:middle}.dep .n{font-size:20px;font-weight:700}.dep .w text{fill:#fff}
 </style>
-<script src="menu.js" defer></script></head><body>
+<script src="../menu.js" defer></script></head><body>
 <main>
 <h1>コードの構成</h1>
 <h2>フォルダ</h2>
@@ -70,6 +70,10 @@
 │  └─ bootstrap/
 │     └─ src/bin/        marunage.exe と marunage-mcp.exe の入り口
 ├─ docs/                 ドキュメント
+│  ├─ features/          機能ごとの仕様
+│  ├─ accounting/        会計の決まり
+│  ├─ tech/              技術
+│  └─ menu.js            左のメニュー。ページを足すときは1行足す
 ├─ tools/                開発用スクリプト(Python)
 └─ target/               ビルド結果(自動、Git対象外)</code></pre>
 

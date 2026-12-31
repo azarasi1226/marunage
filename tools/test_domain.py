@@ -1,8 +1,8 @@
-"""docs/domain.html と crates/domain のずれを見つける。 実行: python3 tools/test_domain.py"""
+"""docs/tech/domain.html と crates/domain のずれを見つける。 実行: python3 tools/test_domain.py"""
 import pathlib, re, unittest
 ROOT = pathlib.Path(__file__).parent.parent
 SRC = "".join(p.read_text("utf-8") for p in (ROOT / "crates/domain/src").rglob("*.rs"))
-DOC = (ROOT / "docs/domain.html").read_text("utf-8")
+DOC = (ROOT / "docs/tech/domain.html").read_text("utf-8")
 
 class Domain(unittest.TestCase):
     def test_names(self):

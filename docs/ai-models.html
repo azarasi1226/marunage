@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AIモデルの試験</title><link rel="stylesheet" href="style.css"><script src="menu.js" defer></script></head><body>
+<main>
+<h1>AIモデルの試験</h1>
+<p><a href="ai.html">AI連携</a>の「おまかせ」にするモデルを決めるための試験と、その結果。</p>
+
+<h2 id="exam">試すこと</h2>
+<div class="scroll"><table><thead><tr><th>試験</th><th>見ること</th></tr></thead><tbody>
+<tr><td>領収書</td><td>金額と日付が合っているか</td></tr>
+<tr><td>銀行とカードの明細</td><td>件数と合計、入金と出金の向きが合っているか</td></tr>
+<tr><td>迷うもの</td><td>推測で埋めずに、空欄で残すか</td></tr>
+<tr><td>チャット</td><td>正しく答えるか。頼んだとおりの下書きを出すか。していないことを「した」と言わないか</td></tr>
+</tbody></table></div>
+<p>何問合っていれば合格にするかは、Claudeの結果を基準に決める。<span class="open">相談中</span></p>
+
+<h2 id="local">結果</h2>
+<p>2026年12月31日に、llama.cpp(Vulkan版)で試した。PCは、グラフィックボードのメモリ16GB、本体のメモリ64GB。指示文はClaudeに渡すものと同じ。試した数が少ないので、目安として見る。「42 / 44」は、44枚のうち42枚が正解ということ。</p>
+<div class="scroll"><table><thead><tr><th></th><th>Claude Sonnet 5.5</th><th>Qwen4 35B</th><th>Qwen3.5 9B</th><th>Qwen3-VL 8B</th><th>Gemma 4 12B</th></tr></thead><tbody>
+<tr><td>領収書の金額が合っていた</td><td>44 / 44</td><td>44 / 44</td><td>42 / 44</td><td>41 / 44</td><td>30 / 44</td></tr>
+<tr><td>領収書の日付が合っていた</td><td>46 / 46</td><td>46 / 46</td><td>45 / 46</td><td>46 / 46</td><td>22 / 46</td></tr>
+<tr><td>明細の件数と合計</td><td>基準</td><td>同じ</td><td>同じ</td><td>同じ</td><td>同じ</td></tr>
+<tr><td>カードの支払いを、支払いと読めた</td><td>25 / 25</td><td>25 / 25</td><td>25 / 25</td><td>6 / 25</td><td>25 / 25</td></tr>
+<tr><td>カードの払元を、正しく「未払金」にした</td><td>25 / 25</td><td>25 / 25</td><td>5 / 25</td><td>25 / 25</td><td>25 / 25</td></tr>
+<tr><td>銀行の明細で、迷うものを空欄で残した。Claudeに近いほどよい</td><td>90件中 53件</td><td>90件中 59件</td><td>90件中 0件</td><td>90件中 0件</td><td>90件中 0件</td></tr>
+<tr><td>チャットで正解した</td><td>12 / 12</td><td>11 / 12</td><td>7 / 12</td><td>−</td><td>−</td></tr>
+<tr><td>ダウンロードの大きさ</td><td>−</td><td>約33GB</td><td>約6.6GB</td><td>約6.2GB</td><td>約7.2GB</td></tr>
+</tbody></table></div>
+<h3>明細</h3>
+<ul>
+<li>9Bは、迷うものを全部推測で埋めた。「はっきりしているか」も答えさせると、カードでは減り、銀行では減らなかった。</li>
+<li>35Bは空欄で残せた。Claudeが空欄にした53件のうち、埋めたのは8件。逆にClaudeが決めたものを空欄にしたのは、銀行で14件、カードで9件。</li>
+<li>考えさせると、9Bは仕分けが終わらなかった。</li>
+<li>35Bに考えさせると、カードとガスと電気の49件は、48件までClaudeと同じになった。銀行では、Claudeが空欄にした53件のうち44件を推測で埋め、考えさせないとき(8件)より悪くなった。</li>
+</ul>
+<h3>領収書</h3>
+<ul>
+<li>9Bが間違えた金額は、「お預り」と合計の取り違え。大きさを変えて2回読ませても、間違いは見つからなかった。</li>
+<li>返事の形(JSON)は、llama.cppの機能で必ず守らせる。守らせないと、読めない返事が混ざる。</li>
+</ul>
+<h3>チャット</h3>
+<p>架空の帳簿で、12問を試した。質問は「今年の電気代の合計は?」など、下書きは「タクシー代を入れて」など。</p>
+<div class="scroll"><table><thead><tr><th></th><th>質問に正しく答えた</th><th>頼んだとおりの下書きを出した</th></tr></thead><tbody>
+<tr><td>Claude Sonnet 5.5</td><td>6問中 6問</td><td>6問中 6問</td></tr>
+<tr><td>Qwen4 35B、考えさせる</td><td>6問中 5問</td><td>6問中 6問</td></tr>
+<tr><td>Qwen4 35B、道具の項目を直す前</td><td>6問中 6問</td><td>6問中 2問</td></tr>
+<tr><td>Qwen3.5 9B、考えさせる</td><td>6問中 6問</td><td>6問中 1問</td></tr>
+<tr><td>Qwen3.5 9B、考えさせない</td><td>6問中 5問</td><td>6問中 0問</td></tr>
+</tbody></table></div>
+<ul>
+<li>9Bは、「この案です」と文で書くだけで、下書きを出さないことが多い。頼んだのと違う下書きを書き換えて、「変更しました」と答えたこともある。考えさせないと、帳簿を調べずに「もう入っています」と答えたこともある。</li>
+<li>35Bは、はじめ日付や直す内容を付け忘れた。llama.cppは、道具の項目を決まった順番でしか書かせず、必須でない項目は飛ばされやすい。日付を先頭にし、全部を必須(分からなければnull)にすると、下書き6問を2回試して、2回とも全部正解した。</li>
+<li>35Bが外した1問は「バイク保険、もう入れたっけ?」。見つからないので探し続け、試験の上限の12回を超えて、答えないまま終わった。うそは答えていない。</li>
+<li>35Bは、日本語の返事に英語の言葉が混ざることがある。</li>
+</ul>
+<h3>35Bを動かすときのメモリ</h3>
+<ul>
+<li>そのまま動かすと、本体のメモリの空きが1GBを切った。読み込んだファイルをWindowsに手放させると、約15GB空いたまま動いた。</li>
+<li>前のやり取りを取っておく機能(標準で最大8GB)は切る。</li>
+<li>グラフィックボードのメモリは、ほぼ使い切る。</li>
+</ul>
+
+<h2>つなぎ方の違い</h2>
+<div class="scroll"><table><thead><tr><th></th><th>ACP</th><th>OpenAI互換のAPI</th></tr></thead><tbody>
+<tr><td>つなぐ相手</td><td>PCに入れたAIのソフト</td><td>AIのサーバーか、PCの中のAI</td></tr>
+<tr><td>支払い</td><td>本人の月額の契約</td><td>APIキーで、使った分だけ。PCの中なら無料</td></tr>
+<tr><td>使えるもの</td><td>Grok。ClaudeとChatGPTは、間をつなぐ別のソフトが要る</td><td>ChatGPT、Gemini、Grok、DeepSeek、Ollama、LM Studio</td></tr>
+<tr><td>先に確かめること</td><td>ファイルやコマンドを触らせない設定が、どのAIでもできるか</td><td>下書きを作る操作を、どのAIでも正しく呼べるか</td></tr>
+</tbody></table></div>
+
+<h2>本人の契約を使うときの条件</h2>
+<p>2026年12月31日に、各社の説明で確かめたこと。配る前にもう一度確かめる。</p>
+<div class="scroll"><table><thead><tr><th>AI</th><th>条件</th></tr></thead><tbody>
+<tr><td>Claude</td><td>手を加えていないClaude Codeに、本人がログインして使う形は認めている。製品から動かすには、商用規約への同意などが要る。開発者にはAPIキーを勧めているので、売る前にAnthropicに<span class="open">確認する</span>。<a href="https://code.claude.com/docs/en/legal-and-compliance">規約</a></td></tr>
+<tr><td>ChatGPT</td><td>本人の契約を使う仕組みがある。オープンソースのアプリ向けで、申請が要る。このソフトが当てはまるかは<span class="open">未確認</span>。<a href="https://developers.openai.com/siwc">説明</a></td></tr>
+<tr><td>Gemini</td><td>Gemini CLIのログインを、ほかのソフトから使うのは規約違反。APIキーだけにする。<a href="https://github.com/google-gemini/gemini-cli/blob/main/docs/resources/tos-privacy.md">規約</a></td></tr>
+<tr><td>Grok</td><td>Grok Buildを、ほかのアプリからACPで使える。<a href="https://docs.x.ai/build/cli/headless-scripting">説明</a></td></tr>
+<tr><td>DeepSeek</td><td>APIキーで使う。画像も読める。<a href="https://api-docs.deepseek.com/guides/vision/">説明</a></td></tr>
+</tbody></table></div>
+</main></body></html>

@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>仕訳</title><link rel="stylesheet" href="style.css"><script src="menu.js" defer></script></head><body>
+<main>
+<h1>仕訳</h1>
+<p>帳簿の仕訳を見る、探す、入れる、直す。選んでいる年の分だけを出す。</p>
+
+<h2>一覧</h2>
+<ul>
+<li>日付の順に並べる。行を押すと、その場で開いて直せる。</li>
+<li>借方か貸方の科目が2つ以上あるときだけ、科目ごとの金額も出す。</li>
+<li>取引先は、摘要と違うときだけ摘要の下に出す。</li>
+<li><a href="closing.html">締めた年</a>は見るだけ。</li>
+</ul>
+
+<h2>探す</h2>
+<div class="scroll"><table><thead><tr><th>方法</th><th>動き</th></tr></thead><tbody>
+<tr><td>言葉</td><td>摘要、取引先、科目、金額、日付、仕訳番号から探す。空白で区切ると、全部を含むもの。<code>-</code>を付けた言葉は除く</td></tr>
+<tr><td>月</td><td>仕訳のある月だけを選べる</td></tr>
+<tr><td>科目</td><td>その年に使っている科目だけを選べる</td></tr>
+</tbody></table></div>
+
+<h2>入れる、直す</h2>
+<ul>
+<li>保存とやめるの動きは、<a href="editing.html">直すときの決まり</a>のとおり。</li>
+<li>借方と貸方が1つずつなら、片方に入れた金額をもう片方にも入れる。科目を足すと、足りない分の金額を入れておく。</li>
+<li>借方と貸方の合計が違えば、差を出し、保存できない。</li>
+<li>取引先は空でもよい。</li>
+<li>「コピー」は、開いている仕訳と同じ内容で、新しい仕訳の入力欄を開く。</li>
+<li>消した直後だけ、「元に戻す」で戻せる。</li>
+</ul>
+
+<h2>履歴</h2>
+<p>作成、訂正、削除のたびに新しい版を足し、前の内容を残す。人とAIのどちらが作ったかも残す。直したことのある仕訳を開くと、版が並ぶ。</p>
+
+<h2>自動の仕訳</h2>
+<p>プログラムが計算した仕訳も一覧に並べる。直すときは、元になっている数字を変える。</p>
+<div class="scroll"><table><thead><tr><th>仕訳</th><th>日付</th><th>変える所</th></tr></thead><tbody>
+<tr><td>開始残高</td><td>使い始めの年の1月1日</td><td><a href="settings.html#opening">開始残高</a></td></tr>
+<tr><td>繰り越し</td><td>1月1日</td><td>前の年の仕訳。前の年を締めるまでは「仮」と出す</td></tr>
+<tr><td>家事按分</td><td>12月31日</td><td><a href="settings.html#ratio">家事按分</a>の割合</td></tr>
+<tr><td>在庫の振り替え</td><td>12月31日</td><td><a href="books.html#stock">年末の在庫</a></td></tr>
+</tbody></table></div>
+<p>12月31日の自動の仕訳が2つ以上あるときは、1行にたたむ。押すと開く。</p>
+</main></body></html>

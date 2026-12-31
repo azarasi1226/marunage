@@ -8,10 +8,10 @@
 .arch .both{grid-row:1/3}.arch .db{background:#00463c;color:#fff}
 .arch .c5{grid-column:5}.arch .c6{grid-column:6}.arch .c7{grid-column:7}
 @media(max-width:760px){.arch{grid-template-columns:minmax(0,1fr)}.arch>*{grid-column:1!important;grid-row:auto!important}.arch i{display:none}}
-</style></head><body>
-<header><nav><a href="index.html">全体</a><a href="progress.html">進み具合</a><a href="features.html">機能</a><a href="accounting.html">会計の決まり</a><a href="domain.html">ドメインモデル</a><a href="review.html">承認画面</a><a href="editing.html">直すときの決まり</a><a href="mistakes.html">ミスチェック</a><a href="closing.html">年を締める</a><a href="backup.html">バックアップ</a><a href="ai.html">AI連携</a><a href="data-format.html">データ形式</a><a href="er.html">ER図</a><a href="tech.html" aria-current="page">技術選定</a><a href="architecture.html">コードの構成</a></nav>
-<h1>技術選定</h1></header>
+</style>
+<script src="menu.js" defer></script></head><body>
 <main>
+<h1>技術選定</h1>
 <h2>構成</h2>
 <div class="arch">
 <div><b>あなた</b>入力、確認、承認</div><i>→</i><div><b>アプリの画面</b>Slint</div><i>→</i>
@@ -26,7 +26,7 @@
 <tr><td>保存</td><td>SQLite</td><td>サーバーが不要で、1ファイルで済む。トリガーで帳簿を守れる</td><td>PostgreSQL:別に起動しておく必要がある。YAML:制約と検索を自作することになる</td></tr>
 <tr><td>SQLiteの操作</td><td>rusqlite(SQLite同梱)</td><td>SQLをそのまま書ける。SQLiteの版をこちらで決められる</td><td>sqlx:非同期が主で、1人用のアプリには仕組みが大きい。ORM:トリガーやビューを生かしにくい</td></tr>
 <tr><td>AIとの接続</td><td>MCP公式のRust SDK(rmcp)、stdio方式</td><td>AIアプリが必要なときに起動するので、通信の口を開けずに済む</td><td>HTTP方式:常に動かしておく必要があり、認証も要る</td></tr>
-<tr><td>チャット欄</td><td>Claude Code(<code>claude -p</code>)、Codex(<code>codex app-server</code>)</td><td>利用者のログインを使うので、APIキーがいらない</td><td>API直接:キーと従量課金が必要。ACP:Claude側に別のアダプタが必要</td></tr>
+<tr><td>チャット欄</td><td>Claude Code(<code>claude -p</code>)</td><td>利用者のログインを使うので、APIキーがいらない。ほかのAIは<a href="ai.html">AI連携</a></td><td>ACP:Claude側に別のアダプタが必要</td></tr>
 <tr><td>領収書の読み取り</td><td>つないだAI</td><td>ネットにある写真15枚で試し、金額は全部、日付も印字ならほぼ読めた。手書きにも使える</td><td>PC内の文字認識:どれが合計かを、店ごとの書き方から見分けにくい</td></tr>
 <tr><td>Excel</td><td>calamine</td><td>xlsx、xls、odsを、Excelがなくても読める</td><td>CSVへの保存し直し:手間がかかる</td></tr>
 <tr><td>CSV</td><td>csv + encoding_rs</td><td>日本の銀行に多いShift_JISも読める</td><td>自作:引用符や改行の扱いで間違えやすい</td></tr>
@@ -54,8 +54,9 @@
 <p>WebView2はTauriではなくwry単体で測定。準備完了の判定方法は両者で異なるため、起動時間は目安。</p>
 <p>SlintのGPU描画は、起動171〜659ミリ秒、メモリ46〜102MB(4回測定)。スクロールの滑らかさは未測定。</p>
 
-<h2>未決定</h2>
+<h2 id="open">まだ決めていないこと</h2>
 <div class="scroll"><table><thead><tr><th>項目</th><th>候補</th><th>決め方</th></tr></thead><tbody>
+<tr><td>Slintのライセンス</td><td>GPL-3.0、表示付きの無料版、有料版</td><td>売り方が決まってから</td></tr>
 <tr><td>自動更新と署名</td><td>付けない、GitHubで配る</td><td>ほかの人に配ると決めたときに考える</td></tr>
 <tr><td>Macでの配り方</td><td>アプリの形(.app)にまとめ、Appleの署名と公証を付ける</td><td>Appleの開発者登録(有料)と、動作を確かめるMacが要る</td></tr>
 </tbody></table></div>
@@ -66,10 +67,8 @@
 <li>SQLiteは3.51.3以降を使う。それより前のWALには、同時書き込みでまれに壊れる不具合がある。rusqlite 0.44.0の同梱版は3.55.0。</li>
 <li>バックアップは、ファイルのコピーではなく<code>VACUUM INTO</code>で取る。</li>
 <li>PCのファイルを操作できるAIは、MCPを通さず帳簿を開ける。帳簿のフォルダへの権限を与えない。</li>
-<li>チャット欄のAIには、このソフトのMCPだけを使わせる。会話は帳簿と同じファイルに残し、毎回それまでのやり取りを渡す。Codexで標準の道具をすべて切れるかは<span class="open">未確認</span>。</li>
-<li>チャット欄を付けて配布する前に、AnthropicとOpenAIの規約を確認する。</li>
-<li>Slintの日本語入力は<span class="open">未確認</span>。問題があればGPUIかeguiを試す。</li>
-<li>Slintのライセンスは、GPL-3.0、表示付きの無料版、有料版から選ぶ。<span class="open">未決定</span>。</li>
+<li>チャット欄のAIには、このソフトのMCPだけを使わせる。会話は帳簿と同じファイルに残し、毎回それまでのやり取りを渡す。</li>
+<li>機能はaoiroを参考にした。プログラム、画面デザイン、画像、文章は使わない。</li>
 </ul>
 
 <h2>開発方法</h2>

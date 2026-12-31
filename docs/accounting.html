@@ -1,9 +1,8 @@
 <!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>会計の決まり</title><link rel="stylesheet" href="style.css"></head><body>
-<header><nav><a href="index.html">全体</a><a href="progress.html">進み具合</a><a href="features.html">機能</a><a href="accounting.html" aria-current="page">会計の決まり</a><a href="domain.html">ドメインモデル</a><a href="review.html">承認画面</a><a href="editing.html">直すときの決まり</a><a href="mistakes.html">ミスチェック</a><a href="closing.html">年を締める</a><a href="backup.html">バックアップ</a><a href="ai.html">AI連携</a><a href="data-format.html">データ形式</a><a href="er.html">ER図</a><a href="tech.html">技術選定</a><a href="architecture.html">コードの構成</a></nav>
-<h1>会計の決まり</h1></header>
+<title>会計の決まり</title><link rel="stylesheet" href="style.css"><script src="menu.js" defer></script></head><body>
 <main>
+<h1>会計の決まり</h1>
 <h2>勘定科目の分類</h2>
 <p>勘定科目は5つの分類のどれかに入る。分類で、増えたときに書く側と、載る決算書が決まる。</p>
 <div class="scroll"><table><thead><tr><th>分類</th><th>増えたとき</th><th>載る場所</th><th>例</th></tr></thead><tbody>
@@ -14,7 +13,7 @@
 <tr><td>資本</td><td>貸方</td><td>貸借対照表の負債・資本の部</td><td>事業主借、元入金</td></tr>
 </tbody></table></div>
 
-<h2>決算書の行</h2>
+<h2 id="lines">決算書の行</h2>
 <p>決算書の行は国税庁の用紙で決まっている。用紙にない科目は、空欄に科目名を書いて載せる。空欄は、分類ごとに場所が違う。はじめからある科目は、この用紙に合わせてあるので、名前と載る場所を変えられない。</p>
 <div class="scroll"><table><thead><tr><th>分類</th><th>空欄</th><th>印刷された行に載せるもの</th></tr></thead><tbody>
 <tr><td>収益</td><td>なし</td><td>すべて「売上(収入)金額」に合計する。雑収入も含む</td></tr>
@@ -77,7 +76,7 @@
 <tr><td>10万円</td><td>上の条件を満たさない。紙で申告する場合もここに入る</td></tr>
 <tr><td>なし</td><td>複式簿記で記帳せず、前々年の収入が1,000万円を超える</td></tr>
 </tbody></table></div>
-<p>控除はe-Taxで引く。このソフトは控除前の所得金額までを出す。優良な電子帳簿の条件は<a href="data-format.html">データ形式</a>を参照。</p>
+<p>控除はe-Taxで引く。このソフトは控除前の所得金額までを出す。優良な電子帳簿の条件は<a href="records.html">優良な電子帳簿</a>を参照。</p>
 
 <h2>消費税</h2>
 <p>免税事業者は、消費税を含めた金額で記帳する。</p>

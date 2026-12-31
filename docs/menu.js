@@ -28,7 +28,7 @@ const MENU = [
 const here = location.pathname.split("/").pop().replace(".html", "") || "index";
 const links = pages => pages.map(([file, name]) => `<a href="${file}.html"${file === here ? ' aria-current="page"' : ""}>${name}</a>`).join("");
 const nav = document.createElement("nav");
-nav.innerHTML = `<details><summary>メニュー</summary><div>` + MENU.map(([name, pages]) => (name ? `<b>${name}</b>` : "") + links(pages)).join("") + `</div></details>`;
+nav.innerHTML = `<details><summary>メニュー</summary><div>` + MENU.map(([name, pages]) => name ? `<b>${name}</b><div>${links(pages)}</div>` : links(pages)).join("") + `</div></details>`;
 document.body.prepend(nav);
 const details = nav.firstChild, wide = matchMedia("(min-width:900px)");
 const fit = () => { details.open = wide.matches; };

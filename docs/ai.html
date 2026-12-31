@@ -34,7 +34,8 @@
 <li>AIを契約していない人のためのもの。帳簿も領収書もPCの外に出ない。</li>
 <li>画面には「かなり高性能なPCが必要です」と強く出す。このPCで使えるかも調べて出し、使えなければ理由を書く。</li>
 <li>動かすプログラム(llama.cpp)はこのソフトに付ける。AIのデータ(モデル)は、使う人だけが後からダウンロードする。</li>
-<li>もっと軽くて正確なモデルが出たら、差し替える。</li>
+<li>モデルはQwen4の35B(約33GB)。読み取り、仕分け、チャットの全部に使う。<a href="#local">試した結果</a></li>
+<li>もっと軽くて正確なモデルが出たら、同じ試験で比べて差し替える。</li>
 </ul>
 
 <h2>画面</h2>
@@ -55,7 +56,7 @@
 <h2>まだ決めていないこと</h2>
 <div class="scroll"><table><thead><tr><th>こと</th><th>案</th></tr></thead><tbody>
 <tr><td>Claudeのおまかせ</td><td>sonnetかopusか。同じ試験で比べる</td></tr>
-<tr><td>PCの中のAIのモデル</td><td>Qwen4の35B(約33GB)が有力。試しているところ</td></tr>
+<tr><td>PCの中のAIの考えさせ方</td><td>チャットは考えさせる。領収書と明細は、<span class="open">比べているところ</span></td></tr>
 <tr><td>ChatGPTとGrokの払い方</td><td>月額の契約かAPIキーかを、本人が選ぶ</td></tr>
 <tr><td>APIキーの置き場所</td><td>WindowsやMacの、パスワードの保管場所。帳簿には入れない</td></tr>
 <tr><td>作る順番</td><td>先にAPIキーでつなぐもの(OpenAI互換)、次に月額の契約でつなぐもの(ACP)</td></tr>

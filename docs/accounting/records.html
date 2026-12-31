@@ -11,6 +11,17 @@ td:first-child,th:first-child{width:52px;min-width:0;padding:10px 0;text-align:c
 td:nth-child(2){font-weight:600}
 th:nth-child(2){width:21em}
 .key span{margin-right:6px}
+.ui{border:1px solid var(--line);border-radius:10px;background:var(--soft);padding:16px;margin:14px 0 0;font-size:14px;line-height:1.5;overflow-x:auto}
+.ui .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.ui .bar+.row{margin-top:12px}
+.ui .in{border:1px solid var(--line);border-radius:6px;background:var(--bg);padding:6px 12px;white-space:nowrap}
+.ui .wide{flex:1 1 180px;color:var(--sub)}
+.ui .new{border:2px solid var(--link);color:var(--link);font-weight:700}
+.ui .tab{padding:6px 4px;color:var(--sub);white-space:nowrap}
+.ui .on{color:var(--link);font-weight:700;border-bottom:3px solid var(--link)}
+.ui .end{margin-left:auto}
+.ui .row{display:grid;grid-template-columns:100px 52px 1fr auto;gap:14px;padding:9px 12px;background:var(--bg);border-bottom:1px solid var(--line);min-width:520px}
+.ui .row>span:first-child{color:var(--sub)}
 @media print{*{print-color-adjust:exact}}
 </style></head><body>
 <main>
@@ -31,6 +42,44 @@ th:nth-child(2){width:21em}
 <tr><td class="c"><span class="box done" role="img" aria-label="できている"></span></td><td>あとから入力したことが分かる</td><td>登録した日時と仕訳番号が自動で付き、変えられない</td></tr>
 <tr><td class="c">−</td><td>システムの概要と、開発の書類がある</td><td>市販のソフトを使う人には要らない</td></tr>
 </tbody></table></div>
+
+<h2>これから作る画面</h2>
+<p>緑の枠と文字が、足すところ。中の数字は見本。</p>
+
+<h3>空欄を探す</h3>
+<p>仕訳の検索に、取引先が空欄のものだけを出すボタンを足す。</p>
+<div class="ui" aria-label="画面の案">
+<div class="bar"><span class="in wide">検索</span><span class="in">1月〜12月 ▾</span><span class="in">すべての科目 ▾</span><span class="in new">取引先が空欄</span></div>
+</div>
+
+<h3>総勘定元帳で探す</h3>
+<p>仕訳と同じ検索を付ける。日付、金額、取引先で探せる。</p>
+<div class="ui" aria-label="画面の案">
+<div class="bar"><span class="in">通信費 ▾</span><span class="in wide new">検索</span></div>
+</div>
+
+<h3>CSVで書き出す</h3>
+<p>PDFの隣に置く。仕訳帳と総勘定元帳を、選んでいる年の分だけ書き出す。</p>
+<div class="ui" aria-label="画面の案">
+<div class="bar"><span class="tab">損益計算書</span><span class="tab">貸借対照表</span><span class="tab on">総勘定元帳</span><span class="in end">PDF</span><span class="in new">CSV</span></div>
+</div>
+
+<h3>変更の記録</h3>
+<p>直したことと消したことを、新しい順に並べる。「帳簿と決算書」のタブに足す。見るだけで、書き換えはできない。</p>
+<div class="ui" aria-label="画面の案">
+<div class="bar"><span class="tab">損益計算書</span><span class="tab">貸借対照表</span><span class="tab">総勘定元帳</span><span class="tab on">変更の記録</span></div>
+<div class="row"><span>1月12日 14:03</span><span>消した</span><span>No.128　電気代</span><span>8,200円</span></div>
+<div class="row"><span>1月10日 09:41</span><span>直した</span><span>No.115　サーバー代</span><span>1,000円 → 1,200円</span></div>
+<div class="row"><span>1月8日 20:15</span><span>直した</span><span>家事按分　水道光熱費</span><span>30% → 40%</span></div>
+<div class="row"><span>1月5日 11:20</span><span>直した</span><span>年末の在庫</span><span>50,000円 → 48,000円</span></div>
+</div>
+
+<h3>自動の仕訳の番号</h3>
+<p>家事按分や繰り越しなどにも番号を付け、仕訳帳と総勘定元帳の両方に出す。</p>
+<div class="ui" aria-label="画面の案">
+<div class="row"><span>12月31日</span><span><b>自動-1</b></span><span>水道光熱費の私用分</span><span>60,000円</span></div>
+<div class="row"><span>12月31日</span><span><b>自動-2</b></span><span>通信費の私用分</span><span>24,000円</span></div>
+</div>
 
 <h2>使う人がすること</h2>
 <ul>

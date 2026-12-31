@@ -126,15 +126,59 @@ S=[
  ('スーパー','#ffe3e0',p('M120 230Q66 268 52 312Q200 330 348 312Q334 268 280 230Z',R)+F(f'<path d="M106 158Q200 130 294 158Q300 206 256 210Q222 212 200 194Q178 212 144 210Q100 206 106 158Z" fill="{GR}" stroke="{D}" stroke-width="4"/>'+face(200,186,1,'open'))),
  ('王さま','#e9e3f7',F(f'<path d="M144 112L134 48L172 78L200 36L228 78L266 48L256 112Q200 98 144 112Z" fill="{Y}" stroke="{D}" stroke-width="5" stroke-linejoin="round"/>'+o(200,88,8,f=R,w=3)+coin(92,296)+coin(66,288)+coin(320,296)+coin(346,286),'half'))]),
 ]
+
+def dot(x,y,q=6,c=D): return f'<circle cx="{x}" cy="{y}" r="{q}" fill="{c}"/>'
+def nl(d,c,extra=''): return f'<path d="{d}" fill="{c}" {extra}/>'
+def cheeks(x,y,d,a=12,b=8,c='#ff9d94'): return ''.join(f'<ellipse cx="{x+k*d}" cy="{y}" rx="{a}" ry="{b}" fill="{c}" opacity=".75"/>' for k in(-1,1))
+def fluffy():
+    import math
+    n=26; P=[(200+114*math.cos(2*math.pi*i/n),200+100*math.sin(2*math.pi*i/n)) for i in range(n)]
+    d=f'M{P[0][0]:.0f} {P[0][1]:.0f}'
+    for i in range(1,n+1):
+        a=2*math.pi*(i-.5)/n; x,y=P[i%n]; d+=f'Q{200+140*math.cos(a):.0f} {200+124*math.sin(a):.0f} {x:.0f} {y:.0f}'
+    return d+'Z'
+def pixels():
+    A=['.....######.....','...##wwwwww##...','..#wwwwwwwwww#..','.#wwwwwwwwwwww#.','.#wwwwwwwwwwww#.','#wwwkwwwwwwkwww#','#wwwkwwkkwwkwww#','#wppwwwkkwwwppw#','#wwwwwkwwkwwwww#','##wwwwwwwwwwww##','#g#wwwwwwwwww#g#','#gg#wwwwwwww#gg#','.##.########.##.']
+    c={'#':D,'w':W,'k':D,'p':'#ff9d94','g':'#dce6eb'}
+    return '<g shape-rendering="crispEdges">'+''.join(f'<rect x="{80+x*15}" y="{108+y*15}" width="15.3" height="15.3" fill="{c[v]}"/>' for y,l in enumerate(A) for x,v in enumerate(l) if v!='.')+'</g>'
+DESIGN=[
+ ('ころん','いまのアザラシ。丸くて、だれにでも好かれる','#d8edfa',F()),
+ ('ぺたんこ','線がなく、形だけ。アプリのアイコンに一番向く','#00614f',
+  nl('M70 250Q40 254 34 288Q74 296 106 270ZM330 250Q360 254 366 288Q326 296 294 270Z','#c9dfe8')+nl('M200 84C284 84 330 150 330 220C330 286 284 306 200 306S70 286 70 220C70 150 116 84 200 84Z','#fff')+dot(140,196,13)+dot(260,196,13)+nl('M180 208Q200 198 220 208Q216 228 200 230Q184 228 180 208Z',D)+cheeks(200,226,92,17,11)),
+ ('のっぽ','まっすぐ立つ。何を考えているか分からない','#fff0c9',
+  p('M156 292Q132 296 122 310H278Q268 296 244 292',G)+f'<path d="M200 40C246 40 258 74 258 116V280Q258 306 200 306T142 280V116C142 74 154 40 200 40Z" fill="{G}" stroke="{D}" stroke-width="5"/><path d="M200 156Q236 160 236 230T200 296T164 230T200 156Z" fill="#eef3f6"/>'+p('M144 170Q118 190 122 226Q142 222 152 200M256 170Q282 190 278 226Q258 222 248 200',G)+dot(174,96,6)+dot(226,96,6)+o(200,108,9,6,D,1)+p('M190 124H210',w=4)+p('M176 112L150 106M176 118L150 122M224 112L250 106M224 118L250 122',w=2.5)),
+ ('にとうしん','頭が大きく、二本足で立つ。漫画で動かしやすい','#ffe3e0',
+  p('M158 288Q140 312 172 308H190V284M242 288Q260 312 228 308H210V284',W)+f'<path d="M152 214Q140 296 200 298T248 214Z" fill="{W}" stroke="{D}" stroke-width="5"/>'+p('M154 232Q116 226 104 200Q132 192 160 214M246 232Q284 238 300 262Q270 274 240 250',W)+f'<path d="M200 44C274 44 304 88 304 138C304 194 262 218 200 218S96 194 96 138C96 88 126 44 200 44Z" fill="{W}" stroke="{D}" stroke-width="5"/>'+face(200,138,1.05,'open')),
+ ('とろけ','床でとけている。やる気はゼロ','#e9e3f7',
+  f'<path d="M36 296Q24 262 76 252Q110 246 122 222Q144 184 200 184T278 222Q290 246 324 252Q376 262 364 296Q360 308 330 306H70Q40 308 36 296Z" fill="{W}" stroke="{D}" stroke-width="5"/>'+p('M158 238h26M216 238h26',w=6)+o(200,250,11,7,D,1)+p('M186 264q7 7 14 0q7 7 14 0',w=4)+cheeks(200,258,62,15,8)+p('M66 280q18-8 30 4M334 280q-18-8-30 4',w=4)),
+ ('らくがき','一筆で描いたようなゆるさ。だれでも描ける','#fff',
+  p('M92 282C70 210 116 120 196 112C286 104 330 190 314 280C300 312 268 292 262 284C232 306 168 308 142 284C130 300 104 306 92 282',w=6)+dot(166,186,6)+dot(232,182,6)+p('M192 200q8-5 15 0q-3 9-8 9t-7-9M199 210q-2 12-14 9M199 210q4 12 15 6',w=5)+p('M150 206l-26-6M150 214l-24 8M250 202l26-8M250 211l26 5',w=4)+p('M300 268q22-4 40-24q14 22-6 34q22 4 18 24q-28 2-42-14',w=6)),
+ ('ばなな','本物のアザラシがよくやる、反り返りのポーズ','#d8edfa',
+  p('M318 176Q318 132 346 106Q350 132 344 146Q364 138 380 148Q366 180 336 196Z',G)+f'<path d="M66 136C62 92 108 70 144 90C172 106 170 150 196 190C224 226 282 212 316 168Q336 172 342 192C322 262 260 306 184 306C104 306 74 246 78 194Q66 170 66 136Z" fill="{G}" stroke="{D}" stroke-width="5" stroke-linejoin="round"/>'+''.join(o(x,y,a,b,'#8fa3af',0,'none') for x,y,a,b in[(150,206,10,7),(180,236,12,8),(222,246,10,7),(262,234,9,6),(136,240,8,6),(196,274,11,7),(150,112,7,5),(246,270,8,5),(298,206,7,5)])+dot(108,126,8)+dot(111,123,2.5,'#fff')+o(66,140,9,7,D,1)+p('M70 152Q84 164 100 156',w=4)+p('M88 146L118 150M88 152L114 164',w=2.5)+f'<ellipse cx="122" cy="150" rx="11" ry="7" fill="#ff9d94" opacity=".7"/>'+p('M124 236Q98 262 106 290Q138 284 152 254',G)),
+ ('ぬいぐるみ','ボタンの目と縫い目。グッズにしたくなる','#ffe9d6',
+  g(front('#f3e3cc','','open','#fff8ec').replace(_face(200,186,1,'open','#fff8ec'),''),'translate(0,0)')+f'<path d="M200 100V150M200 236V294" stroke="#b98a5a" stroke-width="4" stroke-dasharray="9 8" stroke-linecap="round"/>'+''.join(o(x,184,17,f='#5b4636',w=4)+dot(x-5,180,2.8,'#f3e3cc')+dot(x+5,180,2.8,'#f3e3cc')+dot(x-5,189,2.8,'#f3e3cc')+dot(x+5,189,2.8,'#f3e3cc') for x in(152,248))+o(200,204,31,21,'#fff8ec',3)+o(200,196,11,8,'#8a4b3a',3)+p('M200 204V214M190 216q10 7 20 0',w=4)+f'<rect x="252" y="236" width="38" height="34" rx="4" fill="#9cc6e8" stroke="{D}" stroke-width="3" stroke-dasharray="6 5" transform="rotate(-12 271 253)"/>'),
+ ('もふもふ','赤ちゃんの毛がふわふわ。さわりたくなる','#cfe6f5',
+  o(150,298,26,12,W)+o(250,298,26,12,W)+f'<path d="{fluffy()}" fill="{W}" stroke="{D}" stroke-width="5" stroke-linejoin="round"/>'+dot(162,200,17)+dot(238,200,17)+dot(168,193,6.5,'#fff')+dot(244,193,6.5,'#fff')+dot(157,208,3,'#fff')+dot(233,208,3,'#fff')+o(200,218,9,6,D,1)+p('M190 230q5 6 10 0q5 6 10 0',w=4)+cheeks(200,226,68,15,9)),
+ ('ぶさかわ','目が離れて、口がでかい。一度見たら忘れない','#e6f5c8',
+  p('M92 262Q58 272 50 302Q92 312 122 286M308 262Q342 272 350 302Q308 312 278 286','#b7a78f')+f'<path d="M200 112C292 112 330 170 330 226C330 286 280 306 200 306S70 286 70 226C70 170 108 112 200 112Z" fill="#b7a78f" stroke="{D}" stroke-width="5"/>'+dot(108,186,8)+dot(292,186,8)+p('M92 172L122 168M308 172L278 168',w=6)+o(166,228,46,33,'#e4d9c6')+o(234,228,46,33,'#e4d9c6')+o(200,200,24,15,D,1)+f'<ellipse cx="193" cy="195" rx="7" ry="3.5" fill="#fff" opacity=".6"/>'+p('M170 268Q200 256 230 268',w=6)+''.join(dot(x,y,3) for x,y in[(140,222),(152,236),(138,240),(260,222),(248,236),(262,240)])),
+ ('しごとにん','ネクタイをしめた、できるアザラシ。信用できそう','#eceef0',
+  p('M130 236Q86 248 82 290Q120 288 146 262M270 236Q314 248 318 290Q280 288 254 262','#4d6472')+f'<path d="M200 60C262 60 290 104 290 160C290 226 300 306 200 306S110 226 110 160C110 104 138 60 200 60Z" fill="#4d6472" stroke="{D}" stroke-width="5"/><path d="M146 226L200 246L254 226Q266 300 200 303Q134 300 146 226Z" fill="#fff" stroke="{D}" stroke-width="4" stroke-linejoin="round"/>'+f'<path d="M190 240H210L206 256L216 288L200 300L184 288L194 256Z" fill="{GR}" stroke="{D}" stroke-width="4" stroke-linejoin="round"/>'+o(162,150,20,13,'#fff',4)+o(238,150,20,13,'#fff',4)+dot(166,152,7)+dot(234,152,7)+p('M136 126L184 140M264 126L216 140',w=8)+o(184,186,22,15,'#dfe7eb',0,'none')+o(216,186,22,15,'#dfe7eb',0,'none')+o(200,174,12,8,D,1)+p('M184 194Q202 204 222 190',w=5)+p('M168 184L140 178M168 191L140 194M232 184L260 178M232 191L260 194',w=2.5)),
+ ('ドット','昔のゲーム風。画面のすみで動かすとかわいい','#d9d2f3',pixels()),
+]
 if __name__=='__main__':
     os.makedirs('docs/images/seal',exist_ok=True)
     for f in os.listdir('docs/images/seal'): os.remove('docs/images/seal/'+f)
-    h='';k=0
+    h='<h2>デザインの案</h2>\n<p>体つき、顔、描き方がそれぞれ違うアザラシ。ここから1匹を選ぶ。</p>\n<div class="chara">\n';k=0
+    svg=lambda f,bg,s:open(f'docs/images/seal/{f}.svg','w').write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="20 20 370 310"><rect x="20" y="20" width="370" height="310" fill="{bg}"/><ellipse cx="200" cy="309" rx="112" ry="9" fill="{D}" opacity=".10"/>{s}</svg>\n')
+    for c,(n,d,bg,s) in zip('ABCDEFGHIJKLMN',DESIGN):
+        assert '@' not in s,n
+        svg(c,bg,s); h+=f'<figure><img src="images/seal/{c}.svg" alt=""><figcaption>{c} {n}<small>{d}</small></figcaption></figure>\n'
+    h+='</div>\n\n<h2>Aの着せ替え</h2>\n<p>選んだ1匹を、こんなふうに使い回す。</p>\n\n'
     for t,d,L in S:
-        h+=f'<h2>{t}</h2>\n<p>{d}</p>\n<div class="chara">\n'
+        h+=f'<h3>{t}</h3>\n<p>{d}</p>\n<div class="chara">\n'
         for n,bg,s in L:
             k+=1; assert '@' not in s,n
-            open(f'docs/images/seal/{k:02}.svg','w').write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="20 20 370 310"><rect x="20" y="20" width="370" height="310" fill="{bg}"/><ellipse cx="200" cy="309" rx="112" ry="9" fill="{D}" opacity=".10"/>{s}</svg>\n')
+            svg(f'{k:02}',bg,s)
             h+=f'<figure><img src="images/seal/{k:02}.svg" alt=""><figcaption>{k} {n}</figcaption></figure>\n'
         h+='</div>\n\n'
     p_='docs/characters.html'; m='<!-- ここから先は tools/draw_seals.py が作る -->\n'; e='<!-- ここまで -->'

@@ -1,13 +1,33 @@
 <!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>キャラクター</title><link rel="stylesheet" href="style.css"><script src="menu.js" defer></script>
-<style>.chara{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:20px;margin:20px 0}figure{margin:0}figure img{display:block;width:100%;border-radius:14px}figcaption{font-weight:700;margin-top:6px}</style></head><body>
+<style>.chara{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:20px;margin:20px 0}figure{margin:0}figure img{display:block;width:100%;border-radius:14px}figcaption{font-weight:700;margin-top:6px}figcaption small{display:block;font-size:14px;font-weight:400;line-height:1.6;color:var(--sub)}</style></head><body>
 <main>
 <h1>キャラクター</h1>
 <p>アザラシをもとにした案。まだ決めていない。</p>
 
 <!-- ここから先は tools/draw_seals.py が作る -->
-<h2>表情</h2>
+<h2>デザインの案</h2>
+<p>体つき、顔、描き方がそれぞれ違うアザラシ。ここから1匹を選ぶ。</p>
+<div class="chara">
+<figure><img src="images/seal/A.svg" alt=""><figcaption>A ころん<small>いまのアザラシ。丸くて、だれにでも好かれる</small></figcaption></figure>
+<figure><img src="images/seal/B.svg" alt=""><figcaption>B ぺたんこ<small>線がなく、形だけ。アプリのアイコンに一番向く</small></figcaption></figure>
+<figure><img src="images/seal/C.svg" alt=""><figcaption>C のっぽ<small>まっすぐ立つ。何を考えているか分からない</small></figcaption></figure>
+<figure><img src="images/seal/D.svg" alt=""><figcaption>D にとうしん<small>頭が大きく、二本足で立つ。漫画で動かしやすい</small></figcaption></figure>
+<figure><img src="images/seal/E.svg" alt=""><figcaption>E とろけ<small>床でとけている。やる気はゼロ</small></figcaption></figure>
+<figure><img src="images/seal/F.svg" alt=""><figcaption>F らくがき<small>一筆で描いたようなゆるさ。だれでも描ける</small></figcaption></figure>
+<figure><img src="images/seal/G.svg" alt=""><figcaption>G ばなな<small>本物のアザラシがよくやる、反り返りのポーズ</small></figcaption></figure>
+<figure><img src="images/seal/H.svg" alt=""><figcaption>H ぬいぐるみ<small>ボタンの目と縫い目。グッズにしたくなる</small></figcaption></figure>
+<figure><img src="images/seal/I.svg" alt=""><figcaption>I もふもふ<small>赤ちゃんの毛がふわふわ。さわりたくなる</small></figcaption></figure>
+<figure><img src="images/seal/J.svg" alt=""><figcaption>J ぶさかわ<small>目が離れて、口がでかい。一度見たら忘れない</small></figcaption></figure>
+<figure><img src="images/seal/K.svg" alt=""><figcaption>K しごとにん<small>ネクタイをしめた、できるアザラシ。信用できそう</small></figcaption></figure>
+<figure><img src="images/seal/L.svg" alt=""><figcaption>L ドット<small>昔のゲーム風。画面のすみで動かすとかわいい</small></figcaption></figure>
+</div>
+
+<h2>Aの着せ替え</h2>
+<p>選んだ1匹を、こんなふうに使い回す。</p>
+
+<h3>表情</h3>
 <p>LINEのスタンプのように、記事や漫画で使い回す</p>
 <div class="chara">
 <figure><img src="images/seal/01.svg" alt=""><figcaption>1 ふつう</figcaption></figure>
@@ -22,7 +42,7 @@
 <figure><img src="images/seal/10.svg" alt=""><figcaption>10 すやすや</figcaption></figure>
 </div>
 
-<h2>毛の色</h2>
+<h3>毛の色</h3>
 <p>同じ形のまま、色だけ変える</p>
 <div class="chara">
 <figure><img src="images/seal/11.svg" alt=""><figcaption>11 ごまふ</figcaption></figure>
@@ -34,7 +54,7 @@
 <figure><img src="images/seal/17.svg" alt=""><figcaption>17 みけ</figcaption></figure>
 </div>
 
-<h2>ソフトの場面</h2>
+<h3>ソフトの場面</h3>
 <p>まるなげ会計の動きを、1匹で説明する</p>
 <div class="chara">
 <figure><img src="images/seal/18.svg" alt=""><figcaption>18 まるなげ</figcaption></figure>
@@ -51,7 +71,7 @@
 <figure><img src="images/seal/29.svg" alt=""><figcaption>29 ごろね</figcaption></figure>
 </div>
 
-<h2>フリーランスの仕事</h2>
+<h3>フリーランスの仕事</h3>
 <p>記事の「読む人」に合わせて着替える</p>
 <div class="chara">
 <figure><img src="images/seal/30.svg" alt=""><figcaption>30 せんせい</figcaption></figure>
@@ -68,7 +88,7 @@
 <figure><img src="images/seal/41.svg" alt=""><figcaption>41 音楽</figcaption></figure>
 </div>
 
-<h2>季節</h2>
+<h3>季節</h3>
 <p>1年の流れで、絵を変える</p>
 <div class="chara">
 <figure><img src="images/seal/42.svg" alt=""><figcaption>42 お正月</figcaption></figure>
@@ -81,7 +101,7 @@
 <figure><img src="images/seal/49.svg" alt=""><figcaption>49 年末の駆け込み</figcaption></figure>
 </div>
 
-<h2>変わり種</h2>
+<h3>変わり種</h3>
 <p>ほとんど悪ふざけ</p>
 <div class="chara">
 <figure><img src="images/seal/50.svg" alt=""><figcaption>50 もちアザラシ</figcaption></figure>

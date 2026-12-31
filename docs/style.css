@@ -37,3 +37,6 @@ pre code{padding:0;background:none}
 .list a:hover{background:var(--soft)}
 .list b{width:19em;color:var(--link)}
 .list span{flex:1 1 16em;color:var(--sub)}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:14px 28px;margin:16px 0;max-width:46em}
+dt{font-weight:700;color:var(--link)}
+dd{margin:0}

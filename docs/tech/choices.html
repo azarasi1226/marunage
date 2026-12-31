@@ -77,7 +77,7 @@
 <tr><td>道具の版</td><td><code>mise.toml</code>で固定する</td></tr>
 <tr><td>中核のテスト</td><td>WSLで<code>cargo test</code>。画面なしで動く</td></tr>
 <tr><td>Windows用のビルド</td><td>WSLから<code>cargo-xwin</code>。<code>azarasi-voice</code>と同じ方法</td></tr>
-<tr><td>Mac用のビルド</td><td>GitHub Actions(<code>.github/workflows/mac.yml</code>)。Macがあれば<code>cargo build --release -p bootstrap</code></td></tr>
+<tr><td>Mac用のビルド</td><td>GitHub Actions(<code>.github/workflows/test.yml</code>)。Macがあれば<code>cargo build --release -p bootstrap</code></td></tr>
 <tr><td>画面のテスト</td><td>判断や計算は中核に置いて<code>cargo test</code>で確かめる。見た目と操作は、Windowsで動かして確認する</td></tr>
 <tr><td>データベースの更新</td><td>新しい帳簿は<code>crates/infrastructure/migrations/init.sql</code>で作る。はじめからある科目は、SQLには書かず、domainの一覧から入れる。前の版の帳簿は、<code>0025_</code>から番号を付けたSQLで直し、済んだ番号を<code>PRAGMA user_version</code>に残す。更新の前に、元の帳簿を<a href="../features/backup.html">バックアップ</a>に残す。保存先に書けなければ、帳簿の隣に<code>.v24.db</code>のような名前で残す。24より前の帳簿は開けない</td></tr>
 </tbody></table></div>

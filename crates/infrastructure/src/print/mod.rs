@@ -18,11 +18,11 @@ use typst_render::RenderOptions;
 mod typeset;
 
 /// 紙面で共通に使う見た目
-const STYLE: &str = include_str!("print/style.typ");
-const PROFIT_STATEMENT: &str = include_str!("print/profit_statement.typ");
-const BALANCE_SHEET: &str = include_str!("print/balance_sheet.typ");
-const JOURNAL: &str = include_str!("print/journal.typ");
-const LEDGER: &str = include_str!("print/ledger.typ");
+const STYLE: &str = include_str!("style.typ");
+const PROFIT_STATEMENT: &str = include_str!("profit_statement.typ");
+const BALANCE_SHEET: &str = include_str!("balance_sheet.typ");
+const JOURNAL: &str = include_str!("journal.typ");
+const LEDGER: &str = include_str!("ledger.typ");
 
 pub struct PdfPrinter;
 

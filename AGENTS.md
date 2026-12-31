@@ -41,4 +41,4 @@ mise run build   # Windows用のexe
 - `sites/product/`: まるなげ会計を紹介するサイト
 - `sites/freelance/`: フリーランスを支援するサイト
 
-どちらもまだ空。方針は `docs/marketing.html` にある。
+どちらもまだ空。方針は `docs/marketing/plan.html` にある。

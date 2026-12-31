@@ -1,4 +1,4 @@
-"""アザラシのキャラクターの案を描く。docs/images/seal/ と docs/characters.html を作り直す"""
+"""アザラシのキャラクターの案を描く。docs/marketing/images/seal/ と docs/marketing/characters.html を作り直す"""
 import os
 D='#1d2f3a'
 def rc(x,y,r=0,s=1):
@@ -203,10 +203,10 @@ FLAVOR=[
  ('ミニマル','半円と点だけ。ロゴにそのまま使える','#fff',nl('M70 290A130 130 0 0 1 330 290Z',GR)+dot(158,232,9,'#fff')+dot(242,232,9,'#fff')+nl('M184 248H216L200 266Z','#fff')),
 ]
 if __name__=='__main__':
-    os.makedirs('docs/images/seal',exist_ok=True)
-    for f in os.listdir('docs/images/seal'): os.remove('docs/images/seal/'+f)
+    os.makedirs('docs/marketing/images/seal',exist_ok=True)
+    for f in os.listdir('docs/marketing/images/seal'): os.remove('docs/marketing/images/seal/'+f)
     h='<h2>デザインの案</h2>\n<p>ここから1匹を選ぶ。いまのところ、Aが一番。</p>\n';k=0
-    svg=lambda f,bg,s:open(f'docs/images/seal/{f}.svg','w').write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="20 20 370 310"><rect x="20" y="20" width="370" height="310" fill="{bg}"/><ellipse cx="200" cy="309" rx="112" ry="9" fill="{D}" opacity=".10"/>{s}</svg>\n')
+    svg=lambda f,bg,s:open(f'docs/marketing/images/seal/{f}.svg','w').write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="20 20 370 310"><rect x="20" y="20" width="370" height="310" fill="{bg}"/><ellipse cx="200" cy="309" rx="112" ry="9" fill="{D}" opacity=".10"/>{s}</svg>\n')
     for t,d,L,names in[('体つきと顔が違うもの','',DESIGN,'ABCDEFGHIJKL'),('Aの兄弟','Aの目や体つきを、少しずつ変えたもの',COUSIN,[f'A{i}' for i in range(1,30)]),('絵のタッチが違うもの','形はAのまま、画材や描き方を変えたもの',FLAVOR,'MNOPQRSTUVWXYZ')]:
         h+=f'<h3>{t}</h3>\n'+(f'<p>{d}</p>\n' if d else '')+'<div class="chara">\n'
         for c,(n,d,bg,s) in zip(names,L):
@@ -221,5 +221,5 @@ if __name__=='__main__':
             svg(f'{k:02}',bg,s)
             h+=f'<figure><img src="images/seal/{k:02}.svg" alt=""><figcaption>{k} {n}</figcaption></figure>\n'
         h+='</div>\n\n'
-    p_='docs/characters.html'; m='<!-- ここから先は tools/draw_seals.py が作る -->\n'; e='<!-- ここまで -->'
+    p_='docs/marketing/characters.html'; m='<!-- ここから先は tools/draw_seals.py が作る -->\n'; e='<!-- ここまで -->'
     x=open(p_).read(); a=x.index(m)+len(m); open(p_,'w').write(x[:a]+h+x[x.index(e):]); print(k)

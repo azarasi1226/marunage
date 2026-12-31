@@ -1,0 +1,60 @@
+# プログラムが変わったときだけ、WindowsとMacでテストして組み立てる
+name: Test
+on:
+  push:
+    paths:
+      - "crates/**"
+      - "tools/test_*.py"
+      - "docs/tech/domain.html"
+      - "Cargo.*"
+      - "*.toml"
+      - ".gitattributes"
+      - ".github/workflows/test.yml"
+  workflow_dispatch:
+# 続けて上げたら、最新のものだけを確かめる
+concurrency:
+  group: test
+  cancel-in-progress: true
+permissions:
+  contents: read
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: 0
+  # mise.toml の版にそろえる
+  RUSTUP_TOOLCHAIN: "1.100.0"
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install $RUSTUP_TOOLCHAIN --profile minimal --component clippy,rustfmt
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: lint-${{ hashFiles('Cargo.lock', 'mise.toml') }}
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: python3 tools/test_schema.py
+      - run: python3 tools/test_domain.py
+  app:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install $RUSTUP_TOOLCHAIN --profile minimal
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: ${{ matrix.os }}-${{ hashFiles('Cargo.lock', 'mise.toml') }}
+      - run: cargo test --locked
+      - run: cargo build --locked -p bootstrap

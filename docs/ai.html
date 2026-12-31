@@ -71,15 +71,15 @@
 <p>何問合っていれば合格にするかは、Claudeの結果を基準に決める。<span class="open">相談中</span></p>
 
 <h2 id="local">PCの中で動くAIを試した結果</h2>
-<p>2026年12月31日に、llama.cpp(Vulkan版)で試した。PCは、グラフィックボードのメモリ16GB、本体のメモリ64GB。指示文はClaudeに渡すものと同じ。試した数が少ないので、目安として見る。</p>
+<p>2026年12月31日に、llama.cpp(Vulkan版)で試した。PCは、グラフィックボードのメモリ16GB、本体のメモリ64GB。指示文はClaudeに渡すものと同じ。試した数が少ないので、目安として見る。「42 / 44」は、44枚のうち42枚が正解ということ。</p>
 <div class="scroll"><table><thead><tr><th></th><th>Claude Sonnet 5.5</th><th>Qwen4 35B</th><th>Qwen3.5 9B</th><th>Qwen3-VL 8B</th><th>Gemma 4 12B</th></tr></thead><tbody>
-<tr><td>領収書の金額(44枚)</td><td>44</td><td><!--T--><span class="open">試験中</span></td><td>42</td><td>41</td><td>30</td></tr>
-<tr><td>領収書の日付(46枚)</td><td>46</td><td><!--D--><span class="open">試験中</span></td><td>45</td><td>46</td><td>22</td></tr>
+<tr><td>領収書の金額が合っていた</td><td>44 / 44</td><td><!--T--><span class="open">試験中</span></td><td>42 / 44</td><td>41 / 44</td><td>30 / 44</td></tr>
+<tr><td>領収書の日付が合っていた</td><td>46 / 46</td><td><!--D--><span class="open">試験中</span></td><td>45 / 46</td><td>46 / 46</td><td>22 / 46</td></tr>
 <tr><td>明細の件数と合計</td><td>基準</td><td>同じ</td><td>同じ</td><td>同じ</td><td>同じ</td></tr>
-<tr><td>カードの支払いを、支払いと読めた(25件)</td><td>25</td><td>25</td><td>25</td><td>6</td><td>25</td></tr>
-<tr><td>カードの払元を「未払金」にした(25件)</td><td>25</td><td>25</td><td>5</td><td>25</td><td>25</td></tr>
-<tr><td>銀行の明細で、迷って空欄にした(90件)</td><td>53</td><td>59</td><td>0</td><td>0</td><td>0</td></tr>
-<tr><td>チャット(12問)</td><td>12</td><td>8</td><td>7</td><td>−</td><td>−</td></tr>
+<tr><td>カードの支払いを、支払いと読めた</td><td>25 / 25</td><td>25 / 25</td><td>25 / 25</td><td>6 / 25</td><td>25 / 25</td></tr>
+<tr><td>カードの払元を、正しく「未払金」にした</td><td>25 / 25</td><td>25 / 25</td><td>5 / 25</td><td>25 / 25</td><td>25 / 25</td></tr>
+<tr><td>銀行の明細で、迷うものを空欄で残した。Claudeに近いほどよい</td><td>90件中 53件</td><td>90件中 59件</td><td>90件中 0件</td><td>90件中 0件</td><td>90件中 0件</td></tr>
+<tr><td>チャットで正解した</td><td>12 / 12</td><td>8 / 12</td><td>7 / 12</td><td>−</td><td>−</td></tr>
 <tr><td>ダウンロードの大きさ</td><td>−</td><td>約33GB</td><td>約6.6GB</td><td>約6.2GB</td><td>約7.2GB</td></tr>
 </tbody></table></div>
 <h3>明細</h3>
@@ -94,12 +94,12 @@
 <li>返事の形(JSON)は、llama.cppの機能で必ず守らせる。守らせないと、読めない返事が混ざる。</li>
 </ul>
 <h3>チャット</h3>
-<p>12問は、帳簿への質問6問と、下書きを作る頼みごと6問。架空の帳簿で試した。</p>
-<div class="scroll"><table><thead><tr><th></th><th>質問(6問)</th><th>下書き(6問)</th></tr></thead><tbody>
-<tr><td>Claude Sonnet 5.5</td><td>6</td><td>6</td></tr>
-<tr><td>Qwen4 35B、考えさせる</td><td>6</td><td>2</td></tr>
-<tr><td>Qwen3.5 9B、考えさせる</td><td>6</td><td>1</td></tr>
-<tr><td>Qwen3.5 9B、考えさせない</td><td>5</td><td>0</td></tr>
+<p>架空の帳簿で、12問を試した。質問は「今年の電気代の合計は?」など、下書きは「タクシー代を入れて」など。</p>
+<div class="scroll"><table><thead><tr><th></th><th>質問に正しく答えた</th><th>頼んだとおりの下書きを出した</th></tr></thead><tbody>
+<tr><td>Claude Sonnet 5.5</td><td>6問中 6問</td><td>6問中 6問</td></tr>
+<tr><td>Qwen4 35B、考えさせる</td><td>6問中 6問</td><td>6問中 2問</td></tr>
+<tr><td>Qwen3.5 9B、考えさせる</td><td>6問中 6問</td><td>6問中 1問</td></tr>
+<tr><td>Qwen3.5 9B、考えさせない</td><td>6問中 5問</td><td>6問中 0問</td></tr>
 </tbody></table></div>
 <ul>
 <li>9Bは、「この案です」と文で書くだけで、下書きを出さないことが多い。頼んだのと違う下書きを書き換えて、「変更しました」と答えたこともある。考えさせないと、帳簿を調べずに「もう入っています」と答えたこともある。</li>

@@ -78,7 +78,7 @@ export struct Bundle {
     cards: [Card],
 }
 // 「確認が必要」の中の小見出し。どこのお金が動いたかで分ける。unknown は count のうち、まだ科目が不明の数
-export struct PurseHead { title: string, hint: string, own: bool, count: int, unknown: int, y: length }
+export struct PurseHead { title: string, own: bool, count: int, unknown: int, y: length }
 // 種類ごとの並び。0=確認が必要 1=追加 2=変更 3=削除
 export struct Group {
     bundles: [Bundle],
@@ -778,11 +778,11 @@ component SessionTab inherits Rectangle {
     }
 }
 
-// 「確認が必要」の中の小見出し。どこのお金が動いたかと、私用だったらどうするかを書く
+// 「確認が必要」の中の小見出し。どこのお金が動いたかを書く
 component PartHead inherits Rectangle {
     in property <PurseHead> part;
     callback reject();
-    height: 46px; // layout.rs の PART と合わせる
+    height: 32px; // layout.rs の PART と合わせる
     HorizontalLayout {
         spacing: 10px;
         Center {
@@ -796,13 +796,7 @@ component PartHead inherits Rectangle {
                 stroke-width: 1.6px;
             }
         }
-        VerticalLayout {
-            horizontal-stretch: 1;
-            alignment: center;
-            spacing: 2px;
-            Label { text: root.part.title + "  " + root.part.count + "件"; font-weight: 700; min-width: 0px; }
-            Sub { text: root.part.hint; font-size: 13px; min-width: 0px; }
-        }
+        Label { text: root.part.title + "  " + root.part.count + "件"; font-weight: 700; horizontal-stretch: 1; min-width: 0px; }
         if root.part.own && root.part.unknown > 1: Center { Button { text: "科目が不明の" + root.part.unknown + "件を却下"; clicked => { root.reject(); } } }
     }
 }

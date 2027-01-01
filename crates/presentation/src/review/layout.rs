@@ -12,16 +12,16 @@ const GAP: f32 = 28.0;
 const INNER_GAP: f32 = 20.0;
 const FOOT: f32 = 16.0;
 /// 小見出しの高さと、その下のカードとの間
-const PART: f32 = 46.0;
+const PART: f32 = 32.0;
 const UNDER: f32 = 12.0;
 
-/// 「確認が必要」の小見出しと、私用だったときにすること
+/// 「確認が必要」の小見出し
 fn part(purse: Purse, count: i32, unknown: i32) -> PurseHead {
-    let (title, hint) = match purse {
-        Purse::Business => ("事業のお金", "私用のものは「事業主貸」か「事業主借」を選ぶ。"),
-        Purse::Own => ("個人のお金", "私用のものは却下する。"),
+    let title = match purse {
+        Purse::Business => "事業の現金・口座・カード",
+        Purse::Own => "個人の財布・口座・カード",
     };
-    PurseHead { title: title.into(), hint: hint.into(), own: purse == Purse::Own, count, unknown, y: 0.0 }
+    PurseHead { title: title.into(), own: purse == Purse::Own, count, unknown, y: 0.0 }
 }
 
 /// 「確認が必要」に並べる束
@@ -37,7 +37,7 @@ pub fn count(b: &Bundle) -> i32 {
     b.count.max(b.face.copies)
 }
 
-/// 束を、事業のお金と個人のお金に分けて、小見出しを付ける
+/// 束を、どこのお金が動いたかで分けて、小見出しを付ける
 pub fn split(mut asking: Vec<Asking>) -> (Vec<PurseHead>, Vec<Bundle>) {
     asking.sort_by_key(|a| a.purse);
     let mut purses: Vec<Purse> = asking.iter().map(|a| a.purse).collect();

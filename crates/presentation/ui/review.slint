@@ -905,7 +905,7 @@ export component ReviewPage inherits Rectangle {
                     property <length> space: root.width - 40px;
                     property <bool> pair: ReviewData.groups[2].pair;
                     property <length> half: (space - 28px) / 2;
-                    property <int> columns: max(1, floor((space - 48px + 28px) / (280px + 28px)));
+                    property <int> columns: max(1, floor((space - 48px + 28px) / (400px + 28px)));
                     // 中のカードは、2枚分の幅で直せるように260px以上にする
                     property <int> inner: max(1, floor((space - 80px + 20px) / (260px + 20px)));
                     property <bool> narrow: space < 800px;

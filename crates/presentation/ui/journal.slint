@@ -81,6 +81,7 @@ component Accounts inherits VerticalLayout {
 
 // 開いた行。日付と摘要は元の行の場所で直し、下に借方と貸方が出る。新しい仕訳にも使う
 component EntryForm inherits Rectangle {
+    in property <bool> numbered;
     in property <bool> fresh;
     property <int> versions: JournalData.entry.history.length;
     callback save();
@@ -98,9 +99,10 @@ component EntryForm inherits Rectangle {
             TouchArea { mouse-cursor: pointer; clicked => { root.leave(); } }
             HorizontalLayout {
                 // 入力欄の中の文字が、閉じた行の文字と同じ位置に来る
-                padding-left: 8px;
+                padding-left: root.numbered ? 16px : 8px;
                 padding-right: 16px;
                 spacing: 8px;
+                if root.numbered: Sub { text: root.fresh ? "" : JournalData.entry.no; width: 36px; }
                 Center { date := LineEdit { width: 64px; placeholder-text: "7/31"; text <=> JournalData.entry.date; edited => { SplitData.dirty = true; } accepted => { root.save(); } } }
                 Center { horizontal-stretch: 2; preferred-width: 0px; summary := LineEdit { placeholder-text: "摘要"; text <=> JournalData.entry.summary; edited => { SplitData.dirty = true; } accepted => { root.save(); } } }
                 Center { horizontal-stretch: 1; preferred-width: 0px; LineEdit { placeholder-text: "取引先"; text <=> JournalData.entry.partner; edited => { SplitData.dirty = true; } accepted => { root.save(); } } }
@@ -126,7 +128,7 @@ component EntryForm inherits Rectangle {
                 if !root.fresh: Button { text: "削除"; clicked => { root.delete(); } }
                 if !root.fresh: Button { text: "コピー"; clicked => { root.copy(); } }
                 Sub {
-                    text: JournalData.error != "" ? JournalData.error : root.fresh ? "" : "No." + JournalData.entry.no + (root.versions == 1 ? "  " + JournalData.entry.history[0].made : "");
+                    text: JournalData.error != "" ? JournalData.error : root.fresh ? "" : (root.numbered ? "" : "No." + JournalData.entry.no + "  ") + (root.versions == 1 ? JournalData.entry.history[0].made : "");
                     color: JournalData.error != "" ? Theme.remove : Theme.sub;
                     horizontal-stretch: 1;
                     min-width: 0px;
@@ -146,6 +148,7 @@ component AutoMark inherits AutoTag {
 
 // 年末の自動の仕訳を、まとめてたたんだ行。押すと下に開く
 component AutoHead inherits Row {
+    in property <bool> numbered;
     in property <Entry> entry;
     height: 44px;
     plain: true;
@@ -156,6 +159,7 @@ component AutoHead inherits Row {
     accessible-expandable: true;
     accessible-expanded: JournalData.show-auto;
     accessible-action-default => { root.clicked(); }
+    if root.numbered: Rectangle { width: 36px; } // 番号の列
     Sub { text: root.entry.date; width: 44px; }
     Sub { text: root.entry.summary; }
     Center {
@@ -201,7 +205,8 @@ export component JournalPage inherits VerticalLayout {
     callback finished(); // ミスチェックに戻る
     in property <length> room; // この画面に使える幅。自分の幅から決めると、計算が一周してしまう
     // 借方と貸方の幅。摘要の分を残して、画面の広さに合わせる
-    property <length> side: clamp(floor((root.room - 518px) / 2px) * 1px, 134px, 180px);
+    property <length> side: clamp(floor((root.room - 570px) / 2px) * 1px, 134px, 180px);
+    property <bool> numbered: root.room >= 838px; // 番号の列。狭ければ省いて、摘要の幅を残す
     function add() {
         if !Data.held() {
             JournalData.close();
@@ -262,6 +267,7 @@ export component JournalPage inherits VerticalLayout {
         padding: 20px;
         spacing: 14px;
         if JournalData.adding: EntryForm {
+            numbered: root.numbered;
             fresh: true;
             save => { root.save(-1); }
             cancel => { root.go-back(); }
@@ -280,6 +286,7 @@ export component JournalPage inherits VerticalLayout {
                 head: true;
                 plain: true;
                 gap: 16px;
+                if root.numbered: Sub { text: "番号"; width: 36px; }
                 Sub { text: "日付"; width: 44px; }
                 Sub { text: "摘要"; horizontal-stretch: 1; min-width: 0px; }
                 Sub { text: "借方"; width: root.side; }
@@ -309,13 +316,15 @@ export component JournalPage inherits VerticalLayout {
             list := ListView {
                 vertical-stretch: 1;
                 for e[i] in JournalData.entries: item := VerticalLayout {
-                    if e.auto == Auto.folded: AutoHead { entry: e; clicked => { root.fold(); } }
+                    if e.auto == Auto.folded: AutoHead { entry: e; numbered: root.numbered; clicked => { root.fold(); } }
                     if e.auto != Auto.folded && (i != JournalData.selected || e.auto != Auto.none): Row {
                         height: max(56px, max(e.debits.length, e.credits.length) * 22px + 16px);
                         plain: true;
                         gap: 16px;
                         clickable: !YearData.closed;
                         clicked => { root.toggle(i, e); }
+                        // 自動の仕訳には番号がない
+                        if root.numbered: Sub { text: e.no > 0 ? e.no : ""; width: 36px; }
                         Label { text: e.date; width: 44px; }
                         // 取引先は、摘要と違うときだけ下に出す
                         VerticalLayout {
@@ -336,6 +345,7 @@ export component JournalPage inherits VerticalLayout {
                     }
                     if i == JournalData.selected && e.auto != Auto.none: AutoForm { kind: e.auto; open-shares => { root.open-shares(); } open-stock => { root.open-stock(); } open-start => { root.open-start(); } }
                     if i == JournalData.selected && e.auto == Auto.none: EntryForm {
+                        numbered: root.numbered;
                         property <bool> placed;
                         // 開いた行が下にはみ出したら、見える所まで送る
                         Timer {

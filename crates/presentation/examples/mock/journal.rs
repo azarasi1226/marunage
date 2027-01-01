@@ -284,7 +284,10 @@ pub fn wire(window: &AppWindow, selected: i32) -> impl Fn(i32) + use<> {
         // 一覧の中身を書き換えないように、写しを直してもらう
         let copy = |legs: &ModelRc<Leg>| ModelRc::new(VecModel::from_iter(legs.iter()));
         if e.no == 0 {
-            show_split(&window, &Split::new("地代家賃 / 普通預金", 0));
+            let blank = || ModelRc::new(VecModel::from(vec![Leg { account: -1, amount: "".into() }]));
+            window.global::<SplitData>().set_debits(blank());
+            window.global::<SplitData>().set_credits(blank());
+            window.global::<SplitData>().set_gap("".into());
         } else {
             window.global::<SplitData>().set_debits(copy(&e.debits));
             window.global::<SplitData>().set_credits(copy(&e.credits));

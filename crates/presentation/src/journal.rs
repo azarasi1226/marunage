@@ -3,7 +3,7 @@ use super::{App, day, list, split, sync, yen};
 use crate::ui::{AppWindow, Auto, Entry, JournalData, Leg, SplitData, Version};
 use application::{
     Action, AutoEntryView, AutoKind, EntryInput, EntryNo, EntryView, Filter, Found, LineView, Result, Rev, Side,
-    Standard, month_of,
+    month_of,
 };
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::rc::Rc;
@@ -172,11 +172,9 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
             // 一覧の中身を書き換えないように、写しを直してもらう
             let copy = |legs: &ModelRc<Leg>| list(legs.iter().collect::<Vec<_>>());
             if e.no == 0 {
-                if a.year.get() == a.today.year() {
-                    e.date = format!("{}/{}", a.today.month(), a.today.day()).into();
-                }
-                let blank = |account| list([Leg { account, amount: "".into() }]);
-                split::put(window, blank(-1), blank(a.index_of(Standard::Savings)));
+                // 日付も科目も推測で埋めず、本人に入れてもらう
+                let blank = || list([Leg { account: -1, amount: "".into() }]);
+                split::put(window, blank(), blank());
             } else {
                 split::put(window, copy(&e.debits), copy(&e.credits));
             }

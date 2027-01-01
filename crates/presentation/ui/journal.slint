@@ -273,9 +273,13 @@ export component JournalPage inherits VerticalLayout {
         if JournalData.blank && !JournalData.adding: Center {
             vertical-stretch: 1;
             spacing: 14px;
-            Label { text: "はじめに、" + YearData.year + "年1月1日の残高を入れます"; horizontal-alignment: center; }
+            VerticalLayout {
+                spacing: 6px;
+                Text { text: "仕訳がまだありません"; color: Theme.ink; font-size: 20px; font-weight: 700; horizontal-alignment: center; }
+                Label { text: "開始残高を入れて、始めましょう"; horizontal-alignment: center; }
+            }
             HorizontalLayout { alignment: center; Button { text: "開始残高を入れる"; primary: true; clicked => { root.open-start(); } } }
-            Sub { text: "この年に始めた事業で、残高がなければ、そのまま仕訳を入れられます"; horizontal-alignment: center; }
+            Sub { text: "※開始残高を設定していなくても、仕訳を入れられます"; horizontal-alignment: center; }
         }
         if !JournalData.blank || JournalData.adding: VerticalLayout {
             vertical-stretch: 1;

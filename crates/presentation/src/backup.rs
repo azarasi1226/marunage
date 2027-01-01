@@ -136,6 +136,7 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
     data.on_restore(move || {
         let restored = a.ledger.borrow_mut().restore_backup(&a.backup.borrow().chosen);
         if restored.is_ok() {
+            super::toast::hide(&a);
             super::journal::leave(&a);
             a.reload(true);
         }

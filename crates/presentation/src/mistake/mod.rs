@@ -1,5 +1,5 @@
 //! ミスチェック。確かめることごとに1つのファイルにし、除外済みと、元に戻すのはここに置く。
-use super::{App, day, list, yen};
+use super::{App, day, list, toast, yen};
 use crate::ui::{AppWindow, Kept, MistakeData};
 use application::{Double, EntryNo, Ledger, Mistakes, Month, Recurring, RecurringKey, Recurrings, Result, Rev, Typo};
 use slint::{ComponentHandle, SharedString};
@@ -17,7 +17,6 @@ pub struct Desk {
     shown: Mistakes,
     /// 決まって来るものと、その抜け漏れ
     pub recurrings: Recurrings,
-    last: Option<Deed>,
     /// 直前に押したとき
     at: Option<Instant>,
 }
@@ -117,27 +116,15 @@ fn put_back(app: &App, i: usize) -> Option<Told> {
 
 /// したことか、できなかった理由を知らせて、帳簿を読み直す
 fn tell(app: &App, done: Told) {
-    let (text, last) = done.unwrap_or_else(|e| (e.to_string(), None));
-    app.with(|window| {
-        let data = window.global::<MistakeData>();
-        data.set_notice(text.into());
-        data.set_can_undo(last.is_some());
-    });
-    {
-        let mut desk = app.mistake.borrow_mut();
-        (desk.last, desk.at) = (last, Some(Instant::now()));
-    }
+    app.mistake.borrow_mut().at = Some(Instant::now());
     app.refresh();
-}
-
-/// 年を切り替えるか締めたら、前の年でしたことは戻せないようにする
-pub fn forget(app: &App) {
-    app.mistake.borrow_mut().last = None;
-    app.with(|window| {
-        let data = window.global::<MistakeData>();
-        data.set_notice("".into());
-        data.set_can_undo(false);
-    });
+    match done {
+        Ok((text, deed)) => {
+            let undo = deed.map(|deed| -> toast::Undo { Box::new(move |app| deed.undo(&mut app.ledger.borrow_mut())) });
+            toast::show(app, &text, undo);
+        }
+        Err(e) => app.fault(e),
+    }
 }
 
 pub fn wire(app: &Rc<App>, window: &AppWindow) {
@@ -149,11 +136,5 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
     data.on_unkeep(move |i| {
         let Some(told) = usize::try_from(i).ok().and_then(|i| put_back(&a, i)) else { return };
         tell(&a, told);
-    });
-    let a = app.clone();
-    data.on_undo(move || {
-        let Some(last) = a.mistake.borrow_mut().last.take() else { return };
-        let undone = last.undo(&mut a.ledger.borrow_mut());
-        tell(&a, undone.map(|()| ("元に戻しました".into(), None)));
     });
 }

@@ -409,15 +409,15 @@ pub fn wire(window: &AppWindow, review: &Rc<Review>) {
             "追加に移しました".into()
         });
     });
-    let r = review.clone();
+    let (toast, r) = (window.as_weak(), review.clone());
     data.on_approve(move || {
         r.act(&|s| {
             let picked = |d: &Draft| d.need == Need::None && d.checked;
             let (done, rest): (Vec<_>, Vec<_>) = s.drafts().drain(..).partition(picked);
             *s.drafts() = rest;
-            let count = done.len();
+            toast.unwrap().global::<ToastData>().invoke_show(format!("{}件を承認しました", done.len()).into(), false);
             s.done.extend(done);
-            format!("{count}件を帳簿に入れました")
+            String::new()
         });
     });
     let (weak, r) = (window.as_weak(), review.clone());

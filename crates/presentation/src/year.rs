@@ -1,5 +1,5 @@
 //! 年の切り替えと締め。
-use super::{App, journal, list, mistake, yen};
+use super::{App, journal, list, toast, yen};
 use crate::ui::{AppWindow, Change, Page, YearData};
 use application::Result;
 use slint::ComponentHandle;
@@ -78,7 +78,7 @@ pub fn turn(app: &App, year: u16) {
 
 /// 途中のものを閉じて、いまの年を読み直す
 fn start_over(app: &App) {
-    mistake::forget(app);
+    toast::hide(app);
     journal::leave(app);
     app.reload(true);
 }

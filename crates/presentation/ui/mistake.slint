@@ -1,6 +1,7 @@
 // ミスかもしれないものを見つける。表記ゆれ、二重登録、抜け漏れ
 import { ScrollView } from "std-widgets.slint";
 import { Bar, Button, Center, Count, Label, Line, Row, Sub, Tabs, Theme } from "parts.slint";
+import { ToastData } from "toast.slint";
 import { YearData } from "year.slint";
 
 // 決まって来るもの。months は 1=済み 2=承認待ち 3=抜け 4=来ない月 5=なくてよいと決めた月。dates=いつもの日 steady=金額がいつも同じか
@@ -27,9 +28,6 @@ export global MistakeData {
     in-out property <[Kept]> kept;
     in-out property <[int]> kept-counts: [0, 0, 0]; // 種類ごとの件数
     callback unkeep(int); // 要確認に戻す
-    in-out property <string> notice; // 直前にしたこと
-    in-out property <bool> can-undo;
-    callback undo();
     // 抜けの操作。行と月で指す
     callback enter-month(int, int); // 仕訳の入力欄に、金額のほかを入れておく
     in-out property <length> place; // 仕訳の画面に移る前に見ていたところ
@@ -108,6 +106,9 @@ export component MistakePage inherits VerticalLayout {
     // 選んでいるます
     property <int> picked: -1;
     property <int> month;
+    // 戻すと行が増えたり減ったりするので、選ぶのをやめる
+    property <int> undone: ToastData.undone;
+    changed undone => { root.picked = -1; }
     callback enter(int, int); // 行と月。仕訳の画面の入力欄に移る
     property <bool> any: MistakeData.rules.length + MistakeData.typos.length + MistakeData.doubles.length > 0;
     property <int> tab;
@@ -327,17 +328,5 @@ export component MistakePage inherits VerticalLayout {
             }
             Rectangle { height: 20px; }
         }
-    }
-    if MistakeData.notice != "": Rectangle {
-        height: 48px;
-        background: Theme.side;
-        HorizontalLayout {
-            padding-left: 20px;
-            padding-right: 20px;
-            spacing: 12px;
-            Label { text: MistakeData.notice; color: Theme.accent; horizontal-alignment: right; horizontal-stretch: 1; min-width: 0px; }
-            if MistakeData.can-undo: Center { Button { text: "元に戻す"; clicked => { root.picked = -1; MistakeData.undo(); } } }
-        }
-        Line { y: 0; }
     }
 }

@@ -4,7 +4,7 @@ mod editor;
 pub mod layout;
 
 use crate::ui::{AppWindow, Need, Page, Request, ReviewData, SplitData};
-use crate::{App, day, list, split, year};
+use crate::{App, day, list, split, toast, year};
 use application::{Action, Draft, DraftSet, DraftView, Error, Ledger, Result};
 use cards::{group, groups, key, need};
 use layout::{put_groups, reveal};
@@ -279,10 +279,15 @@ pub(crate) fn wire(app: &Rc<App>, window: &AppWindow) {
         if !a.can_leave() {
             return;
         }
+        let mut approved = 0;
         act(&a, |ledger, desk| {
             let picked: Vec<&Draft> = desk.drafts().iter().filter(|d| desk.checked(d)).map(|d| &d.draft).collect();
-            ledger.approve(&picked).map(|done| format!("{}件を帳簿に入れました", done.len()))
+            approved = ledger.approve(&picked)?.len();
+            Ok(String::new())
         });
+        if approved > 0 {
+            toast::show(&a, &format!("{approved}件を承認しました"), None);
+        }
     });
     let a = app.clone();
     data.on_open_set(move |set| {

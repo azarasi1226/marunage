@@ -30,6 +30,7 @@ pub mod review;
 mod source;
 pub mod split;
 mod theme;
+mod toast;
 mod year;
 
 /// 画面ファイルから作られる型。モックも同じものを使う
@@ -61,6 +62,7 @@ struct App {
     ratio: RefCell<ratio::Desk>,
     review: RefCell<review::Desk>,
     source: RefCell<source::Desk>,
+    toast: RefCell<toast::Desk>,
 }
 
 /// 始められなかった理由を、小さな窓で知らせる
@@ -100,6 +102,7 @@ pub fn run(
         ratio: RefCell::default(),
         review: RefCell::default(),
         source: RefCell::default(),
+        toast: RefCell::default(),
     });
     theme::start(&app, &window)?;
     ai::start(&app, &window)?;
@@ -117,6 +120,7 @@ pub fn run(
         review::wire,
         source::wire,
         theme::wire,
+        toast::wire,
         year::wire,
     ];
     wires.iter().for_each(|wire| wire(&app, &window));

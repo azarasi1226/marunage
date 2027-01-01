@@ -33,14 +33,11 @@ export global JournalData {
     // 入力中の仕訳
     in-out property <Entry> entry;
     in-out property <string> error;
-    in-out property <string> notice;
-    in-out property <bool> can-undo;
     callback open-entry(Entry);
     callback copy-entry();
     // 番号は一覧の行。-1 は新しい仕訳
     callback save-entry(int) -> bool;
     callback delete-entry(int);
-    callback undo-delete();
     in-out property <[Entry]> entries;
     // 一覧の絞り込み。month は 0 なら1年分、filter は科目で -1 ならすべて
     in-out property <string> query;
@@ -366,13 +363,6 @@ export component JournalPage inherits VerticalLayout {
                     }
                 }
             }
-        }
-        if JournalData.notice != "" || JournalData.can-undo: HorizontalLayout {
-            height: 32px;
-            spacing: 12px;
-            Rectangle { horizontal-stretch: 1; }
-            Label { text: JournalData.notice; color: Theme.accent; }
-            if JournalData.can-undo: Button { text: "元に戻す"; clicked => { JournalData.undo-delete(); } }
         }
     }
 }

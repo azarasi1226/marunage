@@ -1,5 +1,6 @@
 //! ミスチェックの見本。押した行を消すだけ
 use super::{
+    journal,
     review::{Review, spread},
     split::{Split, parse, show_split},
 };
@@ -170,9 +171,13 @@ fn wire_pairs(window: &AppWindow) {
     data.on_remove_double(move |i, _| remove(i));
     data.on_keep_double(act(false, "除外しました"));
     let weak = window.as_weak();
-    data.on_undo(move || {
+    window.global::<ToastData>().on_undo(move || {
         let window = weak.unwrap();
         let data = window.global::<MistakeData>();
+        window.global::<ToastData>().invoke_show("元に戻しました".into(), false);
+        if journal::undo(&window) {
+            return;
+        }
         let list = window.global::<JournalData>().get_entries();
         if let Some(i) = ENTERED.take().and_then(|no| list.iter().position(|e| e.no == no)) {
             list.as_any().downcast_ref::<VecModel<Entry>>().expect("仕訳の一覧").remove(i);
@@ -183,8 +188,7 @@ fn wire_pairs(window: &AppWindow) {
             data.set_rules(rules);
             data.set_kept(kept);
         }
-        told(&window, "元に戻しました".into());
-        data.set_can_undo(false);
+        count_missing(&window);
     });
     // 前に決めたものを2つ入れておく
     let before = vec![
@@ -253,7 +257,6 @@ fn wire_months(window: &AppWindow, review: &Rc<Review>) {
             ..Default::default()
         });
         window.global::<JournalData>().set_error("".into());
-        window.global::<JournalData>().set_notice("".into());
         window.global::<SplitData>().set_amount_first(true);
         window.global::<SplitData>().set_dirty(true);
     });
@@ -263,7 +266,6 @@ fn wire_months(window: &AppWindow, review: &Rc<Review>) {
         remember(&window);
         let rule = f(row, month as usize, Some(1));
         rule.months.set_row_data(month as usize, 1);
-        window.global::<JournalData>().set_notice("".into());
         told(&window, format!("「{}」の{}月分を帳簿に入れました", rule.name, month + 1));
         ENTERED.set(window.global::<JournalData>().get_entries().iter().map(|e| e.no).max());
     });
@@ -317,15 +319,14 @@ pub fn count_missing(window: &AppWindow) {
 fn remember(window: &AppWindow) {
     let data = window.global::<MistakeData>();
     ENTERED.set(None);
+    journal::DELETED.take();
     let copy = |r: Rule| Rule { months: ModelRc::new(VecModel::from_iter(r.months.iter())), ..r };
     let rules = ModelRc::new(VecModel::from_iter(data.get_rules().iter().map(copy)));
     LAST.set(Some((data.get_typos(), data.get_doubles(), rules, data.get_kept())));
 }
 
 fn told(window: &AppWindow, text: String) {
-    let data = window.global::<MistakeData>();
-    data.set_notice(text.into());
-    data.set_can_undo(true);
+    window.global::<ToastData>().invoke_show(text.into(), true);
     count_missing(window);
 }
 

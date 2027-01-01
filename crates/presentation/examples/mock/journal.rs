@@ -6,6 +6,11 @@ use std::{cell::RefCell, collections::BTreeSet, rc::Rc};
 
 type Row = (i32, &'static str, &'static str, &'static str, &'static str, i64, &'static str);
 
+thread_local! {
+    /// 直前に消した仕訳
+    pub static DELETED: RefCell<Option<Entry>> = const { RefCell::new(None) };
+}
+
 const ENTRIES: [Row; 14] = [
     (14, "3/20", "携帯電話 3月分", "", "通信費 / 未払金", 4980, "AI"),
     (13, "3/13", "電気代 3月分", "", "水道光熱費 / 普通預金", 6200, "AI"),
@@ -263,8 +268,7 @@ pub fn wire(window: &AppWindow, selected: i32) -> impl Fn(i32) + use<> {
         let now = &years[(year - 2027) as usize];
         list.set_vec(now.human.borrow().clone());
         now.books.show(&window);
-        data.set_can_undo(false);
-        data.set_notice("".into());
+        window.global::<ToastData>().invoke_hide();
         data.invoke_switch_auto(data.get_show_auto());
     };
 
@@ -295,7 +299,6 @@ pub fn wire(window: &AppWindow, selected: i32) -> impl Fn(i32) + use<> {
         }
         data.set_entry(e);
         data.set_error("".into());
-        data.set_notice("".into());
         window.global::<SplitData>().set_dirty(false);
         window.global::<SplitData>().set_amount_first(false);
     });
@@ -320,11 +323,6 @@ pub fn wire(window: &AppWindow, selected: i32) -> impl Fn(i32) + use<> {
         window.global::<SplitData>().set_dirty(true);
     });
 
-    // 日付の新しい順に入れる
-    let insert = |entries: &VecModel<Entry>, e: Entry| {
-        let at = entries.iter().position(|o| month_day(&o.date) <= month_day(&e.date));
-        entries.insert(at.unwrap_or(entries.row_count()), e);
-    };
     let (weak, list) = (window.as_weak(), entries.clone());
     data.on_save_entry(move |index| {
         let window = weak.unwrap();
@@ -362,8 +360,7 @@ pub fn wire(window: &AppWindow, selected: i32) -> impl Fn(i32) + use<> {
             "変更"
         };
         e.history = ModelRc::new(VecModel::from(history));
-        data.set_notice(format!("「{}」を{notice}しました", e.summary).into());
-        data.set_can_undo(false);
+        tell(&window, &e, notice);
         // 日付が同じなら、並びは変えない
         if stay {
             list.set_row_data(index as usize, e);
@@ -376,25 +373,35 @@ pub fn wire(window: &AppWindow, selected: i32) -> impl Fn(i32) + use<> {
         true
     });
 
-    let deleted = Rc::new(RefCell::new(None));
-    let (weak, list, bin) = (window.as_weak(), entries.clone(), deleted.clone());
+    let (weak, list) = (window.as_weak(), entries);
     data.on_delete_entry(move |index| {
-        let window = weak.unwrap();
-        let data = window.global::<JournalData>();
         let e = list.remove(index as usize);
-        data.set_notice(format!("「{}」を削除しました", e.summary).into());
-        data.set_can_undo(true);
-        *bin.borrow_mut() = Some(e);
-    });
-    let weak = window.as_weak();
-    data.on_undo_delete(move || {
-        let window = weak.unwrap();
-        let data = window.global::<JournalData>();
-        if let Some(e) = deleted.borrow_mut().take() {
-            data.set_notice(format!("「{}」を戻しました", e.summary).into());
-            insert(&entries, e);
-        }
-        data.set_can_undo(false);
+        tell(&weak.unwrap(), &e, "削除");
+        DELETED.set(Some(e));
     });
     turn
+}
+
+/// 日付の新しい順に入れる
+fn insert(entries: &VecModel<Entry>, e: Entry) {
+    let at = entries.iter().position(|o| month_day(&o.date) <= month_day(&e.date));
+    entries.insert(at.unwrap_or(entries.row_count()), e);
+}
+
+/// したことを知らせる。「元に戻す」を付けるのは、消したときだけ
+fn tell(window: &AppWindow, e: &Entry, what: &str) {
+    let text = format!("{}「{}」{}円を{what}しました", e.date, e.summary, e.amount);
+    window.global::<ToastData>().invoke_show(text.into(), what == "削除");
+}
+
+/// 直前に消した仕訳があれば、一覧に戻す
+pub fn undo(window: &AppWindow) -> bool {
+    let Some(e) = DELETED.take() else { return false };
+    let data = window.global::<JournalData>();
+    let list = data.get_entries();
+    let opened = list.row_data(data.get_selected() as usize).map(|e| e.no);
+    insert(list.as_any().downcast_ref().expect("仕訳の一覧"), e);
+    // 行が増えても、開いている仕訳はそのまま開いておく
+    data.set_selected(opened.and_then(|no| list.iter().position(|e| e.no == no)).map_or(-1, |i| i as i32));
+    true
 }

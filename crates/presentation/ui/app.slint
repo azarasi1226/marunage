@@ -17,9 +17,10 @@ import { RatioData } from "ratio.slint";
 import { ClearDialog, ReviewData, ReviewPage } from "review.slint";
 import { SettingsMenu, SettingsPage } from "settings.slint";
 import { SplitData } from "split.slint";
+import { Toast, ToastData } from "toast.slint";
 import { BehindStrip, ClosedStrip, ReopenDialog, YearData } from "year.slint";
 
-export { Page, Data, YearData, AccountData, SplitData, JournalData, ReviewData, MistakeData, BooksData, PrintData, SourceData, OpeningData, RatioData, ThemeData, BackupData, AiChoice, AiData, AiLink, ChatData, AmountData, Held, Renaming }
+export { Page, Data, YearData, AccountData, SplitData, JournalData, ReviewData, MistakeData, BooksData, PrintData, SourceData, OpeningData, RatioData, ThemeData, ToastData, BackupData, AiChoice, AiData, AiLink, ChatData, AmountData, Held, Renaming }
 
 // 左のメニューの1行。icon=24×24の枠に描く線 inner=上のメニューの中に入るもの tip=AIをつなぐ前に乗せたときの説明
 struct MenuItem { page: Page, text: string, icon: string, inner: bool, tip: string }
@@ -216,6 +217,9 @@ export component AppWindow inherits Window {
         return true;
     }
 
+    // 左のメニューと、右のチャットを除いた幅
+    property <length> room: root.width - 218px - (root.page == Page.settings ? 0px : root.chatting ? 340px : 48px);
+
     HorizontalLayout {
         x: 0px; // 窓の最小の大きさは上で決めているので、中身からは決めない
         width: root.width;
@@ -274,7 +278,7 @@ export component AppWindow inherits Window {
             if YearData.behind > 0 && YearData.late && root.page == Page.books: BehindStrip { }
             if root.page == Page.review: ReviewPage { }
             if root.page == Page.journal: JournalPage {
-                room: root.width - 218px - (root.chatting ? 340px : 48px);
+                room: root.room;
                 finished => { root.page = Page.mistakes; }
                 open-shares => { root.open(Page.settings, 2); }
                 open-stock => { root.open(Page.books, 0); }
@@ -311,6 +315,12 @@ export component AppWindow inherits Window {
         if root.page != Page.settings: Divider { }
         if root.chatting && root.page != Page.settings: ChatPanel { width: 340px; close => { root.chat = false; root.peeking = false; } connect => { root.open-ai(); } }
         if !root.chatting && root.page != Page.settings: ChatEdge { clicked => { root.chat = true; root.peeking = true; } }
+    }
+    // 承認待ちの下の帯にかからない高さ。どの画面でも同じ所に出す
+    if ToastData.text != "": toast := Toast {
+        room: root.room - 40px;
+        x: 217px + (root.room - self.width) / 2;
+        y: root.height - self.height - 82px;
     }
     if root.tip != "": Tip {
         x: 212px;

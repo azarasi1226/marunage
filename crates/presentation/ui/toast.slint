@@ -1,0 +1,85 @@
+// できたことの短い知らせ。どの画面でも、下の真ん中に出す
+import { Theme } from "parts.slint";
+
+export global ToastData {
+    out property <string> text; // 空なら出していない
+    out property <bool> undoable;
+    out property <int> undone; // 「元に戻す」を押した回数
+    out property <duration> left; // 消えるまで
+    callback undo();
+    public function show(words: string, can-undo: bool) {
+        text = words;
+        undoable = can-undo;
+        self.rest();
+    }
+    public function hide() { text = ""; }
+    // 残りの時間を、はじめに戻す
+    public function rest() { left = undoable ? 10s : 4s; }
+    public function pass(time: duration) {
+        left -= time;
+        if left <= 0ms { self.hide(); }
+    }
+    public function take-back() {
+        undone += 1;
+        self.undo();
+    }
+}
+
+component Undo inherits Rectangle {
+    out property <length> full: words.preferred-width + 20px;
+    out property <bool> active: area.has-hover || focus.has-focus;
+    accessible-role: button;
+    accessible-label: words.text;
+    accessible-action-default => { ToastData.take-back(); }
+    words := Text { x: 20px; text: "元に戻す"; color: Theme.accent; font-weight: 700; vertical-alignment: center; }
+    if root.active: Rectangle { x: words.x; width: words.width; y: words.y + words.height / 2 + 10px; height: 1px; background: Theme.accent; }
+    area := TouchArea { mouse-cursor: pointer; clicked => { ToastData.take-back(); } }
+    focus := FocusScope {
+        width: 0px; // 押しただけでは選ばない
+        key-pressed(e) => {
+            if e.text == Key.Return || e.text == Key.Space {
+                ToastData.take-back();
+                return accept;
+            }
+            return reject;
+        }
+    }
+}
+
+export component Toast inherits Rectangle {
+    in property <length> room; // 使ってよい幅
+    // カーソルを乗せている間は消さない
+    property <bool> kept: area.has-hover || (ToastData.undoable && link.active);
+    changed kept => { ToastData.rest(); }
+    width: min(box.preferred-width, room);
+    height: box.preferred-height;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: Theme.accent;
+    background: Theme.accent-bg;
+    drop-shadow-blur: 18px;
+    drop-shadow-offset-y: 4px;
+    drop-shadow-color: #00000050;
+    Timer { interval: 200ms; running: !root.kept; triggered => { ToastData.pass(200ms); } }
+    area := TouchArea { } // 下の行を押させない
+    box := HorizontalLayout {
+        padding: 10px;
+        padding-left: 14px;
+        padding-right: 16px;
+        VerticalLayout {
+            alignment: center;
+            padding-right: 8px;
+            Path {
+                width: 20px;
+                height: 20px;
+                viewbox-width: 24;
+                viewbox-height: 24;
+                commands: "M 5 12.5 L 9.5 17 L 19 7.5";
+                stroke: Theme.accent;
+                stroke-width: 2px;
+            }
+        }
+        Text { text: ToastData.text; color: Theme.ink; wrap: word-wrap; vertical-alignment: center; }
+        link := Undo { visible: ToastData.undoable; width: ToastData.undoable ? self.full : 0px; }
+    }
+}

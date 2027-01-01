@@ -95,7 +95,6 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
     let a = app.clone();
     data.on_month_entered(move || {
         let Some((name, month)) = going.borrow_mut().take() else { return };
-        a.with(|window| window.global::<JournalData>().set_notice("".into()));
         let text = format!("「{name}」の{}月分を帳簿に入れました", month.number());
         tell(&a, Ok((text, a.journal.borrow().entered.map(Deed::Filled))));
     });

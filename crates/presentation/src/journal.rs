@@ -1,5 +1,5 @@
 //! 仕訳の一覧と入力。
-use super::{App, day, list, split, sync, yen};
+use super::{App, day, list, split, sync, toast, yen};
 use crate::ui::{AppWindow, Auto, Entry, JournalData, Leg, SplitData, Version};
 use application::{
     Action, AutoEntryView, AutoKind, EntryInput, EntryNo, EntryView, Filter, Found, LineView, Result, Rev, Side,
@@ -10,8 +10,6 @@ use std::rc::Rc;
 
 #[derive(Default)]
 pub struct Desk {
-    /// 直前に消した仕訳
-    deleted: Option<EntryNo>,
     /// 最後に登録した仕訳の番号
     pub entered: Option<EntryNo>,
 }
@@ -117,10 +115,16 @@ pub fn show(app: &App, window: &AppWindow) -> Result<()> {
         legs(&a.debits) == legs(&b.debits) && legs(&a.credits) == legs(&b.credits) && plain(a) == plain(b)
     };
     let was: Vec<Entry> = old.iter().collect();
-    let rows = rows.into_iter().map(|r| was.iter().find(|o| same(o, &r)).cloned().unwrap_or(r)).collect();
+    let opened = usize::try_from(data.get_selected()).ok().and_then(|i| was.get(i)).map(|e| e.no);
+    let rows: Vec<_> = rows.into_iter().map(|r| was.iter().find(|o| same(o, &r)).cloned().unwrap_or(r)).collect();
+    // 行が増えたり減ったりしても、開いている仕訳はそのまま開いておく
+    let at = opened.and_then(|no| rows.iter().position(|e| e.no == no));
     match old.as_any().downcast_ref::<VecModel<Entry>>() {
         Some(model) => sync(model, rows),
         None => data.set_entries(list(rows)),
+    }
+    if opened.is_some() {
+        data.set_selected(at.map_or(-1, |i| i as i32));
     }
     Ok(())
 }
@@ -187,8 +191,6 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
             }
             data.set_entry(e);
             data.set_error(error.into());
-            data.set_notice("".into());
-            data.set_can_undo(false);
         });
     });
     let a = app.clone();
@@ -212,9 +214,8 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
             let saved = save(&a, window, &e);
             done = saved.is_ok();
             data.set_error(saved.as_ref().err().map(|e| e.to_string()).unwrap_or_default().into());
-            if let Ok(what) = saved {
-                data.set_notice(format!("「{}」を{what}しました", e.summary.trim()).into());
-                data.set_can_undo(false);
+            if let Ok(text) = saved {
+                toast::show(&a, &text, None);
                 window.global::<SplitData>().set_dirty(false);
                 a.refresh();
             }
@@ -229,24 +230,14 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
             let Some((no, rev)) = target(&e) else { return };
             let removed = a.ledger.borrow_mut().remove(no, rev, "");
             window.global::<SplitData>().set_dirty(false);
-            data.set_can_undo(removed.is_ok());
-            data.set_notice(match removed {
-                Ok(()) => format!("「{}」を削除しました", e.summary).into(),
-                Err(e) => e.to_string().into(),
-            });
-            a.journal.borrow_mut().deleted = Some(no);
             a.refresh();
-        });
-    });
-    let a = app.clone();
-    data.on_undo_delete(move || {
-        a.with(|window| {
-            let data = window.global::<JournalData>();
-            let Some(no) = a.journal.borrow_mut().deleted.take() else { return };
-            let restored = a.ledger.borrow_mut().restore(no);
-            data.set_notice(restored.err().map_or("元に戻しました".into(), |e| e.to_string()).into());
-            data.set_can_undo(false);
-            a.refresh();
+            match removed {
+                Ok(()) => {
+                    let text = done(&e.date, &e.summary, &e.amount, "削除");
+                    toast::show(&a, &text, Some(Box::new(move |app| app.ledger.borrow_mut().restore(no))));
+                }
+                Err(e) => a.fault(e),
+            }
         });
     });
 }
@@ -257,18 +248,21 @@ pub fn held(window: &AppWindow) -> bool {
     (data.get_adding() || data.get_selected() >= 0) && window.global::<SplitData>().get_dirty()
 }
 
-/// 開いている仕訳を閉じ、直前にしたことの知らせも消す
+/// 開いている仕訳を閉じる
 pub fn leave(app: &App) {
     app.with(|window| {
         window.global::<JournalData>().invoke_close();
         window.global::<SplitData>().set_dirty(false);
-        let data = window.global::<JournalData>();
-        data.set_can_undo(false);
-        data.set_notice("".into());
     });
 }
 
-fn save(app: &App, window: &AppWindow, e: &Entry) -> Result<&'static str> {
+/// 「6/13「家賃」80,000円を登録しました」のように、したことを知らせる言葉
+fn done(date: &str, summary: &str, amount: &str, what: &str) -> String {
+    format!("{date}「{summary}」{amount}円を{what}しました")
+}
+
+/// 帳簿に入れて、知らせる言葉を返す
+fn save(app: &App, window: &AppWindow, e: &Entry) -> Result<String> {
     let input = EntryInput {
         date: (&e.date).into(),
         summary: (&e.summary).into(),
@@ -276,11 +270,16 @@ fn save(app: &App, window: &AppWindow, e: &Entry) -> Result<&'static str> {
         lines: split::lines(app, window),
     };
     let (mut ledger, year) = (app.ledger.borrow_mut(), app.year.get());
-    if let Some((no, rev)) = target(e) {
+    let (no, what) = if let Some((no, rev)) = target(e) {
         ledger.revise(no, rev, year, &input, "")?;
-        Ok("変更")
+        (no, "変更")
     } else {
-        app.journal.borrow_mut().entered = Some(ledger.register(year, &input)?);
-        Ok("登録")
-    }
+        let no = ledger.register(year, &input)?;
+        app.journal.borrow_mut().entered = Some(no);
+        (no, "登録")
+    };
+    // 打った形ではなく、帳簿に入った日付と金額を見せる。もう入っているので、読めなくても失敗にはしない
+    let versions = ledger.history(no).unwrap_or_default();
+    let text = |v: &EntryView| done(&day(&v.date), &v.summary, &yen(v.total()), what);
+    Ok(versions.last().map(text).unwrap_or_default())
 }

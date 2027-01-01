@@ -25,6 +25,9 @@ table{border-collapse:collapse;width:100%;min-width:560px;font-size:15px;line-he
 th,td{text-align:left;vertical-align:top;padding:10px 14px 10px 0;border-bottom:1px solid var(--line)}
 th{color:var(--sub);font-weight:600;border-bottom-color:var(--sub)}
 td:first-child{font-weight:600;min-width:9em}
+td.sub:first-child{font-weight:400}
+.cards img{display:block;width:360px;max-width:none;border-radius:6px}
+.cards td:first-child{min-width:8em}
 code{font-family:"Cascadia Code",Consolas,monospace;font-size:.9em;background:var(--soft);padding:1px 5px;border-radius:4px}
 pre{overflow-x:auto;background:var(--soft);padding:16px;border-radius:8px;line-height:1.6}
 pre code{padding:0;background:none}

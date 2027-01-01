@@ -97,6 +97,14 @@ fn ledger(
     })
 }
 
+/// 摘要にこの言葉がある仕訳だけを出す
+pub fn search(window: &AppWindow, word: &str) {
+    let data = window.global::<JournalData>();
+    data.set_query(word.into());
+    let found: Vec<_> = data.get_entries().iter().filter(|e| e.summary.contains(word)).collect();
+    data.set_entries(ModelRc::new(VecModel::from(found)));
+}
+
 /// 仕訳の画面の、保存と削除。年を切り替える手続きを返す
 pub fn wire(window: &AppWindow, selected: i32) -> impl Fn(i32) + use<> {
     let data = window.global::<JournalData>();

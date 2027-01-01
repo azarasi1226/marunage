@@ -1,5 +1,6 @@
 ﻿# tools/shots.py から呼ぶ。モックを開き、窓の中身だけを画像にして閉じる
-param($exe, $out, $mock)
+# part は切り取る場所。「左 上 幅 高さ」を、拡大率をかける前の大きさで書く。空なら全部
+param($exe, $out, $mock, $part)
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Drawing
 Add-Type @'
@@ -56,8 +57,13 @@ try {
     $dc = $pen.GetHdc()
     [Win]::PrintWindow($window, $dc, 2) | Out-Null
     $pen.ReleaseHdc($dc)
-    $part = New-Object Drawing.Rectangle ($at.X - $outer.Left), ($at.Y - $outer.Top), $inner.Right, $inner.Bottom
-    $all.Clone($part, [Drawing.Imaging.PixelFormat]::Format24bppRgb).Save($out)
+    $x, $y, $wide, $tall = 0, 0, $inner.Right, $inner.Bottom
+    if ($part) {
+        $scale = [Drawing.Graphics]::FromHwnd([IntPtr]::Zero).DpiX / 96
+        $x, $y, $wide, $tall = $part.Split(" ") | ForEach-Object { [int]([double]$_ * $scale) }
+    }
+    $cut = New-Object Drawing.Rectangle ($at.X - $outer.Left + $x), ($at.Y - $outer.Top + $y), $wide, $tall
+    $all.Clone($cut, [Drawing.Imaging.PixelFormat]::Format24bppRgb).Save($out)
 } finally {
     Stop-Process -Id $app.Id
     $app.WaitForExit()

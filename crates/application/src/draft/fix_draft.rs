@@ -16,5 +16,5 @@ pub fn fix_draft(
             check_year(only, date.year())?;
         }
     }
-    super::edit_draft(store, &seen.draft, year, input, &[])
+    super::edit_draft(store, &seen.draft, year, input, &[], None)
 }

@@ -100,11 +100,36 @@ fn blank_amount_is_filled_before_approval() {
     assert!(d.ledger.approve(&[&old[1].draft, &old[0].draft]).is_err());
     assert!(d.summaries().is_empty());
 
-    d.ledger.edit_draft(&old[0].draft, 2027, &d.entry("ガス代", "3,000", "2,000"), &[]).unwrap();
+    d.ledger
+        .edit_draft(
+            &old[0].draft,
+            2027,
+            &d.entry("ガス代", "3,000", "2,000"),
+            &[],
+            application::Date::new(2027, 7, 1).unwrap(),
+        )
+        .unwrap();
     assert!(d.drafts()[0].draft.problem().is_some());
-    d.ledger.edit_draft(&d.drafts()[0].draft, 2027, &d.entry("ガス代", "3,000", "3,000"), &[]).unwrap();
+    d.ledger
+        .edit_draft(
+            &d.drafts()[0].draft,
+            2027,
+            &d.entry("ガス代", "3,000", "3,000"),
+            &[],
+            application::Date::new(2027, 7, 1).unwrap(),
+        )
+        .unwrap();
     // 直す前の画面からは操作できない
-    assert!(matches!(d.ledger.edit_draft(&old[0].draft, 2027, &d.entry("x", "1", "1"), &[]), Err(Error::Conflict)));
+    assert!(matches!(
+        d.ledger.edit_draft(
+            &old[0].draft,
+            2027,
+            &d.entry("x", "1", "1"),
+            &[],
+            application::Date::new(2027, 7, 1).unwrap()
+        ),
+        Err(Error::Conflict)
+    ));
     let now = d.drafts();
     d.ledger.approve(&[&now[0].draft]).unwrap();
     assert_eq!(d.ledger.entries(2027).unwrap()[0].total(), 3000);
@@ -188,7 +213,9 @@ fn unknown_accounts_are_chosen_together() {
 
     // 1件を直し、ほかは科目だけをそろえる
     let input = EntryInput { date: "6/9".into(), ..d.entry("文房具", "900", "900") };
-    d.ledger.edit_draft(&now[0].draft, 2027, &input, &[&now[1].draft]).unwrap();
+    d.ledger
+        .edit_draft(&now[0].draft, 2027, &input, &[&now[1].draft], application::Date::new(2027, 7, 1).unwrap())
+        .unwrap();
     let now = d.drafts();
     let shown: Vec<_> = now.iter().map(|x| (x.name(), x.date(), x.total(), x.lines[0].account_name.clone())).collect();
     let row = |name: &str, date: &str, total, account: &str| (name.into(), date.into(), total, account.into());

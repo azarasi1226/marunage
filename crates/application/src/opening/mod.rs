@@ -2,11 +2,13 @@
 use crate::{AccountId, ClosingRepository, Error, OpeningRepository, Result, Rev};
 use domain::{Amount, Entry, StartYear, text::half_width};
 
+mod open_years;
 mod opening_capital;
 mod saved_opening;
 mod set_opening;
 mod start_choices;
 mod start_year;
+pub(crate) use open_years::open_years;
 pub(crate) use opening_capital::opening_capital;
 pub(crate) use saved_opening::saved_opening;
 pub(crate) use set_opening::set_opening;

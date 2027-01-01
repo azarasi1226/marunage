@@ -230,7 +230,7 @@ fn a_file_across_years_is_taken_year_by_year() {
     d.ledger.close(2026, later()).unwrap();
     assert_eq!(d.read_in(2026, "mix.csv", mixed, &ai("")), Err(Error::Closed(2026)));
     let back = EntryInput { date: "2026/12/28".into(), ..old.clone() };
-    assert_eq!(d.ledger.edit_draft(&set.drafts[0].draft, 2027, &back, &[]), Err(Error::Closed(2026)));
+    assert_eq!(d.ledger.edit_draft(&set.drafts[0].draft, 2027, &back, &[], today()), Err(Error::Closed(2026)));
     let only = "日付,内容,出金,入金\n2026/12/5,ﾔﾁﾝ,100,\n";
     assert_eq!(d.read("old.csv", only, &ai(LAYOUT)), Err(Error::OtherYear(2026)));
     assert_eq!(d.read_in(2026, "old.csv", only, &ai(LAYOUT)), Err(Error::Closed(2026)));
@@ -246,9 +246,16 @@ fn a_file_across_years_is_taken_year_by_year() {
     assert_eq!((left.drafts.len(), left.drafts[0].date().as_str()), (1, "2026-12-28"));
     assert_eq!(d.read_in(2026, "mix.csv", mixed, &ai("")), Err(Error::SameFile));
 
+    // 画面で切り替えられない年には移せない
+    for date in ["2072/1/4", "1927/1/4"] {
+        let lost = EntryInput { date: date.into(), ..old.clone() };
+        let end = d.ledger.edit_draft(&left.drafts[0].draft, 2026, &lost, &[], today());
+        assert!(matches!(end, Err(Error::DateOutOfReach(_, 2027))), "{end:?}");
+    }
+
     // 日付を直すと、その年の承認待ちに移る
     let moved = EntryInput { date: "2027/1/4".into(), ..old };
-    d.ledger.edit_draft(&left.drafts[0].draft, 2026, &moved, &[]).unwrap();
+    d.ledger.edit_draft(&left.drafts[0].draft, 2026, &moved, &[], today()).unwrap();
     assert!(d.ledger.pending_in(2026).unwrap().is_empty());
     assert_eq!(d.ledger.pending_in(2027).unwrap().iter().map(|s| s.drafts.len()).sum::<usize>(), 2);
 }

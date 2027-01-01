@@ -60,6 +60,19 @@ fn reopens_saved_file_and_two_windows_conflict() {
     assert_eq!(dir.ledger().entries(2027).unwrap()[0].date, "2027-06-14");
 }
 
+/// 打ち間違えた年の仕訳が、一覧から見えないところに入らないようにする
+#[test]
+fn entries_stay_in_the_open_year() {
+    let mut l = new_ledger();
+    let no = l.register(2027, &input(&l, "2027-06-13", "5000", "5000")).unwrap();
+    for date in ["2072-06-13", "2026/6/13"] {
+        let wrong = input(&l, date, "5000", "5000");
+        assert_eq!(l.register(2027, &wrong), Err(Error::DateOutside(2027)));
+        assert_eq!(l.revise(no, rev(1), 2027, &wrong, ""), Err(Error::DateOutside(2027)));
+    }
+    assert_eq!(l.entries(2027).unwrap().len(), 1);
+}
+
 #[test]
 fn deleted_entry_can_be_restored() {
     let mut l = new_ledger();

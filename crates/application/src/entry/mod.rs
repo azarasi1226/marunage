@@ -50,6 +50,7 @@ impl EntryInput {
         };
         let lines = self.lines.iter().map(line).collect::<Result<_>>()?;
         let date = Date::read(&self.date, year)?;
+        date.check_year(year)?;
         EntryBody::new(date, Summary::new(&self.summary)?, Partner::read(&self.partner)?, lines)
     }
 }

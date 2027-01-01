@@ -77,7 +77,7 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
                 lines: me.lines.iter().map(line).collect(),
             };
             let others: Vec<_> = row.iter().filter(|d| d.draft.id != me.draft.id).map(|d| &d.draft).collect();
-            ledger.edit_draft(&me.draft, a.year.get(), &input, &others)?;
+            ledger.edit_draft(&me.draft, a.year.get(), &input, &others, a.today)?;
             Ok(format!("{}件の科目を変えました", row.len()))
         });
         // 科目が変わっても、束は開いたままにする
@@ -132,5 +132,5 @@ fn save(app: &App, window: &AppWindow) -> Result<()> {
         partner: form.partner.into(),
         lines: split::lines(app, window),
     };
-    app.ledger.borrow_mut().edit_draft(&d.draft, app.year.get(), &input, &[])
+    app.ledger.borrow_mut().edit_draft(&d.draft, app.year.get(), &input, &[], app.today)
 }

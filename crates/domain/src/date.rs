@@ -42,6 +42,11 @@ impl Date {
         365 * year + year / 4 - year / 100 + year / 400 + (153 * ((month + 9) % 12) + 2) / 5 + day
     }
 
+    /// その年の日付か。仕訳は、開いている年の分だけを入れられる
+    pub fn check_year(self, year: u16) -> Result<()> {
+        if self.year == year { Ok(()) } else { Err(Error::DateOutside(year)) }
+    }
+
     /// `2027-06-13`、`6/13`、`0613` を読む。年がなければ会計年度を使う
     pub fn read(s: &str, year: u16) -> Result<Self> {
         let s = half_width(s);
@@ -85,6 +90,14 @@ mod tests {
         assert!(Date::new(2027, 2, 29).is_err());
         assert!(Date::new(2027, 13, 1).is_err());
         assert!(Date::new(2027, 4, 0).is_err());
+    }
+
+    #[test]
+    fn date_belongs_to_one_year() {
+        assert_eq!(Date::new(2027, 6, 13).unwrap().check_year(2027), Ok(()));
+        for year in [2026, 2072] {
+            assert_eq!(Date::new(year, 6, 13).unwrap().check_year(2027), Err(Error::DateOutside(2027)));
+        }
     }
 
     #[test]

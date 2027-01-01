@@ -24,9 +24,9 @@ pub fn show(app: &App, window: &AppWindow) -> Result<()> {
     let changes = if closable { ledger.closing_changes(year)? } else { vec![] };
     data.set_changes(list(changes.into_iter().map(row)));
     data.set_stock_missing(closable && ledger.stock_missing(year)?);
-    let first = ledger.start_year()?.unwrap_or(today.year()).min(today.year() - 1);
-    data.set_newest(today.year().into());
-    data.set_oldest(first.into());
+    let years = ledger.open_years(today)?;
+    data.set_newest((*years.end()).into());
+    data.set_oldest((*years.start()).into());
     data.set_year(year.into());
     Ok(())
 }

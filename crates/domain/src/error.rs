@@ -6,6 +6,10 @@ use std::fmt;
 pub enum Error {
     /// 日付として読めない
     BadDate,
+    /// 開いている年の外の日付。中身は開いている年
+    DateOutside(u16),
+    /// 切り替えられない年の日付。中身は、切り替えられる一番古い年と新しい年
+    DateOutOfReach(u16, u16),
     /// 金額が1円以上の整数でない
     BadAmount,
     /// 摘要が空
@@ -118,6 +122,8 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::BadDate => write!(f, "日付を確かめてください(例: 6/13)"),
+            Self::DateOutside(year) => write!(f, "{year}年の日付を入れてください"),
+            Self::DateOutOfReach(from, to) => write!(f, "{from}年から{to}年までの日付を入れてください"),
             Self::BadAmount => write!(f, "金額は1円以上の整数で入れてください"),
             Self::EmptySummary => write!(f, "摘要を入れてください"),
             Self::MissingSide => write!(f, "借方と貸方の両方が必要です"),

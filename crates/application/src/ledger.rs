@@ -7,7 +7,10 @@ use crate::{
     Source, SourceFile, SourceView, Store, Theme, Typo, account, ai, backup, chat, closing, draft, entry, mistake,
     opening, ratio, recurring, report, source, stock, sync, theme,
 };
-use std::path::{Path, PathBuf};
+use std::{
+    ops::RangeInclusive,
+    path::{Path, PathBuf},
+};
 
 /// 人が使う機能の入り口。下書きの承認はここにだけある
 pub struct Ledger {
@@ -141,8 +144,16 @@ impl Ledger {
         draft::choose_account(&mut *self.store, seen, account_id)
     }
 
-    pub fn edit_draft(&mut self, seen: &Draft, year: u16, input: &EntryInput, others: &[&Draft]) -> Result<()> {
-        draft::edit_draft(&mut *self.store, seen, year, input, others)
+    pub fn edit_draft(
+        &mut self,
+        seen: &Draft,
+        year: u16,
+        input: &EntryInput,
+        others: &[&Draft],
+        today: Date,
+    ) -> Result<()> {
+        let years = self.open_years(today)?;
+        draft::edit_draft(&mut *self.store, seen, year, input, others, Some(years))
     }
 
     pub fn fill_amount(&mut self, seen: &Draft, amount: &str) -> Result<()> {
@@ -245,6 +256,10 @@ impl Ledger {
 
     pub fn start_choices(&self, today: Date) -> Result<Vec<u16>> {
         opening::start_choices(&*self.store, today.year())
+    }
+
+    pub fn open_years(&self, today: Date) -> Result<RangeInclusive<u16>> {
+        opening::open_years(&*self.store, today.year())
     }
 
     pub fn start_year(&self) -> Result<Option<u16>> {

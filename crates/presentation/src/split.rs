@@ -96,10 +96,8 @@ pub fn wire(window: &AppWindow) {
     data.on_add_leg(move |side| {
         let window = weak.unwrap();
         let data = window.global::<SplitData>();
-        let lack = if side == 0 { -gap(&data) } else { gap(&data) };
         let mut list: Vec<_> = sides(&data)[side as usize].iter().collect();
-        // 足りない分があれば、入れておく
-        list.push(Leg { account: -1, amount: if lack > 0 { super::yen(lack) } else { "".into() } });
+        list.push(Leg { account: -1, amount: "".into() });
         set(&data, side, list);
     });
     let weak = window.as_weak();

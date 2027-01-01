@@ -28,6 +28,7 @@ td:first-child{font-weight:600;min-width:9em}
 code{font-family:"Cascadia Code",Consolas,monospace;font-size:.9em;background:var(--soft);padding:1px 5px;border-radius:4px}
 pre{overflow-x:auto;background:var(--soft);padding:16px;border-radius:8px;line-height:1.6}
 pre code{padding:0;background:none}
+.example{max-width:40em;margin:8px 0 20px}
 .shot{display:block;max-width:min(100%,900px);margin:24px 0;border:1px solid var(--line);border-radius:8px}
 .note{background:var(--soft);border-radius:8px;padding:14px 18px;max-width:none}
 .open{color:var(--mark);font-weight:700}

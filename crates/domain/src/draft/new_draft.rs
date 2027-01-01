@@ -1,5 +1,6 @@
 use super::DraftBody;
 use crate::{Action, EntryNo, Error, Reason, Result, Rev, Title};
+use std::collections::HashSet;
 
 /// 保存する下書き
 pub struct NewDraft {
@@ -53,7 +54,7 @@ impl NewDraft {
     }
 }
 
-/// 保存する下書きのまとまり。題名と、1件以上の案が要る
+/// 保存する下書きのまとまり。題名と、1件以上の案が要る。同じ仕訳への案は1つだけ
 pub struct NewDraftSet {
     year: u16,
     title: Title,
@@ -63,7 +64,16 @@ pub struct NewDraftSet {
 impl NewDraftSet {
     /// `year` は、日付の決まっていない案を、どの年の分とするか
     pub fn new(year: u16, title: Title, drafts: Vec<NewDraft>) -> Result<Self> {
-        if drafts.is_empty() { Err(Error::Empty) } else { Ok(Self { year, title, drafts }) }
+        if drafts.is_empty() {
+            return Err(Error::Empty);
+        }
+        let mut targets = HashSet::new();
+        for (no, _) in drafts.iter().filter_map(NewDraft::target) {
+            if !targets.insert(no) {
+                return Err(Error::SameEntry(no));
+            }
+        }
+        Ok(Self { year, title, drafts })
     }
     pub fn year(&self) -> u16 {
         self.year

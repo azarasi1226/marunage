@@ -310,7 +310,7 @@ fn the_same_payment_is_not_added_twice() {
     let seen = all(&d);
     d.ledger.approve(&[&seen[0].draft, &seen[3].draft]).unwrap();
 
-    // 期間が重なる別のファイル。同じ日の同じ金額が2つあるのは、同じファイルの中なら二重とみなさない
+    // 期間が重なる別のファイル。同じ日の同じ金額が2つあるのは、同じファイルの中なら別の支払いとみなす
     let more =
         "日付,内容,出金,入金\n2027/2/5,ﾄｳｷﾖｳﾃﾞﾝﾘﾖｸ 02,5200,\n2027/3/5,ﾄｳｷﾖｳﾃﾞﾝﾘﾖｸ 03,700,\n2027/3/5,ﾄｳｷﾖｳﾃﾞﾝﾘﾖｸ 03,700,\n";
     let b = d.read("b.csv", more, &ai(LAYOUT)).unwrap().unwrap();
@@ -414,7 +414,7 @@ fn a_private_account_leaves_every_account_blank() {
         ]
     );
     let purses = [1, 2].map(|i| Purse::of(set.drafts[i].draft.body.as_ref().unwrap(), &accounts));
-    assert_eq!(purses, [Some(Purse::OwnOut), Some(Purse::OwnIn)]);
+    assert_eq!(purses, [Purse::Own, Purse::Own]);
     // 個人のお金どうしにすると、承認できない
     let draw = accounts.iter().find(|a| a.name == "事業主貸").unwrap().id;
     d.ledger.choose_account(&[&set.drafts[1].draft], application::Spot { side: Side::Debit, nth: 0 }, draw).unwrap();
@@ -589,4 +589,72 @@ fn excel_sheets_become_one_statement() {
 
     // 中身がExcelではない
     assert!(matches!(d.read("a.xlsx", b"PK\x03\x04word", &ai("")), Err(Error::File(_))));
+}
+
+/// 同じ領収書を2回撮って、一緒に入れたとき
+#[test]
+fn copies_of_a_receipt_are_asked_about() {
+    let mut d = Desk::new("copies");
+    let receipt = |date: &str, yen: u32| {
+        format!(r#"{{"date": "{date}", "total": {yen}, "shop": "見本文具", "items": null, "paid": "card"}}"#)
+    };
+    let mut shade = 0;
+    let mut photo = |d: &mut Desk, receipts: &[String]| {
+        shade += 1;
+        let mut out = std::io::Cursor::new(vec![]);
+        image::RgbImage::from_pixel(9, 9, image::Rgb([shade; 3])).write_to(&mut out, image::ImageFormat::Png).unwrap();
+        let answer = ai(String::leak(format!(r#"{{"receipts": [{}]}}"#, receipts.join(","))));
+        let id = d.read(&format!("{shade}.png"), out.into_inner(), &answer).unwrap().unwrap();
+        d.sort(id, &ai(r#"{"items": []}"#)).unwrap();
+    };
+    let last = |d: &Desk| d.ledger.pending().unwrap().pop().map(|s| s.drafts).unwrap_or_default();
+    let copies = |d: &Desk| last(d).iter().map(|x| x.draft.copies.len()).collect::<Vec<_>>();
+    let (same, other) = (receipt("2027-06-12", 1100), receipt("2027-06-13", 1100));
+    let three = [same.clone(), other, same.clone(), same.clone()];
+    let supplies = d.ledger.accounts().unwrap().into_iter().find(|a| a.name == "消耗品費").unwrap().id;
+    let debit = application::Spot { side: Side::Debit, nth: 0 };
+
+    // 1枚だけ入れる
+    photo(&mut d, &three);
+    assert_eq!(copies(&d), [2, 0, 2, 2]);
+    let seen = last(&d);
+    assert_eq!(seen[0].draft.problem(), Some(Error::SameReceipt(3)));
+    assert_eq!(d.ledger.approve(&[&seen[0].draft]), Err(Error::SameReceipt(3)));
+    d.ledger.keep_one(&seen[0].draft).unwrap();
+    assert_eq!(copies(&d), [0, 0]);
+    assert_eq!(last(&d)[0].draft.problem(), Some(Error::NoAccount));
+    d.ledger.reject(&last(&d).iter().map(|x| x.draft.id).collect::<Vec<_>>()).unwrap();
+
+    // 全部入れる。答えたあとは、片方を承認しても、もう片方をもう聞かない
+    photo(&mut d, &three);
+    d.ledger.keep_copies(&last(&d)[2].draft).unwrap();
+    assert_eq!(copies(&d), [0, 0, 0, 0]);
+    let seen = last(&d);
+    d.ledger.choose_account(&seen.iter().map(|x| &x.draft).collect::<Vec<_>>(), debit, supplies).unwrap();
+    let seen = last(&d);
+    d.ledger.approve(&[&seen[0].draft]).unwrap();
+    assert!(last(&d).iter().all(|x| x.draft.problem().is_none()));
+    // 別のまとまりとは比べない。承認したものが、登録済みかもしれないものになる
+    photo(&mut d, std::slice::from_ref(&same));
+    assert_eq!((copies(&d), last(&d)[0].draft.twin), (vec![0], Some(nth(1))));
+    d.ledger.reject(&[last(&d)[0].draft.id]).unwrap();
+    d.ledger.reject(&last(&d).iter().map(|x| x.draft.id).collect::<Vec<_>>()).unwrap();
+}
+
+/// 日付の空いた領収書を、もう1枚を承認したあとに埋めて、同じものになったとき
+#[test]
+fn a_copy_filled_later_finds_the_approved_one() {
+    let mut d = Desk::new("copies-later");
+    let answer = ai(r#"{"receipts": [
+        {"date": "2027-06-12", "total": 1100, "shop": "見本文具", "items": null, "paid": "card"},
+        {"date": null, "total": 1100, "shop": "見本文具", "items": null, "paid": "card"}]}"#);
+    let mut out = std::io::Cursor::new(vec![]);
+    image::RgbImage::from_pixel(9, 9, image::Rgb([1; 3])).write_to(&mut out, image::ImageFormat::Png).unwrap();
+    let id = d.read("a.png", out.into_inner(), &answer).unwrap().unwrap();
+    d.sort(id, &ai(r#"{"items": [{"no": 1, "account": "消耗品費", "summary": "ペン", "reason": ""}]}"#)).unwrap();
+    let all = |d: &Desk| d.ledger.pending().unwrap().remove(0).drafts;
+    assert!(all(&d).iter().all(|x| x.draft.copies.is_empty()));
+    d.ledger.approve(&[&all(&d)[0].draft]).unwrap();
+    d.ledger.fill_date(&all(&d)[0].draft, 2027, "6/12", today()).unwrap();
+    assert_eq!(all(&d)[0].draft.twin, Some(nth(1)));
 }

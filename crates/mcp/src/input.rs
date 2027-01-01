@@ -30,7 +30,7 @@ pub struct Search {
 /// 借方か貸方の1行
 #[derive(Deserialize, JsonSchema)]
 pub struct Leg {
-    /// 勘定科目の名前。分からなければ省く
+    /// 勘定科目の名前。何に使ったか分からなければ省く。何で払ったか(受け取ったか)は省けないので、分からなければユーザーに聞く
     pub account: Option<String>,
     /// 円。分からなければ省く
     pub amount: Option<i64>,
@@ -70,7 +70,7 @@ pub struct Change {
     pub rev: Option<i64>,
     /// 変更後の内容の全部。delete では省く
     pub entry: Option<Body>,
-    /// そう考えた理由を短く。本人が承認するときに読む。例: 去年も同じ科目
+    /// そう考えた理由を短く。ユーザーが承認するときに読む。例: 去年も同じ科目
     pub reason: String,
 }
 
@@ -108,7 +108,7 @@ impl Body {
         };
         if self.debits.is_empty() || self.credits.is_empty() {
             return Err(
-                "debits と credits の両方に、1行以上が要ります。分からない科目は account を省いてください".into()
+                "debits と credits の両方に、1行以上が要ります。何に使ったか分からない行は account を省いてください。何で払ったか分からなければ、ユーザーに聞いてください".into()
             );
         }
         let debits = self.debits.iter().map(line(Side::Debit));

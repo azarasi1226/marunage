@@ -37,7 +37,9 @@ pub use draft::{
     Draft, DraftBody, DraftLine, DraftRepository, NewDraft, NewDraftSet, Purse, Spot, TWIN_DAYS, approve_all,
     check_year,
 };
-pub use entry::{Action, Entry, EntryBody, EntryNo, EntryRepository, Line, Partner, Rev, Revision, Side, Summary};
+pub use entry::{
+    Action, Entry, EntryBody, EntryNo, EntryRepository, Line, Partner, Recorded, Rev, Revision, Side, Summary,
+};
 pub use error::{Error, Result};
 pub use mistake::{Booked, Distinct, DistinctRepository, Double, Typo, find_doubles, find_typos};
 pub use month::Month;

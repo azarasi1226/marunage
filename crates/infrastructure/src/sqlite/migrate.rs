@@ -8,7 +8,10 @@ const INIT: &str = include_str!("../../migrations/init.sql");
 /// 直して開ける、一番古い版
 const OLDEST: usize = 24;
 /// 前の版を1つずつ新しくする変更。形を変えるときは、`INIT` を直し、ここにも足し、前の版の帳簿を開くテストも足す
-const LATER: &[&str] = &[include_str!("../../migrations/0025_standard_accounts.sql")];
+const LATER: &[&str] = &[
+    include_str!("../../migrations/0025_standard_accounts.sql"),
+    include_str!("../../migrations/0026_same_receipts.sql"),
+];
 
 const LATEST: usize = OLDEST + LATER.len();
 

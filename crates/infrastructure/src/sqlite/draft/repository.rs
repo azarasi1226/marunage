@@ -6,8 +6,8 @@ use crate::sqlite::{
     read_id, storage,
 };
 use domain::{
-    AccountId, Amount, Draft, DraftBody, DraftRepository, EntryNo, Error, NewDraftSet, Partner, Result, Rev, Revision,
-    Summary, Title,
+    AccountId, Amount, Draft, DraftBody, DraftRepository, EntryNo, Error, NewDraftSet, Partner, Recorded, Result, Rev,
+    Revision, Summary, Title,
 };
 use rusqlite::{Connection, OptionalExtension, params};
 
@@ -80,16 +80,25 @@ impl DraftRepository for SqliteLedger {
         tx.commit().map_err(storage)
     }
 
-    fn approve(&mut self, items: &[(&Draft, Revision)]) -> Result<Vec<EntryNo>> {
+    fn keep_copies(&mut self, seen: &Draft) -> Result<()> {
         let tx = self.begin()?;
-        let mut numbers = vec![];
+        check_seen(&tx, seen)?;
+        for id in seen.copies.iter().chain([&seen.id]) {
+            tx.execute("UPDATE drafts SET apart=1 WHERE id=?", [id]).map_err(storage)?;
+        }
+        tx.commit().map_err(storage)
+    }
+
+    fn approve(&mut self, items: &[(&Draft, Revision)]) -> Result<Vec<Recorded>> {
+        let tx = self.begin()?;
+        let mut done = vec![];
         for (seen, revision) in items {
             check_seen(&tx, seen)?;
-            numbers.push(write_revision(&tx, revision, Some(seen.id))?);
+            done.push(write_revision(&tx, revision, Some(seen.id))?);
             decide(&tx, seen.id, "approved")?;
         }
         tx.commit().map_err(storage)?;
-        Ok(numbers)
+        Ok(done)
     }
 
     fn reject(&mut self, ids: &[i64]) -> Result<()> {

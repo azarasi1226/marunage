@@ -78,7 +78,7 @@ fn paper(db: &Connection, id: i64) -> rusqlite::Result<Option<String>> {
     db.prepare_cached(sql)?.query_row([id], |r| r.get(0))
 }
 
-/// 二重かもしれない仕訳の、今の内容
+/// 登録済みかもしれない仕訳の、今の内容
 fn twin(db: &Connection, no: Option<EntryNo>) -> rusqlite::Result<Option<EntryView>> {
     let Some(no) = no else { return Ok(None) };
     Ok(views(db, &format!("SELECT {COLUMNS} FROM current_entries WHERE entry_no=?"), [no.get()])?.pop())

@@ -72,8 +72,8 @@ fn approve_create_update_delete() {
     assert_eq!(drafts[1].before.as_ref().unwrap().total(), 5000);
     assert!(drafts.iter().all(|x| x.draft.problem().is_none()));
 
-    let numbers = d.ledger.approve(&drafts.iter().map(|x| &x.draft).collect::<Vec<_>>()).unwrap();
-    assert_eq!(numbers, [nth(3), a, b]);
+    let done = d.ledger.approve(&drafts.iter().map(|x| &x.draft).collect::<Vec<_>>()).unwrap();
+    assert_eq!(done.iter().map(|r| r.no).collect::<Vec<_>>(), [nth(3), a, b]);
     assert_eq!(d.summaries(), ["電気代 6月分", "ガス代"]);
     assert_eq!(d.ledger.history(b).unwrap().len(), 2);
     assert!(d.ledger.pending().unwrap().is_empty());
@@ -145,19 +145,36 @@ fn blank_amount_is_filled_before_approval() {
 }
 
 #[test]
-fn stops_when_entry_changed_after_proposal() {
+fn drafts_are_rejected_when_their_entry_changes() {
     let mut d = Desk::new("stale");
     let no = d.ledger.register(2027, &d.entry("電気代", "5000", "5000")).unwrap();
     let extra = d.entry("ガス代", "1", "1");
     d.propose(vec![Proposal::Create(extra), Proposal::Delete { no, rev: rev(1) }]).unwrap();
     let seen = d.drafts();
-    d.ledger.revise(no, rev(1), 2027, &d.entry("電気代", "5100", "5100"), "").unwrap();
-
-    assert!(d.drafts()[1].draft.outdated);
+    d.propose(vec![Proposal::Update { no, rev: rev(1), after: d.entry("電気代 6月", "5000", "5000") }]).unwrap();
+    // 自分で直すと、その仕訳への下書きだけが、どのまとまりでも却下される
+    assert_eq!(d.ledger.revise(no, rev(1), 2027, &d.entry("電気代", "5100", "5100"), ""), Ok(2));
+    assert_eq!(d.drafts(), seen[..1]);
     // 古い画面のまま承認しても止まり、いっしょに選んだ追加も入らない
     assert!(matches!(d.ledger.approve(&[&seen[0].draft, &seen[1].draft]), Err(Error::Conflict)));
     assert_eq!(d.summaries(), ["電気代"]);
-    assert_eq!(d.drafts().len(), 2);
+    assert_eq!(d.drafts().len(), 1);
+
+    // 消したとき。戻しても、却下した下書きは戻らない
+    d.propose(vec![Proposal::Delete { no, rev: rev(2) }]).unwrap();
+    assert_eq!(d.ledger.remove(no, rev(2), ""), Ok(1));
+    d.ledger.restore(no).unwrap();
+    assert_eq!(d.drafts().len(), 1);
+
+    // ほかのまとまりの下書きを承認したとき
+    let after = d.entry("電気代 6月", "5000", "5000");
+    for proposal in [Proposal::Update { no, rev: rev(4), after }, Proposal::Delete { no, rev: rev(4) }] {
+        d.propose(vec![proposal]).unwrap();
+    }
+    let seen = d.drafts();
+    assert_eq!(d.ledger.approve(&[&seen[1].draft, &seen[2].draft]).map(|_| ()), Err(Error::SameEntry(no)));
+    assert_eq!(d.ledger.approve(&[&seen[1].draft]).unwrap(), [application::Recorded { no, rejected: 1 }]);
+    assert_eq!((d.drafts().len(), d.summaries()), (1, vec!["電気代 6月".to_owned()]));
 }
 
 #[test]
@@ -184,12 +201,31 @@ fn refuses_bad_proposals() {
     assert!(matches!(d.propose(with(Proposal::Create(bad_amount))), Err(Error::BadAmount)));
     assert!(d.ledger.pending().unwrap().is_empty());
 
-    // 同じ仕訳への案は、片方だけ選べる
-    d.propose(vec![Proposal::Delete { no, rev: rev(1) }, Proposal::Update { no, rev: rev(1), after: good }]).unwrap();
-    let both = d.drafts();
-    assert!(matches!(d.ledger.approve(&[&both[0].draft, &both[1].draft]), Err(Error::SameEntry(n)) if n == no));
-    d.ledger.approve(&[&both[1].draft]).unwrap();
-    assert!(d.drafts()[0].draft.outdated);
+    // 同じ仕訳への案は、1つにまとめさせる
+    let both = vec![Proposal::Delete { no, rev: rev(1) }, Proposal::Update { no, rev: rev(1), after: good.clone() }];
+    assert_eq!(d.propose(both), Err(Error::SameEntry(no)));
+
+    // 何に使ったかは空いていてよいが、何で払ったかが空なら、聞かせる
+    let accounts = d.ledger.accounts().unwrap();
+    let with = |debit: &str, credit: &str| {
+        let id = |name: &str| accounts.iter().find(|a| a.name == name).map(|a| a.id);
+        let mut input = good.clone();
+        (input.lines[0].account_id, input.lines[1].account_id) = (id(debit), id(credit));
+        vec![Proposal::Create(input)]
+    };
+    let no_way = [("", ""), ("消耗品費", ""), ("", "売上"), ("", "売掛金"), ("買掛金", "")].map(|(a, b)| with(a, b));
+    let fine =
+        [("", "現金"), ("普通預金", ""), ("", "事業主借"), ("売掛金", ""), ("", "買掛金")].map(|(a, b)| with(a, b));
+    for p in no_way {
+        assert_eq!(d.propose(p), Err(Error::NoPayment));
+    }
+    for p in fine {
+        d.propose(p).unwrap();
+    }
+    // 出した下書きを、あとから空にすることもできない
+    let Proposal::Create(blank) = with("消耗品費", "").remove(0) else { unreachable!() };
+    let seen = d.drafts().remove(0);
+    assert_eq!(d.ai.edit_draft(&seen, 2027, &blank), Err(Error::NoPayment));
 }
 
 #[test]

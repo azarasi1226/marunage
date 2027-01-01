@@ -2,7 +2,7 @@ use super::DraftBody;
 use crate::{Action, EntryNo, Error, Reason, Result, Rev, Revision};
 use std::collections::HashSet;
 
-/// 日付がこの日数まで離れていても、二重かもしれないとみなす。
+/// 日付がこの日数まで離れていても、登録済みかもしれないとみなす。
 /// 明細の日付は、買った日や引き落とし日より少し遅れることがある
 pub const TWIN_DAYS: i64 = 3;
 
@@ -21,12 +21,12 @@ pub struct Draft {
     /// 変更後の内容。削除なら `None`
     pub body: Option<DraftBody>,
     pub reason: Reason,
-    /// 案のあとに、元の仕訳が変わった
-    pub outdated: bool,
-    /// 二重かもしれない仕訳の番号。追加の案だけにある。違うと本人が決めれば `None`
+    /// もう帳簿に登録済みかもしれない仕訳の番号。追加の案だけにある。別の支払いだとユーザーが決めれば `None`
     pub twin: Option<EntryNo>,
     /// 事業主貸と事業主借だけの案。個人の口座の、私用の支払いなど
     pub private: bool,
+    /// 同じ領収書かもしれない、同じまとまりのほかの下書きの番号。全部入れるとユーザーが決めれば空
+    pub copies: Vec<i64>,
 }
 
 impl Draft {
@@ -41,14 +41,14 @@ impl Draft {
     }
 
     fn revision(&self) -> Result<Revision> {
-        if self.outdated {
-            return Err(Error::Conflict);
-        }
         if self.private {
             return Err(Error::Private);
         }
         if let Some(no) = self.twin {
             return Err(Error::Twin(no));
+        }
+        if !self.copies.is_empty() {
+            return Err(Error::SameReceipt(self.copies.len() + 1));
         }
         Ok(Revision {
             opening: false,

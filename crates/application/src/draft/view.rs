@@ -9,7 +9,7 @@ pub struct DraftView {
     pub year: u16,
     /// 変更前の仕訳。追加なら `None`
     pub before: Option<EntryView>,
-    /// 二重かもしれない、帳簿にある仕訳
+    /// もう登録済みかもしれない、帳簿にある仕訳
     pub twin: Option<EntryView>,
     /// もとの領収書の画像の場所
     pub paper: Option<String>,

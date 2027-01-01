@@ -1,5 +1,5 @@
 //! 二重登録。
-use super::{App, Deed, day, list, tell, yen};
+use super::{App, Deed, day, list, tell, toast, yen};
 use crate::ui::{AppWindow, Double as Row, MistakeData, Twin};
 use application::{Booked, DoubleView};
 use slint::ComponentHandle;
@@ -29,7 +29,8 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
     data.on_remove_double(move |i, n| {
         let Some(b) = pick(&a, i).and_then(|d| d.entries.into_iter().nth(n as usize)) else { return };
         let removed = a.ledger.borrow_mut().remove(b.no, b.rev, "二重登録");
-        tell(&a, removed.map(|()| (format!("「{}」を消しました", b.item.summary), Some(Deed::Removed(b.no)))));
+        let text = |n| toast::with_rejected(format!("「{}」を消しました", b.item.summary), n);
+        tell(&a, removed.map(|n| (text(n), Some(Deed::Removed(b.no)))));
     });
     let a = app.clone();
     data.on_keep_double(move |i| {

@@ -232,8 +232,8 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
             window.global::<SplitData>().set_dirty(false);
             a.refresh();
             match removed {
-                Ok(()) => {
-                    let text = done(&e.date, &e.summary, &e.amount, "削除");
+                Ok(rejected) => {
+                    let text = toast::with_rejected(done(&e.date, &e.summary, &e.amount, "削除"), rejected);
                     toast::show(&a, &text, Some(Box::new(move |app| app.ledger.borrow_mut().restore(no))));
                 }
                 Err(e) => a.fault(e),
@@ -270,16 +270,16 @@ fn save(app: &App, window: &AppWindow, e: &Entry) -> Result<String> {
         lines: split::lines(app, window),
     };
     let (mut ledger, year) = (app.ledger.borrow_mut(), app.year.get());
-    let (no, what) = if let Some((no, rev)) = target(e) {
-        ledger.revise(no, rev, year, &input, "")?;
-        (no, "変更")
+    let (no, what, rejected) = if let Some((no, rev)) = target(e) {
+        let rejected = ledger.revise(no, rev, year, &input, "")?;
+        (no, "変更", rejected)
     } else {
         let no = ledger.register(year, &input)?;
         app.journal.borrow_mut().entered = Some(no);
-        (no, "登録")
+        (no, "登録", 0)
     };
     // 打った形ではなく、帳簿に入った日付と金額を見せる。もう入っているので、読めなくても失敗にはしない
     let versions = ledger.history(no).unwrap_or_default();
     let text = |v: &EntryView| done(&day(&v.date), &v.summary, &yen(v.total()), what);
-    Ok(versions.last().map(text).unwrap_or_default())
+    Ok(toast::with_rejected(versions.last().map(text).unwrap_or_default(), rejected))
 }

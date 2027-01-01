@@ -16,5 +16,5 @@ pub use no::EntryNo;
 pub use partner::Partner;
 pub use repository::EntryRepository;
 pub use rev::Rev;
-pub use revision::{Action, Revision};
+pub use revision::{Action, Recorded, Revision};
 pub use summary::Summary;

@@ -6,7 +6,7 @@ pub mod layout;
 use crate::ui::{AppWindow, Blank, Need, Page, Request, ReviewData, SplitData};
 use crate::{App, day, list, split, toast, year};
 use application::{Action, Draft, DraftSet, DraftView, Error, Ledger, Purse, Result, Side, Spot};
-use cards::{Row, group, groups, key, lacks_account, need, stands_alone, unknown_purse};
+use cards::{Row, first, first_purse, group, groups, key, lacks_account, need, stands_alone};
 use layout::{put_groups, reveal};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use std::{collections::HashMap, rc::Rc};
@@ -30,7 +30,7 @@ pub struct Desk {
 /// 「確認が必要」で、カードを並べた所
 #[derive(Clone, Copy, Default)]
 struct Stay {
-    /// どの小見出しの下か。なければ一番上
+    /// どの小見出しの下か
     purse: Option<Purse>,
     /// 束ねずに、1枚だけで出す
     alone: bool,
@@ -53,12 +53,12 @@ impl Desk {
     }
     /// 片付けている途中なら、はじめに並べた所
     fn stay(&self, d: &DraftView) -> Option<Stay> {
-        self.stays.get(&d.draft.id).copied().filter(|_| ![Need::None, Need::Stale].contains(&need(d).0))
+        self.stays.get(&d.draft.id).copied().filter(|_| need(d).0 != Need::None)
     }
     /// これが同じものを束ねる
     fn key(&self, d: &DraftView) -> Row {
         let stay = self.stay(d).unwrap_or_default();
-        (key(d), stay.purse, stay.alone.then_some(d.draft.id))
+        (key(d), stay.purse, stay.alone.then_some(first(d)))
     }
     /// 同じ束に入るもの
     fn row(&self, id: i64) -> Vec<&DraftView> {
@@ -78,9 +78,10 @@ pub(crate) fn show(app: &App, window: &AppWindow) -> Result<()> {
     let at = desk.sets.iter().position(|s| s.id == desk.current).unwrap_or(0);
     desk.sets = sets;
     let waiting = desk.sets.iter().flat_map(|s| &s.drafts).filter(|d| need(d).0 != Need::None);
-    let now: Vec<_> = waiting.map(|d| (d.draft.id, unknown_purse(app, d), stands_alone(d))).collect();
+    let now: Vec<_> = waiting.map(|d| (d.draft.id, first_purse(app, d), stands_alone(d))).collect();
+    desk.stays.retain(|id, _| now.iter().any(|n| n.0 == *id));
     for (id, purse, alone) in now {
-        // 科目を選ぶと見分けられなくなるので、はじめの答えを残す
+        // 片付けている途中でカードが動かないように、はじめの答えを残す
         let stay = desk.stays.entry(id).or_insert(Stay { purse, alone });
         stay.alone |= alone;
     }
@@ -239,7 +240,8 @@ fn find(desk: &Desk, id: i32) -> Result<&DraftView> {
 /// この下書きのカードを、承認待ちで見せる
 pub(crate) fn open_draft(app: &App, id: i64) {
     let mut desk = app.review.borrow_mut();
-    let Some(set) = desk.sets.iter().find(|s| s.drafts.iter().any(|d| d.draft.id == id)).map(|s| s.id) else { return };
+    let found = desk.sets.iter().find_map(|s| Some((s.id, first(s.drafts.iter().find(|d| d.draft.id == id)?))));
+    let Some((set, id)) = found else { return };
     desk.current = set;
     app.with(|window| {
         let data = window.global::<ReviewData>();
@@ -313,6 +315,12 @@ pub(crate) fn wire(app: &Rc<App>, window: &AppWindow) {
         act(&a, |ledger, desk| ledger.settle(&[&find(desk, id)?.draft]).map(|()| String::new()));
     });
     let a = app.clone();
+    data.on_keep_one(move |id| act(&a, |ledger, desk| ledger.keep_one(&find(desk, id)?.draft).map(|()| String::new())));
+    let a = app.clone();
+    data.on_keep_copies(move |id| {
+        act(&a, |ledger, desk| ledger.keep_copies(&find(desk, id)?.draft).map(|()| String::new()));
+    });
+    let a = app.clone();
     data.on_settle_bundle(move |id| {
         act(&a, |ledger, desk| {
             let row = desk.row(id.into());
@@ -340,14 +348,15 @@ pub(crate) fn wire(app: &Rc<App>, window: &AppWindow) {
         if !a.can_leave() {
             return;
         }
-        let mut approved = 0;
+        let (mut approved, mut rejected) = (0, 0);
         act(&a, |ledger, desk| {
             let picked: Vec<&Draft> = desk.drafts().iter().filter(|d| desk.checked(d)).map(|d| &d.draft).collect();
-            approved = ledger.approve(&picked)?.len();
+            let done = ledger.approve(&picked)?;
+            (approved, rejected) = (done.len(), done.iter().map(|r| r.rejected).sum());
             Ok(String::new())
         });
         if approved > 0 {
-            toast::show(&a, &format!("{approved}件を承認しました"), None);
+            toast::show(&a, &toast::with_rejected(format!("{approved}件を承認しました"), rejected), None);
         }
     });
     let a = app.clone();

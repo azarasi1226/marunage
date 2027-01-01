@@ -1,5 +1,5 @@
-use super::read_draft;
-use crate::{DraftRepository, EntryInput, EntryNo, EntryRepository, Result, Rev};
+use super::read_ai_draft;
+use crate::{AccountRepository, DraftRepository, EntryInput, EntryNo, EntryRepository, Result, Rev};
 use domain::{NewDraft, NewDraftSet, Reason, Title, check_year};
 
 /// 帳簿への提案。`rev` は案を作るときに見ていた版
@@ -19,22 +19,24 @@ pub struct DraftInput {
     pub reason: String,
 }
 
-/// 分からない日付や金額は空欄のまま出せる。1件でも読めないものがあれば、全部を断る。
+/// 分からない日付や金額、何に使ったかは、空欄のまま出せる。何で払ったかが空なら断る。1件でも読めないものがあれば、全部を断る。
 /// 日付のない案は `year` の分とする。締めた年の案は出せない。
 /// `only` があれば、その年の案だけを出せる
 pub fn propose(
-    store: &mut (impl DraftRepository + EntryRepository + ?Sized),
+    store: &mut (impl DraftRepository + EntryRepository + AccountRepository + ?Sized),
     created_by: &str,
     only: Option<u16>,
     year: u16,
     title: &str,
     inputs: &[DraftInput],
 ) -> Result<i64> {
+    let accounts = store.accounts()?;
+    let read = |input: &EntryInput| read_ai_draft(&accounts, year, input);
     let draft = |i: &DraftInput| {
         let reason = Reason::new(&i.reason)?;
         Ok(match &i.proposal {
-            Proposal::Create(e) => NewDraft::create(read_draft(year, e)?, reason),
-            Proposal::Update { no, rev, after } => NewDraft::update(*no, *rev, read_draft(year, after)?, reason),
+            Proposal::Create(e) => NewDraft::create(read(e)?, reason),
+            Proposal::Update { no, rev, after } => NewDraft::update(*no, *rev, read(after)?, reason),
             Proposal::Delete { no, rev } => NewDraft::delete(*no, *rev, reason),
         })
     };

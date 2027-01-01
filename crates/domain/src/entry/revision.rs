@@ -38,6 +38,14 @@ pub struct Revision {
     pub reason: Option<Reason>,
 }
 
+/// 版を足した結果
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Recorded {
+    pub no: EntryNo,
+    /// 仕訳が変わったので却下した、その仕訳への下書きの数
+    pub rejected: usize,
+}
+
 impl Revision {
     pub fn create(body: EntryBody) -> Self {
         Self { opening: false, target: None, action: Action::Create, body: Some(body), reason: None }

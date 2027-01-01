@@ -1,5 +1,5 @@
 //! 表記ゆれ。
-use super::{App, Deed, Told, list, tell};
+use super::{App, Deed, Told, list, tell, toast};
 use crate::ui::{AppWindow, MistakeData, Typo as Row};
 use application::{Ledger, Typo};
 use slint::ComponentHandle;
@@ -28,8 +28,9 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
         }
     };
     data.on_align_typo(on(|ledger, typo| {
-        ledger.align_typo(&typo)?;
-        Ok((format!("{}件を「{}」にそろえました", typo.entries.len(), typo.right), Some(Deed::Aligned(typo))))
+        let rejected = ledger.align_typo(&typo)?;
+        let text = format!("{}件を「{}」にそろえました", typo.entries.len(), typo.right);
+        Ok((toast::with_rejected(text, rejected), Some(Deed::Aligned(typo))))
     }));
     data.on_keep_typo(on(|ledger, typo| {
         ledger.keep_typo(&typo, true)?;

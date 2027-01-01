@@ -18,27 +18,34 @@ const UNDER: f32 = 12.0;
 /// 「確認が必要」の小見出しと、私用だったときにすること
 fn part(purse: Purse, count: i32, unknown: i32) -> PurseHead {
     let (title, hint) = match purse {
-        Purse::BusinessOut => ("事業の現金・口座・カードからの支払い", "「事業主貸」を選ぶ"),
-        Purse::BusinessIn => ("事業の現金・口座への入金", "「事業主借」を選ぶ"),
-        Purse::OwnOut => ("個人の財布・口座・カードからの支払い", "却下する"),
-        Purse::OwnIn => ("個人の財布・口座への入金", "却下する"),
+        Purse::Business => ("事業のお金", "私用のものは「事業主貸」か「事業主借」を選ぶ。"),
+        Purse::Own => ("個人のお金", "私用のものは却下する。"),
     };
-    let hint = format!("仕事のものは科目を選ぶ。私用のものは{hint}。");
-    PurseHead { title: title.into(), hint: hint.into(), own: purse.is_own(), count, unknown, y: 0.0 }
+    PurseHead { title: title.into(), hint: hint.into(), own: purse == Purse::Own, count, unknown, y: 0.0 }
 }
 
-/// 束を、どこのお金が動いたかで分けて、小見出しを付ける。事業のものが先。当てはまらないものは、小見出しを付けずに一番上に置く
-pub fn split(mut bundles: Vec<(Option<Purse>, Bundle)>) -> (Vec<PurseHead>, Vec<Bundle>) {
-    bundles.sort_by_key(|(purse, _)| *purse);
-    let mut purses: Vec<Purse> = bundles.iter().filter_map(|(purse, _)| *purse).collect();
+/// 「確認が必要」に並べる束
+pub struct Asking {
+    pub purse: Purse,
+    /// 科目が不明の件数
+    pub unknown: i32,
+    pub bundle: Bundle,
+}
+
+/// 下書きの件数。同じ領収書と思われるものは、1枚のカードでも枚数を数える
+pub fn count(b: &Bundle) -> i32 {
+    b.count.max(b.face.copies)
+}
+
+/// 束を、事業のお金と個人のお金に分けて、小見出しを付ける
+pub fn split(mut asking: Vec<Asking>) -> (Vec<PurseHead>, Vec<Bundle>) {
+    asking.sort_by_key(|a| a.purse);
+    let mut purses: Vec<Purse> = asking.iter().map(|a| a.purse).collect();
     purses.dedup();
-    let count = |purse: &Purse, hit: fn(&Bundle) -> bool| {
-        bundles.iter().filter(|(p, b)| *p == Some(*purse) && hit(b)).map(|(_, b)| b.count).sum()
-    };
-    let unknown = |b: &Bundle| b.face.no_account;
-    let parts = purses.iter().map(|p| part(*p, count(p, |_| true), count(p, unknown))).collect();
-    let at = |purse| purses.iter().position(|p| Some(*p) == purse).map_or(-1, |i| i as i32);
-    (parts, bundles.into_iter().map(|(purse, b)| Bundle { part: at(purse), ..b }).collect())
+    let sum = |purse: &Purse, n: fn(&Asking) -> i32| asking.iter().filter(|a| a.purse == *purse).map(n).sum();
+    let parts = purses.iter().map(|p| part(*p, sum(p, |a| count(&a.bundle)), sum(p, |a| a.unknown))).collect();
+    let at = |purse| purses.iter().position(|p| *p == purse).map_or(-1, |i| i as i32);
+    (parts, asking.into_iter().map(|a| Bundle { part: at(a.purse), ..a.bundle }).collect())
 }
 
 /// 並べるもの1つ。`span` は横に何枚分か
@@ -153,7 +160,7 @@ fn height(card: &Card, many: bool, inside: bool) -> f32 {
     let named = !card.partner.is_empty() || card.paired && !card.old.partner.is_empty();
     let partner = if named { 22.0 } else { 0.0 };
     // 理由の帯とボタン
-    let special = [Need::Twin, Need::Stale, Need::Alien, Need::Fix].contains(&card.need);
+    let special = [Need::Twin, Need::Copies, Need::Alien, Need::Fix].contains(&card.need);
     let band = if special { 36.0 } else { 0.0 };
     let buttons = if card.kind == 3 || special || card.own { 42.0 } else { 0.0 };
     let field = if card.no_date || card.no_summary { 8.0 } else { 0.0 };
@@ -212,7 +219,7 @@ fn face([name, old_name]: [&str; 2], cards: &[Card], amounts: &[[i64; 2]]) -> Ca
             credit: side(first.old.credit),
         },
         twin: Found::default(),
-        paper: false,
+        papers: ModelRc::default(),
         checked: cards.iter().all(|c| c.checked),
         debit: side(first.debit),
         credit: side(first.credit),
@@ -465,16 +472,14 @@ mod tests {
     #[test]
     fn お金の出どころごとに小見出しを付ける() {
         let one = |id| bundle(["a", ""], "", true, vec![Card { id, ..Default::default() }], &[[0, 0]]);
-        let of = |purse, id| (purse, one(id));
-        let (parts, bundles) = split(vec![
-            of(Some(Purse::OwnOut), 1),
-            of(Some(Purse::BusinessOut), 2),
-            of(None, 3),
-            of(Some(Purse::OwnOut), 4),
-        ]);
+        let of = |purse, unknown, id| Asking { purse, unknown, bundle: one(id) };
+        let mut copies = of(Purse::Own, 0, 4);
+        copies.bundle.face.copies = 3;
+        let (parts, bundles) = split(vec![of(Purse::Own, 1, 1), of(Purse::Business, 0, 2), copies]);
         let order: Vec<_> = bundles.iter().map(|b| (b.face.id, b.part)).collect();
-        assert_eq!(order, [(3, -1), (2, 0), (1, 1), (4, 1)]);
-        assert_eq!(parts.iter().map(|p| (p.own, p.count)).collect::<Vec<_>>(), [(false, 1), (true, 2)]);
+        assert_eq!(order, [(2, 0), (1, 1), (4, 1)]);
+        let parts: Vec<_> = parts.iter().map(|p| (p.own, p.count, p.unknown)).collect();
+        assert_eq!(parts, [(false, 1, 0), (true, 4, 1)]);
     }
 
     #[test]

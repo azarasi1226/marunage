@@ -24,19 +24,17 @@ fn read_draft(db: &Connection, id: i64) -> Result<Option<Draft>> {
 }
 
 fn read(db: &Connection, id: i64) -> rusqlite::Result<Draft> {
-    let (action, target, date, summary, partner, reason, latest) = db
+    let (action, target, date, summary, partner, reason) = db
         .prepare_cached(
-            "SELECT action, entry_no, base_rev, date, summary, partner, reason,
-                    (SELECT rev FROM current_entries c WHERE c.entry_no = d.entry_no)
-               FROM drafts d WHERE id=? AND status='pending'",
+            "SELECT action, entry_no, base_rev, date, summary, partner, reason
+               FROM drafts WHERE id=? AND status='pending'",
         )?
         .query_row([id], |r| {
             let target = read_id_or_none(r, 1, EntryNo::new)?.zip(read_id_or_none(r, 2, Rev::new)?);
-            let latest = read_id_or_none(r, 7, Rev::new)?;
             let summary = Summary::cut(&read_text(r, 4)?);
             let partner = Partner::cut(&read_text(r, 5)?);
             let reason = Reason::cut(&read_text(r, 6)?).ok_or_else(|| broken(Error::EmptyReason))?;
-            Ok((read_action(r, 0)?, target, read_date(r, 3)?, summary, partner, reason, latest))
+            Ok((read_action(r, 0)?, target, read_date(r, 3)?, summary, partner, reason))
         })?;
     let body = if action == Action::Delete {
         None
@@ -50,20 +48,70 @@ fn read(db: &Connection, id: i64) -> rusqlite::Result<Draft> {
             .collect::<rusqlite::Result<_>>()?;
         Some(DraftBody { date, summary, partner, lines })
     };
-    let twin = match action {
-        Action::Create => twin(db, id)?.map_or_else(|| receipt_twin(db, id), |no| Ok(Some(no)))?,
-        _ => None,
-    };
-    Ok(Draft {
-        id,
-        action,
-        target,
-        body,
-        reason,
-        outdated: latest != target.map(|t| t.1),
-        twin,
-        private: private(db, id)?,
-    })
+    let twin = if action == Action::Create { any_twin(db, id)? } else { None };
+    Ok(Draft { id, action, target, body, reason, twin, private: private(db, id)?, copies: copies(db, id)? })
+}
+
+/// もう登録済みかもしれない仕訳
+fn any_twin(db: &Connection, id: i64) -> rusqlite::Result<Option<EntryNo>> {
+    for find in [twin, receipt_twin, copy_twin] {
+        if let Some(no) = find(db, id)? {
+            return Ok(Some(no));
+        }
+    }
+    Ok(None)
+}
+
+/// 領収書から作った下書きの、日付と合計。借方に空いた金額があれば、貸方の合計。両方そろったものだけ
+const RECEIPTS: &str = "receipts AS (
+    SELECT o.id, o.change_set_id, o.status, o.apart, o.date, t.total FROM drafts o
+      JOIN source_items i ON i.id = o.source_item_id
+      JOIN sources s ON s.id = i.source_id AND s.kind = 'receipt'
+      JOIN (SELECT draft_id, ifnull(
+              CASE WHEN sum(side = 'debit' AND amount IS NULL) = 0 THEN nullif(sum(iif(side = 'debit', amount, 0)), 0) END,
+              CASE WHEN sum(side = 'credit' AND amount IS NULL) = 0 THEN nullif(sum(iif(side = 'credit', amount, 0)), 0) END) total
+              FROM draft_lines WHERE draft_id IN (SELECT id FROM drafts WHERE change_set_id = (SELECT change_set_id FROM drafts WHERE id = ?1))
+             GROUP BY draft_id) t ON t.draft_id = o.id
+     WHERE o.date IS NOT NULL AND t.total IS NOT NULL)";
+
+/// 同じまとまりにある、日付と合計が同じほかの領収書。全部入れると決めたものどうしは除く。
+/// 先にほかのことを確かめるものは、それが済んでから数える
+fn copies(db: &Connection, id: i64) -> rusqlite::Result<Vec<i64>> {
+    let same: Vec<(i64, bool)> = db
+        .prepare_cached(&format!(
+            "WITH {RECEIPTS}
+             SELECT b.id, b.apart FROM receipts a
+               JOIN receipts b ON b.date = a.date AND b.total = a.total AND b.status = 'pending'
+              WHERE a.id = ?1 ORDER BY b.id"
+        ))?
+        .query_map([id], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    if same.iter().all(|(_, apart)| *apart) {
+        return Ok(vec![]);
+    }
+    let mut others = vec![];
+    for (other, _) in same.into_iter().filter(|(other, _)| *other != id) {
+        if any_twin(db, other)?.is_none() && !private(db, other)? {
+            others.push(other);
+        }
+    }
+    Ok(others)
+}
+
+/// 同じまとまりの、日付と合計が同じ領収書を、先に承認した仕訳
+fn copy_twin(db: &Connection, id: i64) -> rusqlite::Result<Option<EntryNo>> {
+    db.prepare_cached(&format!(
+        "WITH {RECEIPTS}
+         SELECT c.entry_no FROM receipts a JOIN drafts d ON d.id = a.id AND d.settled = 0
+           JOIN receipts b ON b.status = 'approved' AND NOT (a.apart AND b.apart)
+           JOIN entry_revisions r ON r.draft_id = b.id
+           JOIN current_entries c ON c.entry_no = r.entry_no AND c.date = a.date
+          WHERE a.id = ?1 AND a.total = (SELECT sum(amount) FROM entry_lines e
+                                          WHERE e.entry_no = c.entry_no AND e.rev = c.rev AND e.side = 'debit')
+          ORDER BY c.entry_no LIMIT 1"
+    ))?
+    .query_row([id], |r| read_id(r, 0, EntryNo::new))
+    .optional()
 }
 
 /// 事業のお金が動かない案か

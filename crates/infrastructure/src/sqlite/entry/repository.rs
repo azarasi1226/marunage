@@ -1,17 +1,17 @@
 use super::{action_text, read_action, read_side, side_text};
-use crate::sqlite::{SqliteLedger, added_id, broken, closing::closed_through, read_id, read_id_or_none, storage};
+use crate::sqlite::{NOW, SqliteLedger, added_id, broken, closing::closed_through, read_id, read_id_or_none, storage};
 use domain::{
-    AccountId, Action, Amount, Date, Entry, EntryBody, EntryNo, EntryRepository, Error, Line, Partner, Reason, Result,
-    Rev, Revision, Summary,
+    AccountId, Action, Amount, Date, Entry, EntryBody, EntryNo, EntryRepository, Error, Line, Partner, Reason,
+    Recorded, Result, Rev, Revision, Summary,
 };
 use rusqlite::{Connection, OptionalExtension, params};
 
 impl EntryRepository for SqliteLedger {
-    fn append(&mut self, new: Revision) -> Result<EntryNo> {
+    fn append(&mut self, new: Revision) -> Result<Recorded> {
         let tx = self.begin()?;
-        let no = write_revision(&tx, &new, None)?;
+        let done = write_revision(&tx, &new, None)?;
         tx.commit().map_err(storage)?;
-        Ok(no)
+        Ok(done)
     }
 
     fn find_entry(&self, no: EntryNo) -> Result<Option<Entry>> {
@@ -50,8 +50,8 @@ pub(in crate::sqlite) fn find(db: &Connection, no: EntryNo) -> Result<Option<Ent
     read().map_err(storage)
 }
 
-/// 版を1つ足す。下書きから作るときは、その番号も残す
-pub(in crate::sqlite) fn write_revision(tx: &Connection, new: &Revision, draft: Option<i64>) -> Result<EntryNo> {
+/// 版を1つ足す。下書きから作るときは、その番号も残す。その仕訳への、ほかの承認待ちの下書きは却下する
+pub(in crate::sqlite) fn write_revision(tx: &Connection, new: &Revision, draft: Option<i64>) -> Result<Recorded> {
     let kind = if new.opening { "opening" } else { "normal" };
     let (no, rev) = match new.target {
         None => {
@@ -111,5 +111,9 @@ pub(in crate::sqlite) fn write_revision(tx: &Connection, new: &Revision, draft: 
         ],
     )
     .map_err(storage)?;
-    Ok(no)
+    let sql = format!(
+        "UPDATE drafts SET status='rejected', decided_at={NOW} WHERE entry_no=? AND status='pending' AND id IS NOT ?"
+    );
+    let rejected = tx.execute(&sql, params![no.get(), draft]).map_err(storage)?;
+    Ok(Recorded { no, rejected })
 }

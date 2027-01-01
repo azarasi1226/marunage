@@ -39,7 +39,16 @@ fn accounts(path: &Path, sql: &str) -> Vec<(i64, i64)> {
 fn shape(path: &Path) -> Vec<(String, String)> {
     let db = Connection::open(path).unwrap();
     let mut rows = db.prepare("SELECT name, sql FROM sqlite_schema WHERE sql IS NOT NULL ORDER BY name").unwrap();
-    let tidy = |sql: String| sql.replace('"', "").split_whitespace().collect::<Vec<_>>().join(" ");
+    let tidy = |sql: String| {
+        sql.lines()
+            .map(|l| l.split(" --").next().unwrap())
+            .collect::<Vec<_>>()
+            .join(" ")
+            .replace('"', "")
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
     rows.query_map([], |r| Ok((r.get(0)?, tidy(r.get(1)?)))).unwrap().map(Result::unwrap).collect()
 }
 
@@ -83,6 +92,25 @@ fn keeps_entries(l: &Ledger, all: &[Account]) {
     assert_eq!((lines[0].account_id, lines[0].amount), (Some(phone.id), 300));
     assert_eq!(l.ratios(2027).unwrap()[0].0, phone.id);
     assert_eq!(l.books(2027).unwrap().profit, -120);
+}
+
+/// 仕訳が先に変わった下書きは、前の版では残っていた
+#[test]
+fn stale_drafts_are_rejected_on_opening() {
+    let dir = Folder::new("stale");
+    let path = dir.path().join("ledger.db");
+    old_ledger(&path);
+    let sql = "BEGIN;
+        INSERT INTO entry_lines SELECT 1, 2, line_no, side, account_id, account_name, 400 FROM entry_lines;
+        INSERT INTO entry_revisions (entry_no, rev, action, date, summary, origin, recorded_by)
+          VALUES (1, 2, 'update', '2027-01-05', '電話', 'human', 'me');
+        INSERT INTO change_sets (id, title, year, created_by) VALUES (1, '見本', 2027, 'AI');
+        INSERT INTO drafts (change_set_id, action, entry_no, base_rev, reason) VALUES
+          (1, 'delete', 1, 1, '古い'), (1, 'delete', 1, 2, '新しい');
+        COMMIT;";
+    Connection::open(&path).unwrap().execute_batch(sql).unwrap();
+    let drafts = dir.ledger().pending().unwrap().remove(0).drafts;
+    assert_eq!(drafts.iter().map(|d| d.draft.reason.as_str()).collect::<Vec<_>>(), ["新しい"]);
 }
 
 #[test]

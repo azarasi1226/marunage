@@ -1,4 +1,4 @@
-use crate::{AccountId, Amount, Date, EntryBody, Error, Line, Partner, Result, Side, Summary};
+use crate::{Account, AccountId, Amount, Date, EntryBody, Error, Line, Partner, Result, Side, Summary, find_account};
 
 /// 下書きの行。科目も金額も未定でよい
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -90,6 +90,16 @@ impl DraftBody {
             return Err(Error::SameSides);
         }
         Ok(())
+    }
+
+    /// 空いた科目があるなら、お金の側は決まっているか。何に使ったかは空いていてよいが、何で払ったかは要る
+    pub fn check_payment(&self, accounts: &[Account]) -> Result<()> {
+        let known = |l: &DraftLine| {
+            let account = l.account_id.and_then(|id| find_account(accounts, id).ok());
+            account.is_some_and(|a| a.moves_money(l.side))
+        };
+        let blank = self.lines.iter().any(|l| l.account_id.is_none());
+        if blank && !self.lines.iter().any(known) { Err(Error::NoPayment) } else { Ok(()) }
     }
 
     /// 借方と貸方に、科目が1つずつか

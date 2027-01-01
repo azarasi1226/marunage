@@ -34,10 +34,14 @@ pub enum Error {
     EmptyReason,
     /// 何も選ばれていない、または案が1件もない
     Empty,
-    /// 同じ仕訳への案を2件以上選んだ
+    /// 同じ仕訳への案が2件以上ある
     SameEntry(EntryNo),
-    /// 同じお金の動きが、もう帳簿にあるかもしれない
+    /// 同じお金の動きが、もう帳簿に登録済みかもしれない
     Twin(EntryNo),
+    /// 同じ領収書が2枚以上あるかもしれない。中身は枚数
+    SameReceipt(usize),
+    /// AIの案で、何で払ったか、何で受け取ったかが空いている
+    NoPayment,
     /// 個人のお金どうしの動き。帳簿には入れない
     Private,
     /// 費用でない科目を按分しようとした
@@ -138,9 +142,13 @@ impl fmt::Display for Error {
             Self::EmptyTitle => write!(f, "変更案の題名を入れてください"),
             Self::EmptyReason => write!(f, "提案の理由を入れてください"),
             Self::Empty => write!(f, "下書きが1件もありません"),
-            Self::SameEntry(no) => write!(f, "No.{no} への案が2件以上あります。1件だけ選んでください"),
+            Self::SameEntry(no) => write!(f, "No.{no} への案が2件以上あります。1件にまとめてください"),
             Self::Private => write!(f, "個人のお金どうしの動きなので、帳簿には入れません"),
-            Self::Twin(no) => write!(f, "No.{no} と二重かもしれません。違うものなら「二重ではない」を選んでください"),
+            Self::Twin(no) => write!(f, "No.{no} で登録済みかもしれません。違うものなら「別の支払い」を選んでください"),
+            Self::SameReceipt(n) => write!(f, "同じ領収書と思われるものが{n}枚あります。何枚入れるかを選んでください"),
+            Self::NoPayment => {
+                write!(f, "何で払ったか(何で受け取ったか)が空いています。推測で埋めず、ユーザーに聞いてください")
+            }
             Self::NotExpense => write!(f, "家事按分は、費用の科目だけに使えます"),
             Self::BadPercent => write!(f, "割合は0から100までの数字で入れてください"),
             Self::BadStock => write!(f, "在庫は0円以上の整数で入れてください"),

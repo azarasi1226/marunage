@@ -1,5 +1,5 @@
 use super::{Draft, DraftBody, NewDraftSet};
-use crate::{EntryNo, Result, Revision, Title};
+use crate::{Recorded, Result, Revision, Title};
 
 /// `seen` は画面に出ていた下書き。今の内容と違えば [`crate::Error::Conflict`] にする。
 /// どの操作も、全部できるか、何も変えないかのどちらか
@@ -9,9 +9,11 @@ pub trait DraftRepository {
     fn add_drafts(&mut self, created_by: &str, set: &NewDraftSet) -> Result<i64>;
     fn rename_drafts(&mut self, set: i64, title: &Title) -> Result<()>;
     fn edit_drafts(&mut self, items: &[(&Draft, DraftBody)]) -> Result<()>;
-    /// 二重ではないと決める
+    /// 登録済みの仕訳とは、別の支払いだと決める
     fn settle(&mut self, items: &[&Draft]) -> Result<()>;
-    /// 仕訳にして、その番号を返す
-    fn approve(&mut self, items: &[(&Draft, Revision)]) -> Result<Vec<EntryNo>>;
+    /// 同じ領収書に見えても、全部入れると決める
+    fn keep_copies(&mut self, seen: &Draft) -> Result<()>;
+    /// 仕訳にする。同じ仕訳への、ほかの承認待ちの下書きは却下する
+    fn approve(&mut self, items: &[(&Draft, Revision)]) -> Result<Vec<Recorded>>;
     fn reject(&mut self, ids: &[i64]) -> Result<()>;
 }

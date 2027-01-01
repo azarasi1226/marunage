@@ -19,6 +19,11 @@ pub fn show(app: &App, text: &str, undo: Option<Undo>) {
     app.toast.borrow_mut().undo = undo;
 }
 
+/// 仕訳が変わったので却下した下書きがあれば、それも知らせる
+pub fn with_rejected(text: String, rejected: usize) -> String {
+    if rejected == 0 { text } else { format!("{text}。下書き{rejected}件を却下しました") }
+}
+
 /// 年を切り替えたときなど、もう戻せなくなったら消す
 pub fn hide(app: &App) {
     app.with(|window| window.global::<ToastData>().invoke_hide());

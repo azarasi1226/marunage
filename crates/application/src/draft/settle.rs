@@ -1,6 +1,6 @@
 use crate::{Draft, DraftRepository, Error, Result};
 
-/// 似た仕訳があっても、二重ではないと決める
+/// 似た仕訳があっても、別の支払いだと決める
 pub fn settle(drafts: &mut dyn DraftRepository, seen: &[&Draft]) -> Result<()> {
     if seen.is_empty() {
         return Err(Error::Empty);

@@ -1,5 +1,5 @@
 use super::{AccountId, AccountName, Kind, Place, Standard};
-use crate::{Balances, Error, Result};
+use crate::{Balances, Error, Result, Side};
 
 /// 勘定科目
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,6 +53,16 @@ impl Account {
             Place::OwnAsset | Place::OwnDebt => self.is_own(),
             _ => false,
         }
+    }
+
+    /// `side` にあるとき、何で払ったか(受け取ったか)を表す科目か。
+    /// 現金や口座、事業主貸と事業主借と、あとで受け取る売上、あとで払う仕入れ
+    pub fn moves_money(&self, side: Side) -> bool {
+        let later = match side {
+            Side::Debit => [Place::Receivables, Place::NotesReceivable],
+            Side::Credit => [Place::TradePayable, Place::NotesPayable],
+        };
+        self.is_wallet() || self.standard.is_some_and(Standard::is_owner) || later.contains(&self.place)
     }
 
     /// 帳票に出す残高。ふつうに増えたときにプラスになる

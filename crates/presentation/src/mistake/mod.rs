@@ -52,11 +52,11 @@ impl Desk {
 impl Deed {
     fn undo(&self, ledger: &mut Ledger) -> Result<()> {
         match self {
-            Self::Aligned(typo) => ledger.undo_align(typo),
+            Self::Aligned(typo) => ledger.undo_align(typo).map(|_| ()),
             Self::KeptTypo(typo, keep) => ledger.keep_typo(typo, !keep),
             Self::Removed(no) => ledger.restore(*no),
             Self::KeptDouble(double, keep) => ledger.keep_double(double, !keep),
-            Self::Filled(no) => ledger.remove(*no, Rev::FIRST, ""),
+            Self::Filled(no) => ledger.remove(*no, Rev::FIRST, "").map(|_| ()),
             Self::Skipped(item, month, skip) => ledger.skip_month(item, *month, !skip),
             Self::Hidden(key, hide) => ledger.hide_item(key, !hide),
         }

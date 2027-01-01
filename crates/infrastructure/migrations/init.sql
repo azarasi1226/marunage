@@ -210,7 +210,8 @@ CREATE TABLE drafts (
   source_item_id INTEGER REFERENCES source_items(id), -- もとの明細
   status         TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected')), -- 承認待ち・承認・却下
   decided_at     TEXT, -- 承認か却下をした日時
-  settled        INTEGER NOT NULL DEFAULT 0 CHECK (settled IN (0,1)), -- 二重ではないと、本人が決めたか
+  settled        INTEGER NOT NULL DEFAULT 0 CHECK (settled IN (0,1)), -- 登録済みの仕訳とは別の支払いだと、ユーザーが決めたか
+  apart          INTEGER NOT NULL DEFAULT 0 CHECK (apart IN (0,1)), -- 同じ領収書に見えても全部入れると、ユーザーが決めたか
   FOREIGN KEY (entry_no, base_rev) REFERENCES entry_revisions(entry_no, rev),
   CHECK ((action = 'create') = (entry_no IS NULL)),
   CHECK ((entry_no IS NULL) = (base_rev IS NULL)),

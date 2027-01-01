@@ -23,8 +23,10 @@ export enum Need {
     none,
     // 科目を選ぶ
     account,
-    // 二重か確かめる
+    // もう登録済みか確かめる
     twin,
+    // 同じ領収書か確かめる
+    copies,
     // 金額を入れる。科目も足りなければ account
     amount,
     // 日付だけを入れる
@@ -35,12 +37,10 @@ export enum Need {
     fix,
     // 事業と関係ないお金なので却下するだけ
     alien,
-    // 仕訳が変わったので却下するだけ
-    stale,
 }
 // カードの上で入れる欄。debit と credit は、借方と貸方の1行の金額
 export enum Blank { summary, date, amount, debit, credit }
-// 二重かもしれない、帳簿にある仕訳。name は日付と摘要と取引先。no が0なら、選んでいる年にないので開けない
+// もう登録済みかもしれない、帳簿にある仕訳。name は日付と摘要と取引先。no が0なら、選んでいる年にないので開けない
 export struct Found { no: int, name: string, amount: string }
 // 1枚のカード。下書き1件か、束の表
 export struct Card {
@@ -49,7 +49,8 @@ export struct Card {
     need: Need,
     alert: string,
     twin: Found,
-    paper: bool, // もとの領収書を開けるか
+    papers: [int], // もとの領収書を開ける下書きの番号
+    copies: int, // 同じ領収書と思われるものの枚数。なければ0
     no-summary: bool, no-amount: bool, no-date: bool, // カードの上で入れる
     no-account: bool, // 科目が空いている
     gap: string, // 借方と貸方の差
@@ -65,7 +66,7 @@ export struct Card {
 // 同じ名前で同じ科目のカードの束。1件だけのものも、1枚の束とする
 export struct Bundle {
     key: string, // 開いている束を見分ける
-    part: int, // どの小見出しの下か。なければ -1
+    part: int, // どの小見出しの下か。「確認が必要」でなければ -1
     face: Card,
     count: int,
     picked: int,
@@ -83,7 +84,7 @@ export struct Group {
     bundles: [Bundle],
     parts: [PurseHead],
     count: int,
-    twins: int, // 二重かもしれないものの数
+    twins: int, // 登録済みかもしれないものの数
     all-checked: bool,
     height: length,
     pair: bool, // 変更と削除を横に並べる
@@ -115,10 +116,12 @@ export global ReviewData {
     callback switch-side(int, bool, int); // 束の借方か貸方(true)の科目を変える
     // 「確認が必要」を片付ける
     callback choose-account(int, bool, int, int); // 貸方か、上から何番目か、科目
-    callback settle(int); // 二重ではないと決める
+    callback settle(int); // 登録済みのものとは別の支払いだと決める
     callback settle-bundle(int);
     callback reject-twins();
-    callback reject-part(int); // 小見出しの下を全部却下する。parts の番号で指す
+    callback keep-one(int); // 同じ領収書と思われるものを、1枚だけ残す
+    callback keep-copies(int); // 全部残す
+    callback reject-part(int); // 小見出しの下の、科目が不明のものを全部却下する。parts の番号で指す
     callback fill(int, Blank, int, string); // 空欄に入れる。int は上から何番目か
     callback type-blank(int, Blank, int, string); // 空欄に打っている途中
     callback open-paper(int); // もとの領収書を開く
@@ -349,12 +352,11 @@ component Reason inherits Rectangle {
     HorizontalLayout {
         padding-left: root.pad;
         padding-right: root.pad;
-        Text { text: root.card.alert; color: Theme.change; font-weight: 700; font-size: 15px; vertical-alignment: center; min-width: self.preferred-width; }
-        Rectangle { min-width: 12px; horizontal-stretch: 1; }
+        Text { text: root.card.alert; color: Theme.change; font-weight: 700; font-size: root.card.copies > 0 && root.width < 320px ? 12.5px : 15px; vertical-alignment: center; min-width: self.preferred-width; }
+        Rectangle { min-width: root.card.copies > 0 ? 0px : 12px; horizontal-stretch: 1; }
         if root.card.gap != "": Text { text: root.card.gap; color: Theme.ink; font-size: 13px; vertical-alignment: center; min-width: self.preferred-width; }
         if root.card.twin.name != "": HorizontalLayout {
             spacing: 5px;
-            Text { text: "登録済み:"; color: Theme.ink; font-size: 13px; vertical-alignment: center; min-width: self.preferred-width; }
             Rectangle {
                 property <bool> opens: root.card.twin.no != 0;
                 min-width: 0px;
@@ -442,10 +444,10 @@ component CardView inherits Rectangle {
     property <bool> many: count > 1;
     property <bool> editing: !many && card.id == ReviewData.editing;
     property <bool> ready: card.need == Need.none;
-    property <bool> special: card.need == Need.twin || card.need == Need.stale || card.need == Need.alien || card.need == Need.fix;
+    property <bool> special: card.need == Need.twin || card.need == Need.copies || card.need == Need.alien || card.need == Need.fix;
     property <length> band: special ? 36px : 0px; // layout.rs の height と合わせる
-    // 削除と、二重かもしれないものと、仕訳が変わったものは、直さずにカードの上で決める
-    property <bool> opens: many || (card.kind != 3 && card.need != Need.twin && card.need != Need.stale);
+    // 削除と、登録済みかもしれないものと、同じ領収書かもしれないものは、直さずにカードの上で決める
+    property <bool> opens: many || (card.kind != 3 && card.need != Need.twin && card.need != Need.copies);
     property <bool> focused: !many && card.id == ReviewData.focus;
     property <color> ink: Kind.inks[card.kind];
     // 確認が必要なカードは、枠ではなく、入れる所に色を付ける
@@ -538,7 +540,7 @@ component CardView inherits Rectangle {
                 if !root.card.no-amount || root.many: Words { tone: root.tone; changed: root.card.amount != root.card.old.amount; text: root.card.amount; size: root.inside ? 21px : 24px; ink: Theme.ink; }
                 if !root.card.no-amount || root.many: Rectangle { horizontal-stretch: 1; }
                 if root.card.no-amount && !root.many: Center { horizontal-stretch: 1; BlankAmount { card: root.card.id; placeholder-text: "金額を入れる"; } }
-                if root.card.paper: Center { PaperButton { clicked => { ReviewData.open-paper(root.card.id); } } }
+                for id in root.card.papers: Center { PaperButton { clicked => { ReviewData.open-paper(id); } } }
             }
             if root.many: HorizontalLayout {
                 height: 28px;
@@ -554,9 +556,11 @@ component CardView inherits Rectangle {
             Rectangle { vertical-stretch: 1; }
             if root.card.kind == 3 || root.special || root.card.own: HorizontalLayout {
                 spacing: 6px;
-                if root.card.need == Need.twin: Button { text: "二重ではない"; needed: true; horizontal-stretch: 1; clicked => { if root.many { ReviewData.settle-bundle(root.card.id); } else { ReviewData.settle(root.card.id); } } }
+                if root.card.need == Need.twin: Button { text: "別の支払い"; needed: true; horizontal-stretch: 1; clicked => { if root.many { ReviewData.settle-bundle(root.card.id); } else { ReviewData.settle(root.card.id); } } }
                 if root.card.need == Need.fix: Button { text: "直す"; needed: true; horizontal-stretch: 1; clicked => { root.press(); } }
-                if root.card.need != Need.fix: Button { text: root.many ? "まとめて却下" : "却下"; needed: root.special; horizontal-stretch: 1; clicked => { if root.many { ReviewData.reject-bundle(root.card.id); } else { ReviewData.reject(root.card.id); } } }
+                if root.card.need == Need.copies: Button { text: "1枚だけ入れる"; needed: true; horizontal-stretch: 1; clicked => { ReviewData.keep-one(root.card.id); } }
+                if root.card.need == Need.copies: Button { text: root.card.copies + "枚とも入れる"; needed: true; horizontal-stretch: 1; clicked => { ReviewData.keep-copies(root.card.id); } }
+                if root.card.need != Need.fix && root.card.need != Need.copies: Button { text: root.many ? "まとめて却下" : "却下"; needed: root.special; horizontal-stretch: 1; clicked => { if root.many { ReviewData.reject-bundle(root.card.id); } else { ReviewData.reject(root.card.id); } } }
             }
         }
         if root.special && !root.editing: Reason { x: 1.5px; y: 1.5px; width: parent.width - 3px; card: root.card; pad: root.inside ? 15px : 19px; }
@@ -831,7 +835,7 @@ component Section inherits Rectangle {
             vertical-alignment: center;
             horizontal-stretch: 1;
         }
-        if root.group.twins > 1: Center { Button { text: "二重の" + root.group.twins + "件を却下"; clicked => { ReviewData.reject-twins(); } } }
+        if root.group.twins > 1: Center { Button { text: "登録済みかも？の" + root.group.twins + "件を却下"; clicked => { ReviewData.reject-twins(); } } }
     }
     for p[i] in root.group.parts: PartHead {
         x: root.pad;

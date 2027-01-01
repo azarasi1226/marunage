@@ -3,8 +3,8 @@
 use crate::{
     Accent, Account, AccountId, AccountInput, Backup, Books, Change, ChatSummary, ChatView, ChosenAi, Date, Double,
     Draft, DraftSet, EntryInput, EntryNo, EntryView, Filter, Found, Glance, Kind, Message, Mistakes, Month, Opening,
-    Posting, Printout, Prompt, Ratio, ReadJob, Recurring, RecurringKey, Recurrings, Result, Rev, SortJob, Sorted,
-    Source, SourceFile, SourceView, Spot, Store, Theme, Typo, account, ai, backup, chat, closing, draft, entry,
+    Posting, Printout, Prompt, Ratio, ReadJob, Recorded, Recurring, RecurringKey, Recurrings, Result, Rev, SortJob,
+    Sorted, Source, SourceFile, SourceView, Spot, Store, Theme, Typo, account, ai, backup, chat, closing, draft, entry,
     mistake, opening, ratio, recurring, report, source, stock, sync, theme,
 };
 use std::{
@@ -136,7 +136,7 @@ impl Ledger {
 
     // 下書き
 
-    pub fn approve(&mut self, seen: &[&Draft]) -> Result<Vec<EntryNo>> {
+    pub fn approve(&mut self, seen: &[&Draft]) -> Result<Vec<Recorded>> {
         draft::approve(&mut *self.store, seen)
     }
 
@@ -167,6 +167,14 @@ impl Ledger {
     pub fn fill_date(&mut self, seen: &Draft, year: u16, date: &str, today: Date) -> Result<()> {
         let years = self.open_years(today)?;
         draft::fill_date(&mut *self.store, seen, year, date, years)
+    }
+
+    pub fn keep_copies(&mut self, seen: &Draft) -> Result<()> {
+        draft::keep_copies(&mut *self.store, seen)
+    }
+
+    pub fn keep_one(&mut self, seen: &Draft) -> Result<()> {
+        draft::keep_one(&mut *self.store, seen)
     }
 
     pub fn rename_drafts(&mut self, set: i64, title: &str) -> Result<()> {
@@ -237,7 +245,7 @@ impl Ledger {
         entry::register(&mut *self.store, year, input)
     }
 
-    pub fn remove(&mut self, no: EntryNo, base_rev: Rev, reason: &str) -> Result<()> {
+    pub fn remove(&mut self, no: EntryNo, base_rev: Rev, reason: &str) -> Result<usize> {
         entry::remove(&mut *self.store, no, base_rev, reason)
     }
 
@@ -245,7 +253,7 @@ impl Ledger {
         entry::restore(&mut *self.store, no)
     }
 
-    pub fn revise(&mut self, no: EntryNo, base_rev: Rev, year: u16, input: &EntryInput, reason: &str) -> Result<()> {
+    pub fn revise(&mut self, no: EntryNo, base_rev: Rev, year: u16, input: &EntryInput, reason: &str) -> Result<usize> {
         entry::revise(&mut *self.store, no, base_rev, year, input, reason)
     }
 
@@ -305,11 +313,11 @@ impl Ledger {
         mistake::mistakes(&*self.store, year)
     }
 
-    pub fn align_typo(&mut self, typo: &Typo) -> Result<()> {
+    pub fn align_typo(&mut self, typo: &Typo) -> Result<usize> {
         mistake::align_typo(&mut *self.store, typo)
     }
 
-    pub fn undo_align(&mut self, typo: &Typo) -> Result<()> {
+    pub fn undo_align(&mut self, typo: &Typo) -> Result<usize> {
         mistake::undo_align(&mut *self.store, typo)
     }
 

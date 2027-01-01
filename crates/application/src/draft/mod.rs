@@ -1,6 +1,6 @@
 //! 下書き。AIが案を作り、人が承認すると仕訳になる。
 use crate::{ClosingRepository, EntryInput, Error, Result};
-use domain::{Amount, Date, DraftBody, DraftLine, Partner, Summary, check_open, text::half_width};
+use domain::{Account, Amount, Date, DraftBody, DraftLine, Partner, Summary, check_open, text::half_width};
 use std::ops::RangeInclusive;
 
 mod approve;
@@ -10,6 +10,8 @@ mod fill_amount;
 mod fill_date;
 mod fill_summary;
 mod fix_draft;
+mod keep_copies;
+mod keep_one;
 mod pending;
 mod pending_in;
 mod propose;
@@ -24,6 +26,8 @@ pub(crate) use fill_amount::fill_amount;
 pub(crate) use fill_date::fill_date;
 pub(crate) use fill_summary::fill_summary;
 pub(crate) use fix_draft::fix_draft;
+pub(crate) use keep_copies::keep_copies;
+pub(crate) use keep_one::keep_one;
 pub use pending::PendingQueryService;
 pub(crate) use pending::pending;
 pub(crate) use pending_in::pending_in;
@@ -61,5 +65,12 @@ fn read_draft(year: u16, input: &EntryInput) -> Result<DraftBody> {
         lines,
     };
     body.check_sides()?;
+    Ok(body)
+}
+
+/// AIの案を読む。何で払ったか(受け取ったか)が空いていれば断り、ユーザーに聞かせる
+fn read_ai_draft(accounts: &[Account], year: u16, input: &EntryInput) -> Result<DraftBody> {
+    let body = read_draft(year, input)?;
+    body.check_payment(accounts)?;
     Ok(body)
 }

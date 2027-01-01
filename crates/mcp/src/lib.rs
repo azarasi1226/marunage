@@ -112,7 +112,7 @@ impl Server {
     }
 
     #[tool(
-        description = "承認待ちの案。problem があるものは、直すか本人の確認が要る",
+        description = "承認待ちの案。problem があるものは、直すかユーザーの確認が要る",
         annotations(read_only_hint = true)
     )]
     fn list_drafts(&self) -> Reply {
@@ -121,7 +121,7 @@ impl Server {
     }
 
     #[tool(
-        description = "仕訳の追加・変更・削除の案を、まとめて出す。帳簿はまだ変わらず、本人の承認を待つ。1件でも正しくなければ、どれも出さない",
+        description = "仕訳の追加・変更・削除の案を、まとめて出す。帳簿はまだ変わらず、ユーザーの承認を待つ。1件でも正しくなければ、どれも出さない",
         annotations(read_only_hint = false, destructive_hint = false)
     )]
     fn propose_changes(&self, Parameters(set): Parameters<ChangeSet>, context: RequestContext<RoleServer>) -> Reply {

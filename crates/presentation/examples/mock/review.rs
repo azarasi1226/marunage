@@ -1,7 +1,10 @@
 //! 承認待ちの見本。操作で中身を変え、描き直す
 use super::{chat, mistake, split::*};
 use application::Purse;
-use presentation::{review::layout, ui::*};
+use presentation::{
+    review::layout::{self, Asking},
+    ui::*,
+};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
 use std::{cell::RefCell, rc::Rc};
 
@@ -27,6 +30,8 @@ pub struct Draft {
     pub was: Option<(&'static str, &'static str, i64)>,
     pub reason: &'static str,
     pub checked: bool,
+    /// 同じ領収書と思われるものの枚数
+    pub copies: i32,
 }
 
 impl Draft {
@@ -77,13 +82,14 @@ impl Draft {
                 Need::Twin => Found { no: 44, name: "6/10 SUICA".into(), amount: "5,000円".into() },
                 _ => Found::default(),
             },
-            paper: false,
+            papers: ModelRc::new(VecModel::from_iter(0..self.copies)),
+            copies: self.copies,
             no_amount: self.fills() && simple && self.split.total() == 0,
             no_summary: self.fills() && self.name.is_empty(),
             no_account: self.split.unknown(),
             gap: if self.need == Need::Fix { format!("差 {}円", yen(gap)).into() } else { "".into() },
             no_date: self.fills() && self.date.is_empty(),
-            own: self.purse().is_some_and(Purse::is_own),
+            own: self.need != Need::None && self.purse() == Purse::Own,
             alert: self.alert.into(),
             name: self.name.as_str().into(),
             partner: self.partner.as_str().into(),
@@ -108,16 +114,10 @@ impl Draft {
             place: Place::default(),
         }
     }
-    /// 科目が1つだけ不明なとき、どこのお金が動いたか
-    fn purse(&self) -> Option<Purse> {
-        let out = self.split.debits[0].0 == UNKNOWN;
-        let known = if out { &self.split.credits[0].0 } else { &self.split.debits[0].0 };
-        (self.split.unknown() && self.split.debits.len() == 1).then_some(match (known.starts_with("事業主"), out) {
-            (false, true) => Purse::BusinessOut,
-            (false, false) => Purse::BusinessIn,
-            (true, true) => Purse::OwnOut,
-            (true, false) => Purse::OwnIn,
-        })
+    /// どこのお金が動いたか
+    fn purse(&self) -> Purse {
+        let has = |name: &str| self.split.debits.iter().chain(&self.split.credits).any(|l| l.0.starts_with(name));
+        if has("事業主") && !has("普通預金") && !has("未払金") { Purse::Own } else { Purse::Business }
     }
     /// カードの上で入れるものか
     fn fills(&self) -> bool {
@@ -255,6 +255,7 @@ pub fn spread(
         was: None,
         reason,
         checked: true,
+        copies: 0,
     };
     (0..count).map(row).collect()
 }
@@ -288,7 +289,7 @@ pub fn card() -> Vec<Vec<Draft>> {
             "科目が不明",
             spread("オンラインストア", "科目が不明 / 未払金", "買った物が書かれていない", 8, 16, 1850, 640),
         ),
-        asking(Need::Twin, "二重かも？", twice),
+        asking(Need::Twin, "登録済みかも？", twice),
         asking(Need::Amount, "金額が不明", vec![gap]),
         power,
         spread("携帯電話", "通信費 / 未払金", "去年も同じ科目", 12, 20, 4980, 0),
@@ -311,11 +312,11 @@ pub fn special() -> Vec<Vec<Draft>> {
         row[0].date = format!("{month}-12");
         row
     };
-    let mut stale = one("駐車場", "地代家賃 / 普通預金", "06", 3000);
-    (stale[0].kind, stale[0].before) = (CHANGE, "旅費交通費 / 普通預金".into());
+    let mut copies = one("みほん文具", "消耗品費 / 事業主借", "06", 1200);
+    copies[0].copies = 2;
     vec![
-        asking(Need::Twin, "二重かも？", one("モバイルSUICA", "旅費交通費 / 未払金", "06", 5000)),
-        asking(Need::Stale, "仕訳が変わっている", stale),
+        asking(Need::Twin, "登録済みかも？", one("モバイルSUICA", "旅費交通費 / 未払金", "06", 5000)),
+        asking(Need::Copies, "同じ領収書と思われるものが2枚あります", copies),
     ]
 }
 
@@ -343,10 +344,10 @@ pub fn rare() -> Vec<Vec<Draft>> {
         row
     };
     vec![
-        asking(Need::Fix, "借方と貸方が合わない", one("コピー用紙", "消耗品費 1030 / 普通預金 1300", 0)),
-        asking(Need::Alien, "事業と関係ないお金", one("スーパー", "事業主貸 / 事業主借", 3200)),
         asking(Need::Account, "科目が不明", one("備品とお茶", "消耗品費 3000 + 科目が不明 500 / 普通預金", 3500)),
         asking(Need::Amount, "金額が不明", one("売上", "普通預金 29560 + 支払手数料 0 / 売掛金", 30_000)),
+        asking(Need::Fix, "借方と貸方が合わない", one("コピー用紙", "消耗品費 1030 / 普通預金 1300", 0)),
+        asking(Need::Alien, "事業と関係ないお金", one("スーパー", "事業主貸 / 事業主借", 3200)),
     ]
 }
 
@@ -471,10 +472,10 @@ pub fn wire(window: &AppWindow, review: &Rc<Review>) {
     let r = review.clone();
     data.on_reject_part(move |i| {
         r.act(&|s| {
-            let mut purses: Vec<_> = s.drafts().iter().filter_map(Draft::purse).collect();
+            let mut purses: Vec<_> = s.drafts().iter().filter(|d| d.need != Need::None).map(Draft::purse).collect();
             purses.sort();
             purses.dedup();
-            s.drafts().retain(|d| d.purse() != Some(purses[i as usize]));
+            s.drafts().retain(|d| !d.split.unknown() || d.purse() != purses[i as usize]);
             String::new()
         });
     });
@@ -510,6 +511,26 @@ pub fn wire(window: &AppWindow, review: &Rc<Review>) {
             "確認済みにしました".into()
         });
     });
+    // 同じ領収書と思われるもの。見本では、1件を枚数ぶんとして数えている
+    let keep = |r: Rc<Review>, all: bool| {
+        move |id| {
+            r.act(&|s| {
+                let mut d = s.find(id).clone();
+                let more = if all { d.copies - 1 } else { 0 };
+                d.copies = 0;
+                d.advance();
+                *s.find(id) = d.clone();
+                for _ in 0..more {
+                    d.id = s.next_id;
+                    s.next_id += 1;
+                    s.drafts().push(d.clone());
+                }
+                String::new()
+            });
+        }
+    };
+    data.on_keep_one(keep(review.clone(), false));
+    data.on_keep_copies(keep(review.clone(), true));
     let r = review.clone();
     data.on_fill(move |id, blank, _, text| {
         r.act(&|s| {
@@ -645,11 +666,11 @@ fn chosen(window: &AppWindow) -> impl Fn(i32) -> String + 'static {
 
 fn render(window: &AppWindow, state: &State, notice: &str) {
     let data = window.global::<ReviewData>();
-    let asking = |o: &Order| o.drafts.iter().filter(|d| d.need != Need::None).count() as i32;
+    let asking = |o: &Order| o.drafts.iter().filter(|d| d.need != Need::None).map(|d| d.copies.max(1)).sum();
     let request = |o: &Order| Request {
         title: o.title.as_str().into(),
         made: o.made.into(),
-        count: o.drafts.len() as i32,
+        count: o.drafts.iter().map(|d| d.copies.max(1)).sum(),
         asking: asking(o),
     };
     // 数が同じなら作り直さない
@@ -659,7 +680,7 @@ fn render(window: &AppWindow, state: &State, notice: &str) {
         data.set_requests(ModelRc::new(VecModel::from_iter(state.orders.iter().map(request))));
     }
     data.set_request(state.current as i32);
-    data.set_waiting(state.orders.iter().map(|o| o.drafts.len() as i32).sum());
+    data.set_waiting(state.orders.iter().flat_map(|o| &o.drafts).map(|d| d.copies.max(1)).sum());
     let drafts = state.orders.get(state.current).map_or(&[][..], |o| &o.drafts);
     let groups = [REVIEW, ADD, CHANGE, DELETE].map(|g| group(drafts.iter().filter(|d| d.group() == g)));
     data.set_all_checked(
@@ -709,12 +730,17 @@ fn group<'a>(drafts: impl Iterator<Item = &'a Draft>) -> Group {
         let simple = r.iter().all(|d| d.split.debits.len() == 1 && d.split.credits.len() == 1);
         let names = [r[0].name.as_str(), r[0].was.map_or(r[0].name.as_str(), |w| w.0)];
         let cards = r.iter().map(|d| d.card()).collect();
-        (r[0].purse(), layout::bundle(names, r[0].reason, simple, cards, &amounts))
+        let unknown = r.iter().filter(|d| d.split.unknown()).count() as i32;
+        let bundle = layout::bundle(names, r[0].reason, simple, cards, &amounts);
+        Asking { purse: r[0].purse(), unknown, bundle }
     };
     rows.sort_by_key(|r| r.len() == 1);
-    let (parts, bundles) = layout::split(rows.iter_mut().map(bundle).collect());
+    let asks = rows.first().is_some_and(|r| r[0].group() == REVIEW);
+    let rows: Vec<_> = rows.iter_mut().map(bundle).collect();
+    let (parts, bundles) =
+        if asks { layout::split(rows) } else { (vec![], rows.into_iter().map(|a| a.bundle).collect()) };
     Group {
-        count: bundles.iter().map(|b| b.count).sum(),
+        count: bundles.iter().map(layout::count).sum(),
         twins: bundles.iter().filter(|b| b.face.need == Need::Twin).map(|b| b.count).sum(),
         parts: ModelRc::new(VecModel::from(parts)),
         all_checked: bundles.iter().all(|b| b.picked == b.count),

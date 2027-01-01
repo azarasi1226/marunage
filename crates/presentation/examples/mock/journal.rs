@@ -4,7 +4,7 @@ use presentation::ui::*;
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::{cell::RefCell, collections::BTreeSet, rc::Rc};
 
-type Row = (i32, &'static str, &'static str, &'static str, &'static str, i64, &'static str);
+type Row = (i32, &'static str, &'static str, &'static str, &'static str, i64);
 
 thread_local! {
     /// 直前に消した仕訳
@@ -12,20 +12,20 @@ thread_local! {
 }
 
 const ENTRIES: [Row; 14] = [
-    (14, "3/20", "携帯電話 3月分", "", "通信費 / 未払金", 4980, "AI"),
-    (13, "3/13", "電気代 3月分", "", "水道光熱費 / 普通預金", 6200, "AI"),
-    (12, "3/10", "カード引き落とし", "", "未払金 / 普通預金", 4980, "AI"),
-    (11, "2/29", "専従者給与 2月分", "", "専従者給与 / 普通預金", 50_000, "本人"),
-    (10, "2/27", "家賃 2月分", "みどり不動産", "地代家賃 / 普通預金", 80_000, "AI"),
-    (9, "2/25", "売上 1月分", "あおば商事", "普通預金 359160 + 事業主貸 40840 / 売上", 400_000, "本人"),
-    (8, "2/20", "携帯電話 2月分", "", "通信費 / 未払金", 4980, "AI"),
-    (7, "2/13", "電気代 2月分", "", "水道光熱費 / 普通預金", 6900, "AI"),
-    (6, "2/10", "カード引き落とし", "", "未払金 / 普通預金", 18_000, "AI"),
-    (5, "1/31", "専従者給与 1月分", "", "専従者給与 / 普通預金", 50_000, "本人"),
-    (4, "1/27", "家賃 1月分", "みどり不動産", "地代家賃 / 普通預金", 80_000, "AI"),
-    (3, "1/25", "売上 12月分", "あおば商事", "普通預金 359160 + 事業主貸 40840 / 売上", 400_000, "本人"),
-    (2, "1/20", "携帯電話 1月分", "", "通信費 / 未払金", 4980, "AI"),
-    (1, "1/13", "電気代 1月分", "", "水道光熱費 / 普通預金", 6400, "AI"),
+    (14, "3/20", "携帯電話 3月分", "", "通信費 / 未払金", 4980),
+    (13, "3/13", "電気代 3月分", "", "水道光熱費 / 普通預金", 6200),
+    (12, "3/10", "カード引き落とし", "", "未払金 / 普通預金", 4980),
+    (11, "2/29", "専従者給与 2月分", "", "専従者給与 / 普通預金", 50_000),
+    (10, "2/27", "家賃 2月分", "みどり不動産", "地代家賃 / 普通預金", 80_000),
+    (9, "2/25", "売上 1月分", "あおば商事", "普通預金 359160 + 事業主貸 40840 / 売上", 400_000),
+    (8, "2/20", "携帯電話 2月分", "", "通信費 / 未払金", 4980),
+    (7, "2/13", "電気代 2月分", "", "水道光熱費 / 普通預金", 6900),
+    (6, "2/10", "カード引き落とし", "", "未払金 / 普通預金", 18_000),
+    (5, "1/31", "専従者給与 1月分", "", "専従者給与 / 普通預金", 50_000),
+    (4, "1/27", "家賃 1月分", "みどり不動産", "地代家賃 / 普通預金", 80_000),
+    (3, "1/25", "売上 12月分", "あおば商事", "普通預金 359160 + 事業主貸 40840 / 売上", 400_000),
+    (2, "1/20", "携帯電話 1月分", "", "通信費 / 未払金", 4980),
+    (1, "1/13", "電気代 1月分", "", "水道光熱費 / 普通預金", 6400),
 ];
 
 /// 2027年の貸借対照表から、事業主貸を除いて移した残高
@@ -127,15 +127,15 @@ pub fn wire(window: &AppWindow, selected: i32) -> impl Fn(i32) + use<> {
         e.accounts = split.line().into();
         e.amount = yen(split.total()).into();
     };
-    let sample = |&(no, date, summary, partner, accounts, amount, by): &(i32, &str, &str, &str, &str, i64, &str)| {
-        let made = if by == "本人" { "本人が入力" } else { "下書きを本人が承認" };
-        let first = version("1版 作成".into(), &format!("{date} 21:04  {made}"), String::new());
+    let sample = |year: i32, &(no, date, summary, partner, accounts, amount): &(i32, &str, &str, &str, &str, i64)| {
+        let (month, day) = month_day(date).expect("見本の日付");
+        let made = format!("{year}-{month:02}-{day:02} 21:04");
+        let first = version("1版 作成".into(), &made, String::new());
         let mut e = Entry {
             no,
             date: date.into(),
             summary: summary.into(),
             partner: partner.into(),
-            by: by.into(),
             history: ModelRc::new(VecModel::from(vec![first])),
             ..Default::default()
         };
@@ -144,28 +144,20 @@ pub fn wire(window: &AppWindow, selected: i32) -> impl Fn(i32) + use<> {
     };
     let entries = Rc::new(VecModel::from_iter(
         [
-            (51, "6/30", "生活費", "", "事業主貸 / 普通預金", 200_000, "本人"),
-            (
-                50,
-                "6/30",
-                "デザイン 6月分",
-                "つきみデザイン",
-                "外注工賃 50000 + 支払手数料 440 / 普通預金",
-                50_440,
-                "AI",
-            ),
-            (49, "6/27", "家賃 6月分", "みどり不動産", "地代家賃 / 普通預金", 80_000, "AI"),
-            (48, "6/25", "売上 5月分", "あおば商事", "普通預金 359160 + 事業主貸 40840 / 売上", 400_000, "本人"),
-            (47, "6/20", "携帯電話 6月分", "", "通信費 / 未払金", 4980, "AI"),
-            (52, "6/15", "カード引き落とし", "", "未払金 / 普通預金", 25_000, "AI"),
-            (46, "6/13", "電気代 6月分", "", "水道光熱費 / 普通預金", 5200, "AI"),
-            (45, "6/10", "SUICA", "", "旅費交通費 / 未払金", 5000, "AI"),
-            (44, "6/10", "SUICA", "", "旅費交通費 / 未払金", 5000, "本人"),
-            (43, "6/9", "プリンターのインク", "", "消耗品費 / 未払金", 3480, "AI"),
-            (42, "6/8", "駐車場", "", "旅費交通費 / 未払金", 3000, "本人"),
+            (51, "6/30", "生活費", "", "事業主貸 / 普通預金", 200_000),
+            (50, "6/30", "デザイン 6月分", "つきみデザイン", "外注工賃 50000 + 支払手数料 440 / 普通預金", 50_440),
+            (49, "6/27", "家賃 6月分", "みどり不動産", "地代家賃 / 普通預金", 80_000),
+            (48, "6/25", "売上 5月分", "あおば商事", "普通預金 359160 + 事業主貸 40840 / 売上", 400_000),
+            (47, "6/20", "携帯電話 6月分", "", "通信費 / 未払金", 4980),
+            (52, "6/15", "カード引き落とし", "", "未払金 / 普通預金", 25_000),
+            (46, "6/13", "電気代 6月分", "", "水道光熱費 / 普通預金", 5200),
+            (45, "6/10", "SUICA", "", "旅費交通費 / 未払金", 5000),
+            (44, "6/10", "SUICA", "", "旅費交通費 / 未払金", 5000),
+            (43, "6/9", "プリンターのインク", "", "消耗品費 / 未払金", 3480),
+            (42, "6/8", "駐車場", "", "旅費交通費 / 未払金", 3000),
         ]
         .iter()
-        .map(sample),
+        .map(|e| sample(2027, e)),
     ));
     // 自動の行。普段は一覧に出さない
     let auto = |no, date: &str, summary: &str, note: &str, kind, accounts: &str, amount| {
@@ -207,7 +199,7 @@ pub fn wire(window: &AppWindow, selected: i32) -> impl Fn(i32) + use<> {
     let next = {
         let shares = vec![share(-1, "地代家賃", 160_000), share(-2, "水道光熱費", 19_500)];
         let opening = auto(-3, "1/1", "前の年からの繰り越し", "", Auto::CarryOver, OPENING, 0);
-        let human: Vec<_> = ENTRIES.iter().map(sample).collect();
+        let human: Vec<_> = ENTRIES.iter().map(|e| sample(2028, e)).collect();
         let all: Vec<_> = human.iter().chain(&shares).cloned().collect();
         Year { books: Books::sum(window, &opening, &all), human: RefCell::new(human), shares, opening }
     };
@@ -347,8 +339,7 @@ pub fn wire(window: &AppWindow, selected: i32) -> impl Fn(i32) + use<> {
         let mut history: Vec<_> = e.history.iter().collect();
         let notice = if index < 0 {
             e.no = list.iter().map(|o| o.no).max().unwrap_or(0) + 1;
-            e.by = "本人".into();
-            history = vec![version("1版 作成".into(), "1/10 11:20  本人が入力", String::new())];
+            history = vec![version("1版 作成".into(), "2028-01-10 11:20", String::new())];
             "登録"
         } else {
             let old = list.row_data(index as usize).expect("開いている行");
@@ -356,7 +347,7 @@ pub fn wire(window: &AppWindow, selected: i32) -> impl Fn(i32) + use<> {
             if history.len() == 1 {
                 history[0].detail = detail(&old).into();
             }
-            history.push(version(format!("{}版 変更", history.len() + 1), "1/10 11:20  本人が変更", detail(&e)));
+            history.push(version(format!("{}版 変更", history.len() + 1), "2028-01-10 11:20", detail(&e)));
             "変更"
         };
         e.history = ModelRc::new(VecModel::from(history));

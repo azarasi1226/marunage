@@ -26,7 +26,7 @@ export enum Auto {
     folded,
 }
 // 仕訳。rev=見ている版
-export struct Entry { no: int, rev: int, date: string, summary: string, partner: string, debits: [Leg], credits: [Leg], accounts: string, amount: string, by: string, history: [Version], auto: Auto }
+export struct Entry { no: int, rev: int, date: string, summary: string, partner: string, debits: [Leg], credits: [Leg], accounts: string, amount: string, history: [Version], auto: Auto }
 
 export global JournalData {
     in-out property <bool> blank; // 開始残高も仕訳も、まだ1件もないか

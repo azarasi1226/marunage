@@ -133,18 +133,37 @@ pub fn wire(window: &AppWindow, review: &Rc<Review>) {
 /// 表記ゆれと二重登録、除外済み
 fn wire_pairs(window: &AppWindow) {
     let data = window.global::<MistakeData>();
-    let act = |typo: bool, text: &'static str| {
+    let act = |typo: bool, keep: bool| {
         let weak = window.as_weak();
         move |i: i32| {
             let window = weak.unwrap();
             let data = window.global::<MistakeData>();
+            let whole = |t: &Typo, s: &str| format!("{}{s}{}", t.head, t.tail);
+            let text = if typo {
+                data.get_typos().row_data(i as usize).map(|t| {
+                    let (was, now) = (whole(&t, &t.was), whole(&t, &t.now));
+                    if keep {
+                        format!("「{was}」と「{now}」を除外しました")
+                    } else {
+                        format!("{}件を「{now}」にそろえました", t.few)
+                    }
+                })
+            } else {
+                data.get_doubles().row_data(i as usize).map(|d| {
+                    let name = d.entries.row_data(0).map(|e| e.name).unwrap_or_default();
+                    if keep {
+                        format!("{}件を除外しました", d.entries.row_count())
+                    } else {
+                        format!("「{name}」を消しました")
+                    }
+                })
+            };
             remember(&window);
-            if text.starts_with("除外") {
+            if keep {
                 let pair = if typo {
-                    data.get_typos().row_data(i as usize).map(|t| {
-                        let whole = |s: &str| format!("{}{s}{}", t.head, t.tail);
-                        kept(0, format!("{} と {}", whole(&t.was), whole(&t.now)), "")
-                    })
+                    data.get_typos()
+                        .row_data(i as usize)
+                        .map(|t| kept(0, format!("{} と {}", whole(&t, &t.was), whole(&t, &t.now)), ""))
                 } else {
                     let twins = data.get_doubles().row_data(i as usize).map(|d| d.entries);
                     twins.and_then(|e| {
@@ -162,14 +181,14 @@ fn wire_pairs(window: &AppWindow) {
             } else {
                 data.set_doubles(without(&data.get_doubles(), i));
             }
-            told(&window, text.into());
+            told(&window, text.unwrap_or_default());
         }
     };
-    data.on_align_typo(act(true, "1件をそろえました"));
-    data.on_keep_typo(act(true, "除外しました"));
-    let remove = act(false, "1件を消しました");
+    data.on_align_typo(act(true, false));
+    data.on_keep_typo(act(true, true));
+    let remove = act(false, false);
     data.on_remove_double(move |i, _| remove(i));
-    data.on_keep_double(act(false, "除外しました"));
+    data.on_keep_double(act(false, true));
     let weak = window.as_weak();
     window.global::<ToastData>().on_undo(move || {
         let window = weak.unwrap();
@@ -213,7 +232,7 @@ fn wire_pairs(window: &AppWindow) {
             data.set_rules(ModelRc::new(VecModel::from(all)));
         }
         data.set_kept(without(&data.get_kept(), i));
-        told(&window, format!("「{name}」を、要確認に戻しました"));
+        told(&window, "要確認に戻しました".into());
     });
 }
 
@@ -229,7 +248,7 @@ fn wire_months(window: &AppWindow, review: &Rc<Review>) {
                 for o in &mut s.orders {
                     o.drafts.retain(|d| d.need != Need::Amount || !d.is(&rule.name, month));
                 }
-                // 本人が入れた金額なので、承認を待たずに帳簿へ入れる
+                // ユーザーが入れた金額なので、承認を待たずに帳簿へ入れる
                 if let Some(amount) = new {
                     let mut draft = spread(&rule.name, &rule.accounts, "", 1, 28, amount, 0);
                     draft[0].date = format!("{:02}-28", month + 1);

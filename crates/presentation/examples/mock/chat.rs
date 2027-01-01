@@ -42,7 +42,7 @@ pub fn turn(window: &AppWindow, other: &mut Talks) {
 }
 
 /// 決まった返事を、少しずつ出す
-pub fn wire(window: &AppWindow, gas: i32, card: i32) {
+pub fn wire(window: &AppWindow, gas: i32) {
     let data = window.global::<ChatData>();
     let me = |text: &str| Message { kind: 0, text: text.into(), ..Default::default() };
     let answer = |text: &str| Message { kind: 1, text: text.into(), ..Default::default() };
@@ -52,20 +52,12 @@ pub fn wire(window: &AppWindow, gas: i32, card: i32) {
     let logs = [
         vec![
             me("1〜12月のガス代を入れて"),
-            step("明細を検索", "「ガス」 2027年  12件"),
-            step("過去の仕訳を確認", "去年は水道光熱費 / 普通預金"),
-            step("下書きを作成", "12件  58,820円"),
-            answer("1〜12月のガス代を、12件の下書きにしました。科目は去年と同じ水道光熱費です。"),
+            step("仕訳を検索", "2026年  「ガス」"),
+            step("抜けを確認", "2027年"),
             link(gas),
+            answer("1〜12月のガス代を、12件の下書きにしました。科目は去年と同じ水道光熱費です。"),
         ],
-        vec![
-            me("カード明細を仕分けて"),
-            step("明細を読む", "card_2027.csv  84件"),
-            step("過去の仕訳を確認", "同じ店の科目を調べる"),
-            step("下書きを作成", "92件"),
-            answer("カード明細を下書きにしました。科目が分からないものなど、10件は確認してください。"),
-            link(card),
-        ],
+        vec![me("携帯電話の抜けはない?"), step("抜けを確認", "2027年"), answer("携帯電話の抜けはありません。")],
         vec![
             me("今年の経費はいくら?"),
             step("帳簿を集計", "2027年の経費"),
@@ -80,9 +72,9 @@ pub fn wire(window: &AppWindow, gas: i32, card: i32) {
         ..Default::default()
     };
     let chats = Rc::new(VecModel::from(vec![
-        chat("1〜12月のガス代", "1/10"),
-        chat("カード明細の仕分け", "1/10"),
-        chat("今年の経費", "1/8"),
+        chat("1〜12月のガス代を入れて", "1/10"),
+        chat("携帯電話の抜けはない?", "1/10"),
+        chat("今年の経費はいくら?", "1/8"),
     ]));
     let saved = logs.map(|l| Rc::new(VecModel::from(l))).to_vec();
     let logs = CHATS.with(Rc::clone);
@@ -120,8 +112,8 @@ pub fn wire(window: &AppWindow, gas: i32, card: i32) {
             *tick.borrow_mut() += 1;
             let step = |text: &str, detail: &str| rows.push(Message { kind: 2, text: text.into(), detail: detail.into(), ..Default::default() });
             match *tick.borrow() {
-                20 => step("明細を検索", "見本の動き"),
-                45 => step("過去の仕訳を確認", "見本の動き"),
+                20 => step("仕訳を検索", "見本の動き"),
+                45 => step("抜けを確認", "見本の動き"),
                 70 => rows.push(Message { kind: 1, ..Default::default() }),
                 n if n > 70 => {
                     let shown = ((n - 70) * 2).min(answer.len());

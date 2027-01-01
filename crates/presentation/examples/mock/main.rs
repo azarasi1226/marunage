@@ -61,7 +61,7 @@ fn main() -> Result<(), slint::PlatformError> {
         state.add("領収書 5枚", "Claude  1/10 10:15", review::papers());
         state.orders.swap_remove(0);
     }
-    chat::wire(&window, state.orders[1].id, state.orders[0].id);
+    chat::wire(&window, state.orders[1].id);
     if arg(7, 1) != 1 {
         window.global::<AiData>().set_chosen(-1);
     }

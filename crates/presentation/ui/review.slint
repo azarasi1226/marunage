@@ -556,11 +556,11 @@ component CardView inherits Rectangle {
             Rectangle { vertical-stretch: 1; }
             if root.card.kind == 3 || root.special || root.card.own: HorizontalLayout {
                 spacing: 6px;
+                if root.card.need != Need.fix && root.card.need != Need.copies: Button { text: root.many ? "まとめて却下" : "却下"; needed: root.special; horizontal-stretch: 1; clicked => { if root.many { ReviewData.reject-bundle(root.card.id); } else { ReviewData.reject(root.card.id); } } }
                 if root.card.need == Need.twin: Button { text: "別の支払い"; needed: true; horizontal-stretch: 1; clicked => { if root.many { ReviewData.settle-bundle(root.card.id); } else { ReviewData.settle(root.card.id); } } }
                 if root.card.need == Need.fix: Button { text: "直す"; needed: true; horizontal-stretch: 1; clicked => { root.press(); } }
                 if root.card.need == Need.copies: Button { text: "1枚だけ入れる"; needed: true; horizontal-stretch: 1; clicked => { ReviewData.keep-one(root.card.id); } }
                 if root.card.need == Need.copies: Button { text: root.card.copies + "枚とも入れる"; needed: true; horizontal-stretch: 1; clicked => { ReviewData.keep-copies(root.card.id); } }
-                if root.card.need != Need.fix && root.card.need != Need.copies: Button { text: root.many ? "まとめて却下" : "却下"; needed: root.special; horizontal-stretch: 1; clicked => { if root.many { ReviewData.reject-bundle(root.card.id); } else { ReviewData.reject(root.card.id); } } }
             }
         }
         if root.special && !root.editing: Reason { x: 1.5px; y: 1.5px; width: parent.width - 3px; card: root.card; pad: root.inside ? 15px : 19px; }

@@ -162,8 +162,8 @@ export component MistakePage inherits VerticalLayout {
                         Spelling { head: t.head; body: t.was; tail: t.tail; count: t.few; ink: Theme.remove; fill: Theme.remove-bg; }
                         Spelling { head: t.head; body: t.now; tail: t.tail; count: t.many; ink: Theme.add; fill: Theme.add-bg; }
                     }
-                    Center { Main { text: "下にそろえる"; clicked => { MistakeData.align-typo(i); } } }
                     Center { Quiet { text: "このままでいい"; clicked => { MistakeData.keep-typo(i); } } }
+                    Center { Main { text: "下にそろえる"; clicked => { MistakeData.align-typo(i); } } }
                 }
             }
             if !root.list && MistakeData.doubles.length > 0: VerticalLayout {
@@ -184,8 +184,8 @@ export component MistakePage inherits VerticalLayout {
                     }
                     Sub { text: d.entries[0].accounts; min-width: 0px; }
                     Label { text: d.entries[0].amount; horizontal-alignment: right; }
-                    Center { for e[n] in d.entries: Center { height: 38px; Main { text: "この仕訳を消す"; clicked => { MistakeData.remove-double(i, n); } } } }
                     Center { Quiet { text: "このままでいい"; clicked => { MistakeData.keep-double(i); } } }
+                    Center { for e[n] in d.entries: Center { height: 38px; Main { text: "この仕訳を消す"; clicked => { MistakeData.remove-double(i, n); } } } }
                 }
             }
             if !root.list && MistakeData.rules.length > 0: VerticalLayout {
@@ -305,9 +305,9 @@ export component MistakePage inherits VerticalLayout {
                                         padding-bottom: 10px;
                                         spacing: 6px;
                                         if root.month < 0: Center { Button { text: "この行を出さない"; clicked => { root.picked = -1; MistakeData.hide-rule(i); } } }
-                                        if root.month >= 0: Center { Button { text: "仕訳を入れる"; primary: true; init => { self.focus(); } clicked => { MistakeData.place = scroll.content-y; root.enter(i, root.month); } } }
-                                        if root.month >= 0 && !form.excused: Center { Quiet { width: 92px; text: "この月はなし"; clicked => { root.picked = -1; MistakeData.skip-month(i, root.month); } } }
                                         if form.excused: Center { Quiet { width: 92px; text: "抜けに戻す"; clicked => { root.picked = -1; MistakeData.resume-month(i, root.month); } } }
+                                        if root.month >= 0 && !form.excused: Center { Quiet { width: 92px; text: "この月はなし"; clicked => { root.picked = -1; MistakeData.skip-month(i, root.month); } } }
+                                        if root.month >= 0: Center { Button { text: "仕訳を入れる"; primary: true; init => { self.focus(); } clicked => { MistakeData.place = scroll.content-y; root.enter(i, root.month); } } }
                                         Rectangle { horizontal-stretch: 1; }
                                     }
                                 }

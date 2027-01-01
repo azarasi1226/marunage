@@ -316,11 +316,11 @@ export component AppWindow inherits Window {
         if root.chatting && root.page != Page.settings: ChatPanel { width: 340px; close => { root.chat = false; root.peeking = false; } connect => { root.open-ai(); } }
         if !root.chatting && root.page != Page.settings: ChatEdge { clicked => { root.chat = true; root.peeking = true; } }
     }
-    // 承認待ちの下の帯にかからない高さ。どの画面でも同じ所に出す
+    // どの画面でも、一番下の真ん中に出す。承認待ちでは、下の帯のチェックとボタンの間に入る
     if ToastData.text != "": toast := Toast {
         room: root.room - 40px;
         x: 217px + (root.room - self.width) / 2;
-        y: root.height - self.height - 82px;
+        y: root.height - self.height - 12px;
     }
     if root.tip != "": Tip {
         x: 212px;

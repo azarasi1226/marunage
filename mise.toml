@@ -10,7 +10,12 @@ run = ["cargo test", "python3 tools/test_schema.py", "python3 tools/test_domain.
 
 [tasks.lint]
 description = "整形と警告の確認"
-run = ["cargo fmt --check", "cargo clippy --all-targets -- -D warnings"]
+run = [
+  "cargo fmt --check",
+  "cargo clippy --all-targets -- -D warnings",
+  # 画面はLinux向けに組み立てられないので、Windows向けで見る
+  "cargo xwin clippy --release --target x86_64-pc-windows-msvc -p presentation -p bootstrap --all-targets -- -D warnings",
+]
 
 [tasks.build]
 description = "Windows用のexeを作る"

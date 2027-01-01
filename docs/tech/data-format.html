@@ -26,8 +26,8 @@
 <li><strong>仕訳の行:</strong> 版ごとの科目と金額。科目名は登録したときのものも残す。一覧には今の名前、履歴には登録したときの名前を出す。</li>
 </ul>
 
-<h2>変更案</h2>
-<p>AIへの1回の依頼が1つの変更案になる。画面は<a href="../features/review.html">承認待ち</a>を参照。</p>
+<h2>承認待ちタブと下書き</h2>
+<p>AIに1回頼むごとに、承認待ちタブ(<code>change_sets</code>)が1つできる。画面は<a href="../features/review.html">承認待ち</a>を参照。</p>
 <div class="scroll"><table><thead><tr><th>種類</th><th>下書きに持つもの</th><th>承認すると</th></tr></thead><tbody>
 <tr><td>追加 <code>create</code></td><td>新しい仕訳の内容</td><td>新しい番号の仕訳ができる</td></tr>
 <tr><td>変更 <code>update</code></td><td>仕訳番号、見たときの版、変更後の内容</td><td>同じ番号に新しい版が付く</td></tr>
@@ -41,7 +41,7 @@
 
 <h2>そのほか</h2>
 <div class="scroll"><table><thead><tr><th>もの</th><th>残すもの</th></tr></thead><tbody>
-<tr><td>チャット</td><td><code>chats</code>と<code>chat_messages</code>。言葉は足すだけで、消すときはチャットごと。AIが下書きを出すと、その変更案の番号も残す</td></tr>
+<tr><td>チャット</td><td><code>chats</code>と<code>chat_messages</code>。言葉は足すだけで、消すときはチャットごと。AIが下書きを出すと、その承認待ちタブの番号も残す</td></tr>
 <tr><td>繰り越し</td><td>締めたときの残高だけ。締めていない年は、毎回計算する</td></tr>
 <tr><td>売上原価</td><td>年末の在庫の金額だけ</td></tr>
 <tr><td>家事按分</td><td>年ごとの割合だけ</td></tr>

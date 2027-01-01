@@ -1,6 +1,6 @@
 // 左のメニュー。ページを足すときは、ここに1行足す
 const MENU = [
-  ["", [["index", "コンセプト"], ["features", "機能の一覧"], ["ideas", "アイデア・TODO"]]],
+  ["", [["index", "コンセプト"], ["features", "機能の一覧"], ["language", "ユビキタス言語"], ["ideas", "アイデア・TODO"]]],
   ["マーケティング", [["marketing/plan", "売り方"], ["marketing/characters", "キャラクター"], ["marketing/comic", "漫画の描き方"], ["marketing/rivals", "ほかのソフトとの比較"]]],
   ["機能", [
     ["features/basics", "画面の基本"],

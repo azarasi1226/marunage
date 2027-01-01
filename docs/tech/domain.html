@@ -17,7 +17,7 @@ td ul{margin:0;padding-left:1.2em}
 <h2>集約の決まり</h2>
 <div class="scroll"><table><thead><tr><th>集約</th><th>決まり</th></tr></thead><tbody>
 <tr><td>仕訳<br><code>Entry</code></td><td><ul><li>借方と貸方の両方があり、合計が同じ</li><li>同じ科目が借方と貸方の両方にない</li><li>摘要がある</li><li>直すときも消すときも、上書きせずに新しい版(<code>Revision</code>)を足す</li><li>見ていた版が最新でなければ直せない</li><li>元に戻せるのは、消した仕訳だけ</li></ul></td></tr>
-<tr><td>下書き<br><code>Draft</code></td><td><ul><li>理由がある。まとまり(<code>NewDraftSet</code>)には、題名と1件以上の案(<code>NewDraft</code>)がある</li><li>科目や金額が空欄でも、貸借が合わなくてもよい。承認するときに、仕訳の決まりを満たす</li><li>案のあとに元の仕訳が変わっていれば、承認できない</li><li>年を1つ持つ。日付の年で決まり、日付がなければまとまりの年になる</li><li>締めた年の案は出せない。日付を直して、締めた年に移すこともできない</li><li>同じ仕訳への案は、一度に1つだけ承認できる</li><li>事業主貸と事業主借だけの案は、個人のお金どうしなので承認できない</li><li>同じ支払いがもう帳簿にありそうなら、二重ではないと決めるまで承認できない。<a href="../features/import.html#twins">見つけ方</a></li></ul></td></tr>
+<tr><td>下書き<br><code>Draft</code></td><td><ul><li>理由がある。承認待ちタブ(<code>NewDraftSet</code>)には、題名と1件以上の下書き(<code>NewDraft</code>)がある</li><li>科目や金額が空欄でも、貸借が合わなくてもよい。承認するときに、仕訳の決まりを満たす</li><li>下書きのあとに元の仕訳が変わっていれば、承認できない</li><li>年を1つ持つ。日付の年で決まり、日付がなければ承認待ちタブの年になる</li><li>締めた年の下書きは作れない。日付を直して、締めた年に移すこともできない</li><li>同じ仕訳への下書きは、一度に1つだけ承認できる</li><li>事業主貸と事業主借だけの下書きは、個人のお金どうしなので承認できない</li><li>同じ支払いがもう帳簿にありそうなら、二重ではないと決めるまで承認できない。<a href="../features/import.html#twins">見つけ方</a></li></ul></td></tr>
 <tr><td>勘定科目<br><code>Account</code></td><td><ul><li>同じ名前の科目はない</li><li>資本の科目は足せない</li><li>消せるのは、自分で足した科目だけ。仕訳や下書きで使っていれば消せない</li><li>はじめからある科目は、変えられるのは、選ぶときに出すかだけ</li><li>事業主貸、事業主借、元入金、期首と期末の商品棚卸高は、どれも変えられない</li><li>計算に使う科目は、名前ではなく、はじめからある科目の印で見分ける。名前で探すのは、AIが答えた科目だけ</li><li>支払い方法としてはじめに並べるのは、現金、預金(定期預金を除く)、未払金の行に載る科目と、用紙の行に入れずに自分で足した資産と負債の科目</li></ul></td></tr>
 <tr><td>開始残高<br><code>OpeningBalance</code></td><td><ul><li>帳簿に1つだけ</li><li>入れるのは資産と負債だけ。同じ科目は1つ</li><li>元入金は、資産と負債の差額</li></ul></td></tr>
 <tr><td>家事按分<br><code>Ratio</code></td><td><ul><li>費用の科目だけ</li><li>決めていない年は、前の年の割合を使う</li></ul></td></tr>
@@ -39,7 +39,7 @@ td ul{margin:0;padding-left:1.2em}
 <tr><td>科目の名前 <code>AccountName</code></td><td>空でない。30文字まで。空白、/、+ を含まない</td></tr>
 <tr><td>摘要 <code>Summary</code></td><td>空でない。100文字まで。改行や見えない文字は空白にする</td></tr>
 <tr><td>取引先 <code>Partner</code></td><td>なくてもよい。100文字まで。改行などは摘要と同じ</td></tr>
-<tr><td>題名 <code>Title</code></td><td>下書きのまとまりと、チャットの名前。空でない。100文字まで。改行などは摘要と同じ</td></tr>
+<tr><td>題名 <code>Title</code></td><td>承認待ちタブと、チャットの名前。空でない。100文字まで。改行などは摘要と同じ</td></tr>
 <tr><td>理由 <code>Reason</code></td><td>下書きを出した理由や、直した理由。500文字まで。改行などは摘要と同じ</td></tr>
 <tr><td>割合 <code>BusinessRatio</code></td><td>0%から100%まで、0.01%きざみ</td></tr>
 <tr><td>借方か貸方 <code>Side</code></td><td>借方、貸方</td></tr>

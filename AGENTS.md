@@ -5,6 +5,7 @@
 ## 先に読むもの
 
 - `docs/index.html`: 何を大切にし、何を作らないか
+- `docs/language.html`: ユビキタス言語。ここにある言葉で書く
 - `docs/tech/architecture.html`: フォルダと、コードの置き場所の規則
 - `docs/features/`: 機能ごとの仕様。直す機能のページを読む
 

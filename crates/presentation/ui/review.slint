@@ -421,8 +421,8 @@ component CardView inherits Rectangle {
                 if root.card.need != Need.amount || root.many: Rectangle { horizontal-stretch: 1; }
                 if root.card.need == Need.amount && !root.many: Center { horizontal-stretch: 1; AmountEdit { height: 32px; needed: true; horizontal-alignment: left; placeholder-text: "金額を入れる"; property <bool> focused: self.has-focus; changed focused => { if !self.focused { Data.keep-typed(); } } typed(t) => { ReviewData.type-amount(root.card.id, t); } accepted(t) => { ReviewData.fill(root.card.id, t); } } }
                 if root.card.paper: Center { PaperButton { clicked => { ReviewData.open-paper(root.card.id); } } }
-                // 科目が分からないことは、選ぶ欄で分かる
-                if !root.ready && root.card.need != Need.account: Text { text: root.card.alert; color: root.ink; font-weight: 700; font-size: 14px; vertical-alignment: center; }
+                // 科目や金額が分からないことは、入れる欄で分かる
+                if !root.ready && root.card.need != Need.account && root.card.need != Need.amount: Text { text: root.card.alert; color: root.ink; font-weight: 700; font-size: 14px; vertical-alignment: center; }
             }
             if root.many: HorizontalLayout {
                 height: 28px;

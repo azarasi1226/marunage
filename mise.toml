@@ -32,6 +32,13 @@ run = [
   "target/x86_64-pc-windows-msvc/release/examples/mock.exe",
 ]
 
+[tasks.shots]
+description = "ドキュメントに載せる画面の画像を撮り直す(データは架空)"
+run = [
+  "cargo xwin build --release --target x86_64-pc-windows-msvc -p presentation --example mock",
+  "python3 tools/shots.py",
+]
+
 [tasks.live]
 description = "モックを開いたまま、画面ファイルの変更をその場で映す"
 run = "python3 tools/live.py"

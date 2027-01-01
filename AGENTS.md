@@ -34,6 +34,7 @@ mise run build   # Windows用のexe
 - HTMLで、短く書く。ページを足したら `docs/menu.js` に1行足す。
 - 機能を変えたら、同じコミットで `docs/features/` のページと `docs/features.html` も直す。
 - `crates/domain` を変えたら `docs/tech/domain.html` も直す。
+- 画面の見た目を変えたら `mise run shots` で、ドキュメントの画像を撮り直す。
 - `migrations` を変えたら `mise run docs` でER図を作り直す。
 
 ## サイト

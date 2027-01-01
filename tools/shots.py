@@ -18,6 +18,7 @@ SHOTS = [
     ("journal-search", "1 0 0 0 -1 1 search=旅費交通費　SUICA", "217 0 974 230"),
     ("journal-month", "1 0 0 0 -1 1 0 1 0 1 click=880,28", "650 0 541 200"),
     ("journal-account", "1 0 0 0 -1 1 click=1010,28", "630 0 610 370"),
+    ("journal-new", "1 0 0 0 -1 1 click=1127,28", "217 0 974 300"),
     ("journal-edit", "1 0 0 0 2 1", "217 152 974 372"),
     ("journal-auto", "1 0 0 0 -1 1 click=400,130", "217 70 974 190"),
     ("journal-carry", "1 0 0 0 -1 1 0 1 0 1 wheel=-3000 wheel=-3000", "217 560 974 220"),

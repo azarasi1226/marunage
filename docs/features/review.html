@@ -29,7 +29,7 @@
 <p><strong>赤い所を片付けると、承認できるようになる。</strong>済んだカードは、下の「追加」か「変更」に移る。</p>
 <p>上から、次の3つに分けて並べる。当てはまるカードがない所は出さない。</p>
 <div class="scroll"><table><thead><tr><th>分け方</th><th>入るもの</th><th>すること</th></tr></thead><tbody>
-<tr><td>1. 一番上<br>(小見出しなし)</td><td><a href="#twins">二重かも？</a>と、<a href="#rare">めったに出ないもの</a></td><td>カードの赤い所を片付ける</td></tr>
+<tr><td>1. 一番上<br>(小見出しなし)</td><td><a href="#twins">二重かも？</a>、<a href="#stale">仕訳が変わっている</a>、<a href="#rare">めったに出ないもの</a></td><td>カードの赤い所を片付ける</td></tr>
 <tr><td>2. 事業のお金</td><td>事業の現金、口座、カードのもので、<a href="#unknown">科目がない</a></td><td>仕事のものは科目を選ぶ。私用のものは「事業主貸」(入金なら「事業主借」)を選ぶ</td></tr>
 <tr><td>3. 個人のお金</td><td>個人の財布、口座、カードのもので、<a href="#unknown">科目がない</a></td><td>仕事のものは科目を選ぶ。私用のものは却下する</td></tr>
 </tbody></table></div>
@@ -71,8 +71,11 @@
 <tr><td>金額、日付、摘要がない</td><td><img src="images/need-all.png" alt="足りない所が赤い枠のカード"></td><td>赤い枠に入れる。領収書の字が読めないときなど</td></tr>
 <tr><td>借方と貸方が合わない</td><td><img src="images/need-gap.png" alt="差の金額を帯に出したカード"></td><td>「直す」を押して、金額を直す</td></tr>
 <tr><td><span id="alien">事業と関係ないお金</span></td><td><img src="images/need-alien.png" alt="却下だけのカード"></td><td>却下する。個人の口座どうしで移したお金など、帳簿に入れなくてよいもの</td></tr>
-<tr><td><span id="stale">仕訳が変わっている</span></td><td><img src="images/need-stale.png" alt="却下だけのカード"></td><td>却下する。下書きができたあとに、元の仕訳を直したか消したもの。まだ要るなら、AIに頼み直す</td></tr>
 </tbody></table></div>
+
+<h3 id="stale">仕訳が変わっている</h3>
+<img class="shot" src="images/review-stale.png" alt="変わる前と後の2枚が並んだ、「仕訳が変わっている」のカード">
+<p>変更や削除の下書きができたあとに、ユーザーが元の仕訳を直したか消したもの。これもめったに出ない。却下する。まだ要るなら、何を変えようとしていたかを見て、AIに頼み直す。</p>
 
 <div class="idea"><b>これから作る</b>
 <ul>

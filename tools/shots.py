@@ -28,6 +28,7 @@ SHOTS = [
     ("review-need", "0 0 0 0 -1 1 0", "217 60 974 652"),
     ("review-purse", "0 0 0 0 -1 1 0 papers wheel=-250", "217 62 974 564"),
     ("review-twin", "0 0 0 0 -1 1 0 special", "253 431 446 250"),
+    ("review-stale", "0 0 0 0 -1 1 0 special", "253 134 902 285"),
     ("review-add", "0 0 0 0 -1 1 0 wheel=-656", "217 70 974 525"),
     ("review-change", "0 0 0 0 -1 1 2", "217 60 974 590"),
     ("review-delete", "0 0 0 0 -1 1 0 wheel=-3000", "217 365 974 335"),

@@ -26,7 +26,7 @@
 <li>取引先は、摘要の下に小さく出す。摘要も取引先も「SUICA」のように同じなら、2回は出さない。消えたわけではなく、行を開くと見える。</li>
 <li><a href="settings.html#ratio">家事按分</a>をする科目には、仕事で使う割合を出す。</li>
 <li>仕訳の番号は、日付の左に小さく出す。登録した順に付き、あとから変わらない。消した番号は使い回さない。自動の仕訳は空欄にする。</li>
-<li>プログラムが計算した行には「自動」の印を付ける。<a href="#auto">自動の仕訳</a>で説明する。</li>
+<li>プログラムが計算した行には「自動」か「仮」の印を付ける。<a href="#auto">自動の仕訳</a>で説明する。</li>
 <li><a href="closing.html">締めた年</a>は見るだけ。行は開かず、「仕訳を入れる」も押せない。</li>
 </ul>
 
@@ -122,17 +122,18 @@
 <h2 id="auto">自動の仕訳</h2>
 <img class="shot" src="images/journal-auto.png" alt="自動の仕訳の行を開いたところ">
 <p>プログラムが計算した仕訳も一覧に並べる。直すときは、元になっている数字を変える。行を押すと、変える画面へ移るボタンが出る。「仮」の繰り越しには、前の年を締めるボタンが出る。</p>
-<div class="scroll"><table><thead><tr><th>仕訳</th><th>日付</th><th>変える所</th></tr></thead><tbody>
-<tr><td>開始残高</td><td>使い始めの年の1月1日</td><td><a href="settings.html#opening">開始残高</a></td></tr>
-<tr><td>繰り越し</td><td>1月1日</td><td>前の年の仕訳。前の年を締めるまでは「仮」と出す</td></tr>
-<tr><td>家事按分</td><td>12月31日</td><td><a href="settings.html#ratio">家事按分</a>の割合</td></tr>
-<tr><td>在庫の振り替え</td><td>12月31日</td><td><a href="books.html#stock">年末の在庫</a></td></tr>
+<div class="scroll"><table><thead><tr><th>仕訳</th><th>日付</th><th>印</th><th>変える所</th></tr></thead><tbody>
+<tr><td>開始残高</td><td>使い始めの年の1月1日</td><td>なし</td><td><a href="settings.html#opening">開始残高</a></td></tr>
+<tr><td>繰り越し</td><td>1月1日</td><td>前の年を締めるまでは「仮」、締めたら「自動」</td><td>前の年の仕訳</td></tr>
+<tr><td>家事按分</td><td>12月31日</td><td>「自動」</td><td><a href="settings.html#ratio">家事按分</a>の割合</td></tr>
+<tr><td>在庫の振り替え</td><td>12月31日</td><td>「自動」</td><td><a href="books.html#stock">年末の在庫</a></td></tr>
 </tbody></table></div>
 <ul>
 <li>12月31日の分は一番上、1月1日の分は一番下に出す。</li>
 <li>12月31日の分は、1行にたたんでおく。押すと開く。1つもなければ、その行も出さない。</li>
 <li>家事按分には、「480,000円の65%」のように計算のもとを出す。</li>
-<li>開始残高はユーザーが入れた金額なので、「自動」の印は付けない。</li>
+<li>「仮」は、前の年の仕訳を直すと金額が変わるという意味。<a href="closing.html">前の年を締める</a>と、金額が固定される。</li>
+<li>開始残高はユーザーが入れた金額なので、印を付けない。</li>
 <li>ワード検索では出さない。月と科目で絞ったときは出す。</li>
 </ul>
 </main></body></html>

@@ -22,7 +22,6 @@ SHOTS = [
     ("journal-account", "1 0 0 0 -1 1 click=1010,28", "630 0 610 370"),
     ("journal-new", "1 0 0 0 -1 1 click=1127,28", "217 0 974 300"),
     ("journal-edit", "1 0 0 0 2 1", "217 152 974 372"),
-    ("journal-auto", "1 0 0 0 -1 1 click=400,130", "217 70 974 306"),
     ("auto-opening", "1 0 0 0 -1 1 wheel=-3000 wheel=-3000 click=400,720 wheel=-3000", "217 618 974 144"),
     ("auto-carry", "1 0 0 0 -1 1 0 1 0 1 wheel=-3000 wheel=-3000 click=400,720 wheel=-3000", "217 618 974 144"),
     ("auto-share", "1 0 0 0 -1 1 click=400,130 click=400,290", "217 262 974 114"),

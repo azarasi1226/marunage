@@ -54,7 +54,7 @@ fn main() -> Result<(), slint::PlatformError> {
         state.orders.swap_remove(0);
     }
     if shown("papers") {
-        state.add("領収書 4枚", "Claude  1/10 10:15", review::papers());
+        state.add("領収書 5枚", "Claude  1/10 10:15", review::papers());
         state.orders.swap_remove(0);
     }
     chat::wire(&window, state.orders[1].id, state.orders[0].id);

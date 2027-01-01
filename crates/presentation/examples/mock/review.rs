@@ -35,7 +35,9 @@ impl Draft {
         if self.need == Need::None { self.kind } else { REVIEW }
     }
     pub fn same_row(&self, other: &Self) -> bool {
-        let key = |d: &Self| (d.group(), d.name.clone(), d.need, d.split.line(), d.before.clone(), d.was.map(|w| w.0));
+        let key = |d: &Self| {
+            (d.group(), d.name.clone(), d.need, d.split.line(), d.before.clone(), d.was.map(|w| w.0), d.date.is_empty())
+        };
         key(self) == key(other)
     }
     pub fn card(&self) -> Card {
@@ -59,6 +61,8 @@ impl Draft {
                 _ => Found::default(),
             },
             paper: false,
+            no_amount: self.fills() && self.split.total() == 0,
+            no_date: self.fills() && self.date.is_empty(),
             own: self.purse().is_some_and(Purse::is_own),
             alert: self.alert.into(),
             name: self.name.as_str().into(),
@@ -91,6 +95,10 @@ impl Draft {
             (true, false) => Purse::OwnIn,
         })
     }
+    /// カードの上で入れるものか
+    fn fills(&self) -> bool {
+        [Need::Account, Need::Amount, Need::Date].contains(&self.need)
+    }
     pub fn is(&self, name: &str, month: usize) -> bool {
         self.name == name && self.date.starts_with(&format!("{:02}-", month + 1))
     }
@@ -107,7 +115,16 @@ impl Draft {
     }
     pub fn choose(&mut self, account: &str) {
         self.split.legs().filter(|l| l.0 == UNKNOWN).for_each(|l| l.0 = account.into());
-        self.settle();
+        self.advance();
+    }
+    /// 1か所入れたので、まだ足りなければ次を聞く
+    fn advance(&mut self) {
+        (self.need, self.alert) = match () {
+            () if self.split.unknown() => (Need::Account, "科目が不明"),
+            () if self.split.total() == 0 => (Need::Amount, "金額が不明"),
+            () if self.date.is_empty() => (Need::Date, "日付が不明"),
+            () => return self.settle(),
+        };
     }
 }
 
@@ -289,6 +306,7 @@ pub fn papers() -> Vec<Vec<Draft>> {
         asking(Need::Account, "科目が不明", one("みほん食堂", "科目が不明 / 未払金", "06-14", 2400)),
         asking(Need::Account, "科目が不明", one("みほん食堂", "科目が不明 / 事業主借", "06-12", 1200)),
         asking(Need::Account, "科目が不明", one("みほんカフェ", "科目が不明 / 事業主借", "06-18", 600)),
+        asking(Need::Account, "科目が不明", one("みほん商店", "科目が不明 / 事業主借", "", 0)),
     ]
 }
 
@@ -460,8 +478,8 @@ pub fn wire(window: &AppWindow, review: &Rc<Review>) {
             };
             let d = s.find(id);
             d.split.legs().for_each(|l| l.1 = amount);
-            d.settle();
-            "追加に移しました".into()
+            d.advance();
+            "金額を入れました".into()
         });
     });
     let r = review.clone();
@@ -470,7 +488,7 @@ pub fn wire(window: &AppWindow, review: &Rc<Review>) {
             let Some((month, day)) = month_day(&text) else { return "日付は 7/31 の形で".into() };
             let d = s.find(id);
             d.date = format!("{month:02}-{day:02}");
-            d.settle();
+            d.advance();
             "日付を入れました".into()
         });
     });

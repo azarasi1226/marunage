@@ -5,8 +5,8 @@ pub mod layout;
 
 use crate::ui::{AppWindow, Need, Page, Request, ReviewData, SplitData};
 use crate::{App, day, list, split, toast, year};
-use application::{Action, Draft, DraftSet, DraftView, Error, Ledger, Result};
-use cards::{group, groups, key, need};
+use application::{Action, Draft, DraftSet, DraftView, Error, Ledger, Purse, Result};
+use cards::{Row, group, groups, key, lacks_many, need, unknown_purse};
 use layout::{put_groups, reveal};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use std::{collections::HashMap, rc::Rc};
@@ -23,6 +23,8 @@ pub struct Desk {
     kept: Option<split::Kept>,
     /// カードの欄に打っている途中の、下書きの番号と文字
     typing: Option<(Blank, i32, SharedString)>,
+    /// 足りない所が2つ以上あった下書きと、並べた小見出し。全部入れるまで、同じ場所に出す
+    stays: HashMap<i64, Option<Purse>>,
 }
 
 /// カードの上で入れる欄
@@ -49,10 +51,19 @@ impl Desk {
     fn waiting_for(&self, why: Need) -> Vec<i64> {
         ids(self.drafts().iter().filter(|d| need(d).0 == why))
     }
+    /// 足りない所を入れている途中なら、はじめに並べた小見出し
+    fn stay(&self, d: &DraftView) -> Option<Option<Purse>> {
+        let filling = [Need::Account, Need::Amount, Need::Date, Need::Edit].contains(&need(d).0);
+        self.stays.get(&d.draft.id).copied().filter(|_| filling)
+    }
+    /// これが同じものを束ねる。入れている途中のものは、1枚だけで出す
+    fn key(&self, d: &DraftView) -> Row {
+        (key(d), self.stay(d).map(|_| d.draft.id))
+    }
     /// 同じ束に入るもの
     fn row(&self, id: i64) -> Vec<&DraftView> {
-        let Some(me) = self.drafts().iter().find(|d| d.draft.id == id).map(key) else { return vec![] };
-        self.drafts().iter().filter(|d| key(d) == me).collect()
+        let Some(me) = self.drafts().iter().find(|d| d.draft.id == id).map(|d| self.key(d)) else { return vec![] };
+        self.drafts().iter().filter(|d| self.key(d) == me).collect()
     }
 }
 
@@ -66,6 +77,12 @@ pub(crate) fn show(app: &App, window: &AppWindow) -> Result<()> {
     let mut desk = app.review.borrow_mut();
     let at = desk.sets.iter().position(|s| s.id == desk.current).unwrap_or(0);
     desk.sets = sets;
+    let many: Vec<_> = desk.sets.iter().flat_map(|s| &s.drafts).filter(|d| lacks_many(d)).collect();
+    let many: Vec<_> = many.into_iter().map(|d| (d.draft.id, unknown_purse(app, d))).collect();
+    for (id, purse) in many {
+        // 科目を選ぶと見分けられなくなるので、はじめの答えを残す
+        desk.stays.entry(id).or_insert(purse);
+    }
     let editing = i64::from(window.global::<ReviewData>().get_editing());
     if editing >= 0 && !desk.sets.iter().flat_map(|s| &s.drafts).any(|d| d.draft.id == editing) {
         // 直しているうちに、却下されたか承認された
@@ -269,12 +286,12 @@ pub(crate) fn wire(app: &Rc<App>, window: &AppWindow) {
     data.on_reject_part(move |i| {
         // 束の順と同じ分け方で、小見出しの下にあるものを集める
         let which = |desk: &Desk| {
-            let of = |d: &DraftView| cards::purse(&a, d);
+            let of = |d: &DraftView| cards::purse(&a, desk, d);
             let mut purses: Vec<_> = desk.drafts().iter().filter_map(of).collect();
             purses.sort();
             purses.dedup();
             let purse = purses.get(i as usize).copied();
-            ids(desk.drafts().iter().filter(|d| purse.is_some() && of(d) == purse))
+            ids(desk.drafts().iter().filter(|d| need(d).0 == Need::Account && purse.is_some() && of(d) == purse))
         };
         reject(&a, which);
     });

@@ -14,7 +14,7 @@ const PART: f32 = 46.0;
 const UNDER: f32 = 12.0;
 
 /// 「確認が必要」の小見出しと、私用だったときにすること
-fn part(purse: Purse, count: i32) -> PurseHead {
+fn part(purse: Purse, count: i32, unknown: i32) -> PurseHead {
     let (title, hint) = match purse {
         Purse::BusinessOut => ("事業の現金・口座・カードからの支払い", "「事業主貸」を選ぶ"),
         Purse::BusinessIn => ("事業の現金・口座への入金", "「事業主借」を選ぶ"),
@@ -22,7 +22,7 @@ fn part(purse: Purse, count: i32) -> PurseHead {
         Purse::OwnIn => ("個人の財布・口座への入金", "却下する"),
     };
     let hint = format!("仕事のものは科目を選ぶ。私用のものは{hint}。");
-    PurseHead { title: title.into(), hint: hint.into(), own: purse.is_own(), count, y: 0.0 }
+    PurseHead { title: title.into(), hint: hint.into(), own: purse.is_own(), count, unknown, y: 0.0 }
 }
 
 /// 束を、どこのお金が動いたかで分けて、小見出しを付ける。事業のものが先。当てはまらないものは、小見出しを付けずに一番上に置く
@@ -30,8 +30,11 @@ pub fn split(mut bundles: Vec<(Option<Purse>, Bundle)>) -> (Vec<PurseHead>, Vec<
     bundles.sort_by_key(|(purse, _)| *purse);
     let mut purses: Vec<Purse> = bundles.iter().filter_map(|(purse, _)| *purse).collect();
     purses.dedup();
-    let count = |purse: &Purse| bundles.iter().filter(|(p, _)| *p == Some(*purse)).map(|(_, b)| b.count).sum();
-    let parts = purses.iter().map(|p| part(*p, count(p))).collect();
+    let count = |purse: &Purse, hit: fn(&Bundle) -> bool| {
+        bundles.iter().filter(|(p, b)| *p == Some(*purse) && hit(b)).map(|(_, b)| b.count).sum()
+    };
+    let unknown = |b: &Bundle| b.face.need == Need::Account;
+    let parts = purses.iter().map(|p| part(*p, count(p, |_| true), count(p, unknown))).collect();
     let at = |purse| purses.iter().position(|p| Some(*p) == purse).map_or(-1, |i| i as i32);
     (parts, bundles.into_iter().map(|(purse, b)| Bundle { part: at(purse), ..b }).collect())
 }
@@ -140,7 +143,7 @@ fn height(card: &Card, many: bool, inside: bool) -> f32 {
     let special = [Need::Twin, Need::Stale].contains(&card.need);
     let band = if special { 36.0 } else { 0.0 };
     let buttons = if card.kind == 3 || special || card.own { 42.0 } else { 0.0 };
-    let field = if card.need == Need::Date { 8.0 } else { 0.0 };
+    let field = if card.no_date { 8.0 } else { 0.0 };
     days + partner + band + buttons + field + if inside { 92.0 } else { 136.0 + body }
 }
 

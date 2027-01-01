@@ -25,6 +25,30 @@ pub fn need(d: &DraftView) -> (Need, String) {
     }
 }
 
+/// カードの上で入れる、まだ決まっていない所
+#[derive(Default)]
+struct Blanks {
+    account: bool,
+    amount: bool,
+    date: bool,
+}
+
+fn blanks(d: &DraftView) -> Blanks {
+    let on_card = [Need::Account, Need::Amount, Need::Date].contains(&need(d).0);
+    let Some(body) = d.draft.body.as_ref().filter(|_| on_card) else { return Blanks::default() };
+    Blanks {
+        account: body.lines.iter().any(|l| l.account_id.is_none()),
+        amount: body.lines.iter().any(|l| l.amount.is_none()),
+        date: body.date.is_none(),
+    }
+}
+
+/// 足りない所が2つ以上あるか。全部をカードの上で入れられるように、束ねずに1枚で出す
+pub fn lacks_many(d: &DraftView) -> bool {
+    let b = blanks(d);
+    [b.account, b.amount, b.date].into_iter().filter(|lacks| *lacks).count() > 1
+}
+
 /// 束の名前。領収書は1枚ずつ店が違うので、科目でまとめる
 fn heading(d: &DraftView) -> String {
     match d.lines.iter().find(|l| l.side == Side::Debit).filter(|_| d.paper.is_some()) {
@@ -53,7 +77,10 @@ fn side(d: &DraftView, on: Side) -> CardSide {
     card_side(&lines(&d.lines, on), old.as_deref(), new.len() == 1 && new[0].account_id.is_none())
 }
 
-type Key = (i32, (Need, String), [String; 2], [Vec<String>; 4]);
+pub type Key = (i32, (Need, String), [String; 2], [Vec<String>; 4]);
+
+/// 束を見分けるもの。1枚だけで出すなら、下書きの番号も付ける
+pub type Row = (Key, Option<i64>);
 
 /// 並べる場所。確認が必要なものは、種類によらず先頭に出す
 pub fn group(d: &DraftView) -> i32 {
@@ -78,13 +105,19 @@ fn headings(d: &DraftView) -> [String; 2] {
     [heading(d), before(d).map(|_| d.old_name()).unwrap_or_default()]
 }
 
+/// 科目が1つだけ不明なとき、どこのお金が動いたか。ほかにも足りなければ、科目を選んだあとも同じ答えにする
+pub fn purse(app: &App, desk: &Desk, d: &DraftView) -> Option<Purse> {
+    desk.stay(d).unwrap_or_else(|| unknown_purse(app, d))
+}
+
 /// 科目が1つだけ不明なとき、どこのお金が動いたか
-pub fn purse(app: &App, d: &DraftView) -> Option<Purse> {
+pub fn unknown_purse(app: &App, d: &DraftView) -> Option<Purse> {
     let body = d.draft.body.as_ref().filter(|_| need(d).0 == Need::Account)?;
     Purse::of(body, &app.accounts.borrow())
 }
 
-fn card(app: &App, d: &DraftView, checked: bool) -> Card {
+fn card(app: &App, desk: &Desk, d: &DraftView) -> Card {
+    let Blanks { amount: no_amount, date: no_date, .. } = blanks(d);
     let (need, alert) = need(d);
     // 店の名前しか分からないときは、摘要と取引先が同じになる。2回は出さない
     let new = d.draft.body.as_ref().map(|b| b.partner());
@@ -104,7 +137,9 @@ fn card(app: &App, d: &DraftView, checked: bool) -> Card {
         alert: alert.into(),
         twin: d.twin.as_ref().map(|t| found(app, t)).unwrap_or_default(),
         paper: d.paper.is_some(),
-        own: purse(app, d).is_some_and(Purse::is_own),
+        no_amount,
+        no_date,
+        own: purse(app, desk, d).is_some_and(Purse::is_own),
         name: name.into(),
         partner: partner.unwrap_or_default().into(),
         date: app.date(&d.date()),
@@ -113,7 +148,7 @@ fn card(app: &App, d: &DraftView, checked: bool) -> Card {
         credit: side(d, Side::Credit),
         paired: old.is_some(),
         old: old.map(|b| was(app, d, b, old_name)).unwrap_or_default(),
-        checked,
+        checked: desk.checked(d),
         place: Place::default(),
     }
 }
@@ -146,9 +181,9 @@ fn was(app: &App, d: &DraftView, old: &EntryView, name: String) -> Before {
 
 /// 開いている依頼のカードを、種類ごとに束ねる
 pub fn groups(app: &App, desk: &Desk) -> Vec<Group> {
-    let mut keyed: Vec<(Key, Vec<&DraftView>)> = vec![];
+    let mut keyed: Vec<(Row, Vec<&DraftView>)> = vec![];
     for d in desk.drafts() {
-        let key = key(d);
+        let key = desk.key(d);
         match keyed.iter_mut().find(|(k, _)| *k == key) {
             Some((_, row)) => row.push(d),
             None => keyed.push((key, vec![d])),
@@ -172,13 +207,13 @@ pub fn groups(app: &App, desk: &Desk) -> Vec<Group> {
             [&name, &old_name],
             &reasons.join("、"),
             simple,
-            r.iter().map(|d| card(app, d, desk.checked(d))).collect(),
+            r.iter().map(|d| card(app, desk, d)).collect(),
             &amounts,
         )
     };
     let group = |kind| {
         let bundles: Vec<_> = rows.iter().filter(|r| group(r[0]) == kind).cloned().collect();
-        let bundles = bundles.into_iter().map(|mut r| (purse(app, r[0]), pack(&mut r))).collect();
+        let bundles = bundles.into_iter().map(|mut r| (purse(app, desk, r[0]), pack(&mut r))).collect();
         let (parts, bundles) = split(bundles);
         Group {
             twins: bundles.iter().filter(|b| b.face.need == Need::Twin).map(|b| b.count).sum(),

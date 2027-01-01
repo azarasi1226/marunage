@@ -195,7 +195,9 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
     data.on_copy_entry(move || {
         a.with(|window| {
             let data = window.global::<JournalData>();
-            data.set_entry(Entry { no: 0, rev: 0, history: ModelRc::default(), ..data.get_entry() });
+            // 同じ日の同じ支払いは少ない。二重に登録しないように、日付は入れてもらう
+            let copied = Entry { no: 0, rev: 0, date: "".into(), history: ModelRc::default(), ..data.get_entry() };
+            data.set_entry(copied);
             data.set_error("".into());
             window.global::<SplitData>().set_amount_first(false);
             window.global::<SplitData>().set_dirty(true);

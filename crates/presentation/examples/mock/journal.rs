@@ -315,7 +315,7 @@ pub fn wire(window: &AppWindow, selected: i32) -> impl Fn(i32) + use<> {
     data.on_copy_entry(move || {
         let window = weak.unwrap();
         let data = window.global::<JournalData>();
-        data.set_entry(Entry { no: 0, history: ModelRc::default(), ..data.get_entry() });
+        data.set_entry(Entry { no: 0, date: "".into(), history: ModelRc::default(), ..data.get_entry() });
         data.set_error("".into());
         window.global::<SplitData>().set_dirty(true);
     });

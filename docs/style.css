@@ -31,6 +31,10 @@ pre code{padding:0;background:none}
 .example{max-width:40em;margin:8px 0 20px}
 .shot{display:block;max-width:min(100%,900px);margin:24px 0;border:1px solid var(--line);border-radius:8px}
 .note{background:var(--soft);border-radius:8px;padding:14px 18px;max-width:none}
+/* まだ決まっていない、今後の案。決まった仕様と見分けるため、点線で囲む */
+.idea{max-width:46em;margin:32px 0;padding:16px 20px;border:2px dashed var(--line);border-radius:8px}
+.idea>b{display:block;color:var(--sub);font-size:15px}
+.idea p,.idea ul{margin:8px 0 0}
 .open{color:var(--mark);font-weight:700}
 .need{color:var(--mark)}
 @media(min-width:900px){body{padding-left:230px}nav{position:fixed;inset:0 auto 0 0;width:230px;overflow-y:auto}nav summary{display:none}nav details>div{padding:20px 24px 32px}}

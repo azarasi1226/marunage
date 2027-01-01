@@ -1,17 +1,64 @@
-"""ドキュメントに載せる画面の画像を、モックから撮り直す。データは架空。"""
+"""ドキュメントに載せる画面の画像を、モックから撮り直す。データは架空。名前を渡すと、それだけを撮る。"""
 
 import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 MOCK = ROOT / "target/x86_64-pc-windows-msvc/release/examples/mock.exe"
 OUT = ROOT / "docs/features/images"
 
-# 画像の名前、モックに渡す引数(crates/presentation/examples/mock/main.rs)、切り取る場所(左 上 幅 高さ。空なら全部)
+# 画像の名前、モックに渡す引数(crates/presentation/examples/mock の main.rs と scene.rs)、切り取る場所(左 上 幅 高さ。空なら全部)
 SHOTS = [
+    ("menu", "0 0 0 0 -1 1", "0 0 217 340"),
+    ("account-select", "1 0 0 0 2 1 click=400,316", "252 274 592 504"),
+    ("held", "1 0 0 0 2 1 click=560,237 type=(ロゴ) click=100,262", "217 152 974 372"),
     ("journal", "1 0 0 0 -1 1", ""),
-    ("journal-search", "1 0 0 0 -1 1 6月分", "217 0 974 340"),
+    ("journal-search", "1 0 0 0 -1 1 search=6月分", "217 0 974 340"),
     ("journal-edit", "1 0 0 0 2 1", "217 152 974 372"),
+    ("journal-auto", "1 0 0 0 -1 1 click=400,130", "217 70 974 190"),
+    ("journal-carry", "1 0 0 0 -1 1 0 1 0 1 wheel=-3000 wheel=-3000", "217 560 974 220"),
+    ("review", "0 0 0 0 -1 1 0", ""),
+    ("review-tabs", "0 0 0 0 -1 1 0", "217 0 974 56"),
+    ("review-bundle", "0 0 0 0 -1 1 1 click=475,240", "217 60 974 640"),
+    ("review-change", "0 0 0 0 -1 1 2", "217 60 974 590"),
+    ("review-edit", "0 0 0 0 -1 1 2 click=924,460", "217 392 974 280"),
+    ("review-need", "0 0 0 0 -1 1 0", "217 60 974 560"),
+    ("review-approve", "0 0 0 0 -1 1 0", "217 716 974 64"),
+    ("source", "4 0 0 0 -1 1", ""),
+    ("source-files", "4 0 0 0 -1 1", "217 370 974 215"),
+    ("source-receipts", "4 0 0 0 -1 1", "217 216 974 155"),
+    ("mistakes", "2 0 0 0 -1 1", ""),
+    ("mistakes-typos", "2 0 0 0 -1 1", "217 70 974 180"),
+    ("mistakes-doubles", "2 0 0 0 -1 1", "217 286 974 146"),
+    ("mistakes-missing", "2 0 0 0 -1 1", "217 470 974 306"),
+    ("mistakes-month", "2 0 0 0 -1 1 click=718,630", "217 600 974 106"),
+    ("mistakes-kept", "2 0 0 0 -1 1 click=382,28", "217 0 974 440"),
+    ("mistakes-undo", "2 0 0 0 -1 1 click=968,144", "217 736 974 44"),
+    ("books", "3 0 0 0 -1 1", ""),
+    ("books-stock", "3 0 0 0 -1 1", "217 142 974 176"),
+    ("books-balance", "3 1 0 0 -1 1", "217 54 974 346"),
+    ("books-ledger", "3 2 0 0 -1 1", "217 54 974 420"),
+    ("closing", "6 0 0 0 -1 1", ""),
+    ("closing-ready", "6 0 0 0 -1 1 0 1 0 0 1", "217 0 690 186"),
+    ("closing-closed", "6 0 0 0 -1 1 0 1 0 0 1 click=800,130", "217 0 974 130"),
+    ("closing-behind", "3 0 0 0 -1 1 0 1 0 1", "217 0 974 104"),
+    ("closing-pdf", "3 0 0 0 -1 1 0 1 0 1 click=1127,76", "350 300 540 180"),
+    ("chat", "1 0 1 0 -1 1", ""),
+    ("chat-panel", "1 0 1 0 -1 1", "900 0 340 400"),
+    ("chat-history", "1 0 1 0 -1 1 click=1156,24", "900 0 340 220"),
+    ("chat-off", "1 0 1 0 -1 1 0 0 click=1216,24", "900 260 340 520"),
+    ("ai", "5 3 0 0 -1 1", "217 0 1023 500"),
+    ("ai-menu", "1 0 0 0 -1 1 0 0", "0 0 217 340"),
+    ("ai-connect", "5 3 0 0 -1 1 unlinked click=1170,93", "350 255 540 270"),
+    ("opening", "5 0 0 0 -1 1", "217 0 1023 325"),
+    ("accounts", "5 1 0 0 -1 1", "217 0 1023 470"),
+    ("ratio", "5 2 0 0 -1 1", "217 0 1023 265"),
+    ("theme", "5 5 0 0 -1 1", "217 0 1023 150"),
+    ("backup", "5 4 0 0 -1 1", ""),
+    ("backup-history", "5 4 0 0 -1 1", "217 128 1023 270"),
+    ("backup-restore", "5 4 0 0 -1 1 click=1061,102", "350 245 540 290"),
 ]
 
 
@@ -22,10 +69,16 @@ def windows(path: Path) -> str:
 def main() -> None:
     OUT.mkdir(exist_ok=True)
     script = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", windows(ROOT / "tools/shots.ps1")]
-    for name, mock, part in SHOTS:
-        out = windows(OUT) + f"\\{name}.png"
-        subprocess.run([*script, windows(MOCK), out, mock, part], check=True)
-        print(f"{name}.png")
+    shots = [s for s in SHOTS if len(sys.argv) < 2 or s[0] in sys.argv]
+    mock, folder = windows(MOCK), windows(OUT)
+
+    def shoot(shot: tuple[str, str, str]) -> None:
+        name, args, part = shot
+        subprocess.run([*script, mock, f"{folder}\\{name}.png", "real " + args, part], check=True)
+
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(shoot, shots))
+    print(f"{len(shots)}枚を撮りました")
 
 
 if __name__ == "__main__":

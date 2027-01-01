@@ -1,6 +1,6 @@
 //! 画面のモック。データは架空で、帳簿は開かない。
 //! 引数で最初の画面を選べる: mock.exe 画面 タブ チャット(0/1) 入力欄(0/1) 選んだ行 明るい配色(0/1) 依頼 AI(0/1/2) 損益の見本(0/1/2) 年(0=2027 1=2028) 片付いた見本(0/1)
-//! 数字でない引数は、仕訳の検索の言葉
+//! 数字でない引数は scene.rs
 //! AIは 0=なし 1=あり 2=なしで下書きが残っている
 #![cfg_attr(windows, windows_subsystem = "windows")]
 use presentation::ui::*;
@@ -15,6 +15,7 @@ mod live;
 mod mistake;
 mod record;
 mod review;
+mod scene;
 mod settings;
 mod source;
 mod split;
@@ -76,9 +77,6 @@ fn main() -> Result<(), slint::PlatformError> {
     );
     let turn = journal::wire(&window, arg(4, -1));
     year::wire(&window, &review, turn);
-    if let Some(word) = std::env::args().skip(1).find(|a| a.parse::<i32>().is_err()) {
-        journal::search(&window, &word);
-    }
     mistake::wire(&window, &review);
     mistake::half_year(&window);
     books::plain(&window, arg(8, 0));
@@ -90,6 +88,7 @@ fn main() -> Result<(), slint::PlatformError> {
         tidy(&window, &all);
     }
 
+    scene::play(&window);
     let _keep = live::keep_screen(&window);
     window.run()
 }

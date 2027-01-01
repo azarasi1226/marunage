@@ -291,6 +291,17 @@ pub fn wire(window: &AppWindow, selected: i32) -> impl Fn(i32) + use<> {
     });
     data.invoke_open_entry(entries.row_data(selected as usize).unwrap_or_default());
     let weak = window.as_weak();
+    window.global::<Data>().on_held(move || {
+        let window = weak.unwrap();
+        let (data, held) = (window.global::<JournalData>(), window.global::<Held>());
+        let open = data.get_selected() >= 0 || data.get_adding();
+        let writing = open && window.global::<SplitData>().get_dirty();
+        if writing {
+            held.set_urge(held.get_urge() + 1);
+        }
+        writing
+    });
+    let weak = window.as_weak();
     data.on_copy_entry(move || {
         let window = weak.unwrap();
         let data = window.global::<JournalData>();

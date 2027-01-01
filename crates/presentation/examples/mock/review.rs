@@ -231,7 +231,7 @@ pub fn card() -> Vec<Vec<Draft>> {
             spread("オンラインストア", "科目が不明 / 未払金", "買った物が書かれていない", 8, 16, 1850, 640),
         ),
         asking(Need::Twin, "二重かも", twice),
-        asking(Need::Amount, "抜けている", vec![gap]),
+        asking(Need::Amount, "金額が不明", vec![gap]),
         power,
         spread("携帯電話", "通信費 / 未払金", "去年も同じ科目", 12, 20, 4980, 0),
         spread("モバイルSUICA", "旅費交通費 / 未払金", "去年も同じ科目", 24, 3, 3000, 500),

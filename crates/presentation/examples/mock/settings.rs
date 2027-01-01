@@ -62,6 +62,23 @@ fn ai_choices(window: &AppWindow) {
     data.set_models(ModelRc::from(models));
 }
 
+fn change(window: &AppWindow, f: impl Fn(usize, AiChoice) -> AiChoice) {
+    let choices = window.global::<AiData>().get_choices();
+    for (i, choice) in choices.iter().enumerate() {
+        choices.set_row_data(i, f(i, choice));
+    }
+}
+
+/// 本番と同じに、Claudeのほかは「準備中」にする
+pub fn only_claude(window: &AppWindow) {
+    change(window, |i, choice| AiChoice { soon: i > 0, keyed: i > 0 && !choice.home, ..choice });
+}
+
+pub fn unlink(window: &AppWindow) {
+    change(window, |_, choice| AiChoice { link: AiLink::None, ..choice });
+    window.global::<AiData>().set_chosen(-1);
+}
+
 /// つなぐと、1秒待ってつながったことにする。
 /// 契約で使うものは、1回目は見つからなかったことにする。キーは `x` だけを違うものとする
 fn ai(window: &AppWindow) {
@@ -155,7 +172,7 @@ fn ratio(window: &AppWindow) {
         account: accounts.iter().position(|a| a.name == name).map_or(-1, |i| i as i32),
         percent: percent.into(),
     };
-    let rows = |rent| ModelRc::new(VecModel::from(vec![row("地代家賃", rent), row("水道光熱費", "30")]));
+    let rows = |rent| ModelRc::new(VecModel::from(vec![row("地代家賃", rent), row("水道光熱費", "35")]));
     let years = [(2028, rows("40")), (2027, rows("35"))];
     let names: Vec<slint::SharedString> = years.iter().map(|y| format!("{}年", y.0).into()).collect();
     data.set_years(ModelRc::from(names.as_slice()));

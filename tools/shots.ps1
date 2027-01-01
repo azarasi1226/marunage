@@ -33,7 +33,7 @@ public class Win {
 '@
 [Win]::SetProcessDPIAware() | Out-Null
 # WSLの中のexeをそのまま開くと、Windowsが実行してよいかを毎回聞く。自分で組み立てたものなので、Windows側に写して開く
-$local = Join-Path $env:TEMP "marunage-shots.exe"
+$local = Join-Path $env:TEMP "marunage-shots-$PID.exe"
 Copy-Item $exe $local -Force
 $app = Start-Process $local -ArgumentList $mock -PassThru
 try {
@@ -45,7 +45,7 @@ try {
     if ($window -eq [IntPtr]::Zero) { throw "no window" }
     # 作業のじゃまをしないように、ほかの窓の後ろに置く
     [Win]::SetWindowPos($window, [IntPtr]1, 0, 0, 0, 0, 0x13) | Out-Null
-    Start-Sleep -Milliseconds 1500
+    Start-Sleep -Milliseconds 2200
     $outer = New-Object Win+Rect
     $inner = New-Object Win+Rect
     $at = New-Object Win+Dot

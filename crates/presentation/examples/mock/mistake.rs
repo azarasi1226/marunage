@@ -58,7 +58,7 @@ pub fn fill(window: &AppWindow) {
         typo("Chat", "GTP", "GPT", "", 4),
         typo("インター", "ネト", "ネット", "料金", 5),
     ])));
-    let twins = ModelRc::new(VecModel::from(vec![twin("東京ガス"), twin("ガス代")]));
+    let twins = ModelRc::new(VecModel::from(vec![twin("みほんガス"), twin("ガス代")]));
     data.set_doubles(ModelRc::new(VecModel::from(vec![Double { entries: twins }])));
 }
 
@@ -218,7 +218,7 @@ fn wire_months(window: &AppWindow, review: &Rc<Review>) {
     let data = window.global::<MistakeData>();
     let clear = {
         let (weak, r) = (window.as_weak(), review.clone());
-        // 「抜けている」のカードがあれば、それを片付ける
+        // 「金額が不明」のカードがあれば、それを片付ける
         move |row: i32, month: usize, new: Option<i64>| {
             let rule = weak.unwrap().global::<MistakeData>().get_rules().row_data(row as usize).unwrap();
             r.act(&|s| {

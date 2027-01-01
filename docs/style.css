@@ -28,7 +28,7 @@ td:first-child{font-weight:600;min-width:9em}
 code{font-family:"Cascadia Code",Consolas,monospace;font-size:.9em;background:var(--soft);padding:1px 5px;border-radius:4px}
 pre{overflow-x:auto;background:var(--soft);padding:16px;border-radius:8px;line-height:1.6}
 pre code{padding:0;background:none}
-.shot{display:block;width:100%;max-width:900px;margin:24px 0;border:1px solid var(--line);border-radius:8px}
+.shot{display:block;max-width:min(100%,900px);margin:24px 0;border:1px solid var(--line);border-radius:8px}
 .note{background:var(--soft);border-radius:8px;padding:14px 18px;max-width:none}
 .open{color:var(--mark);font-weight:700}
 @media(min-width:900px){body{padding-left:230px}nav{position:fixed;inset:0 auto 0 0;width:230px;overflow-y:auto}nav summary{display:none}nav details>div{padding:20px 24px 32px}}

@@ -6,6 +6,7 @@
 <p>帳簿の表記ゆれ、二重登録、抜け漏れを見つけて、その場で直す。AIは使わない。</p>
 
 <h2>見つけるもの</h2>
+<img class="shot" src="images/mistakes.png" alt="ミスチェックの画面">
 <div class="scroll"><table><thead><tr><th>名前</th><th>内容</th><th>直し方</th></tr></thead><tbody>
 <tr><td><a href="#typos">表記ゆれ</a></td><td>よくある摘要と、1、2文字だけ違う摘要</td><td>下にそろえる、このままでいい</td></tr>
 <tr><td><a href="#doubles">二重登録</a></td><td>日付、金額、科目が同じ仕訳</td><td>この仕訳を消す、このままでいい</td></tr>
@@ -39,6 +40,7 @@
 <p>「電気代 6月分」と「電気代 7月分」は同じ摘要になる。文字が残らない摘要は見ない。</p>
 
 <h2 id="typos">表記ゆれ</h2>
+<img class="shot" src="images/mistakes-typos.png" alt="表記ゆれ">
 <div class="scroll"><table><thead><tr><th>見ること</th><th>規則</th></tr></thead><tbody>
 <tr><td>範囲</td><td>その年と前の年の仕訳を比べ、その年にあるものだけを出す</td></tr>
 <tr><td>長さ</td><td>両方とも4文字以上</td></tr>
@@ -58,6 +60,7 @@
 </tbody></table></div>
 
 <h2 id="doubles">二重登録</h2>
+<img class="shot" src="images/mistakes-doubles.png" alt="二重登録">
 <p>その年の、日付、金額、科目(借方と貸方の両方)が同じ仕訳を1組にする。摘要は違っていてもよい。次のものは出さない。</p>
 <ul>
 <li>1回の依頼や1つのファイルから入れたものどうし。本当に2回払ったとみなす。</li>
@@ -76,6 +79,7 @@
 </tbody></table></div>
 
 <h2 id="missing">抜け漏れ</h2>
+<img class="shot" src="images/mistakes-missing.png" alt="抜け漏れ">
 <h3>決まって来るもの</h3>
 <p>毎月、2か月、3か月ごとの順に、前の年からの仕訳で試す。どれにも合わなければ、6か月ごと、年1回の順に、2年前からの仕訳で試す。はじめに合ったものにする。</p>
 <div class="scroll"><table><thead><tr><th>見ること</th><th>規則</th></tr></thead><tbody>
@@ -97,6 +101,7 @@
 </tbody></table></div>
 <p>選んでいる年の12か月が全部空白のものは出さない。抜けのあるものを上に並べる。その中では、間隔の短い順、日にちの早い順。</p>
 <h3>抜けの直し方</h3>
+<img class="shot" src="images/mistakes-month.png" alt="「抜け」を押したところ">
 <div class="scroll"><table><thead><tr><th>押す所</th><th>ボタン</th><th>動き</th></tr></thead><tbody>
 <tr><td>抜け</td><td>仕訳を入れる</td><td>仕訳の画面で入力欄を開く。登録するか、やめると、ミスチェックに戻る</td></tr>
 <tr><td>抜け</td><td>この月はなし</td><td>その月だけ、抜けにしない</td></tr>
@@ -112,6 +117,7 @@
 </tbody></table></div>
 
 <h2 id="kept">除外済み</h2>
+<img class="shot" src="images/mistakes-kept.png" alt="除外済みのタブ">
 <p>「このままでいい」と「この行を出さない」を選んだもの。「戻す」を押すと、要確認にまた出る。1件もなければ、タブを出さない。</p>
 <div class="scroll"><table><thead><tr><th>種類</th><th>出すもの</th></tr></thead><tbody>
 <tr><td>表記ゆれ</td><td>2つの摘要。どの年でも出す</td></tr>
@@ -120,6 +126,7 @@
 </tbody></table></div>
 
 <h2>元に戻す</h2>
+<img class="shot" src="images/mistakes-undo.png" alt="画面の下の「元に戻す」">
 <ul>
 <li>どのボタンも、押した直後の1つだけを「元に戻す」で戻せる。年を切り替えるか、年を締めると出なくなる。</li>
 <li>そろえた仕訳をほかで直していたら、戻さずに知らせる。</li>

@@ -103,7 +103,7 @@ component EntryForm inherits Rectangle {
                 padding-right: 16px;
                 spacing: 8px;
                 if root.numbered: Sub { text: root.fresh ? "" : JournalData.entry.no; width: 36px; }
-                Center { date := LineEdit { width: 64px; placeholder-text: "7/31"; text <=> JournalData.entry.date; edited => { SplitData.dirty = true; } accepted => { root.save(); } } }
+                Center { date := LineEdit { width: 64px; placeholder-text: "日付"; text <=> JournalData.entry.date; edited => { SplitData.dirty = true; } accepted => { root.save(); } } }
                 Center { horizontal-stretch: 2; preferred-width: 0px; summary := LineEdit { placeholder-text: "摘要"; text <=> JournalData.entry.summary; edited => { SplitData.dirty = true; } accepted => { root.save(); } } }
                 Center { horizontal-stretch: 1; preferred-width: 0px; LineEdit { placeholder-text: "取引先"; text <=> JournalData.entry.partner; edited => { SplitData.dirty = true; } accepted => { root.save(); } } }
             }

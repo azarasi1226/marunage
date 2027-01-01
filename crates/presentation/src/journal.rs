@@ -103,9 +103,9 @@ pub fn show(app: &App, window: &AppWindow) -> Result<()> {
     months.extend(month);
     data.set_months(list(months.into_iter().map(i32::from)));
     let (last, first): (Vec<_>, Vec<_>) = shown.partition(|(_, e)| e.kind.at_year_end());
-    // 年末の分は、2件以上ならまとめてたたむ
-    let head = last.first().filter(|_| last.len() > 1).map(|(_, e)| auto_head(&e.date, last.len()));
-    let open = head.is_none() || data.get_show_auto();
+    // 年末の分は、いつも1行にたたんでおく
+    let head = last.first().map(|(_, e)| auto_head(&e.date, last.len()));
+    let open = data.get_show_auto();
     let last = last.into_iter().filter(|_| open).map(|(i, e)| auto_row(app, i, e));
     let rows = head.into_iter().chain(last).chain(entries.iter().rev().map(|e| row(app, e)));
     let rows: Vec<_> = rows.chain(first.into_iter().map(|(i, e)| auto_row(app, i, e))).collect();

@@ -4365,6 +4365,7 @@ name = "presentation"
 version = "0.1.0"
 dependencies = [
  "application",
+ "infrastructure",
  "rfd",
  "slint",
  "slint-build",

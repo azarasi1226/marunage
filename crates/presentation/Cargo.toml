@@ -10,5 +10,9 @@ application.workspace = true
 slint.workspace = true
 rfd.workspace = true
 
+[dev-dependencies]
+# 画面の見本(examples/mock)で、本物のPDFの紙面を見せるためだけに使う
+infrastructure.workspace = true
+
 [build-dependencies]
 slint-build.workspace = true

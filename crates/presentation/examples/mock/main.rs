@@ -13,6 +13,7 @@ mod chat;
 mod journal;
 mod live;
 mod mistake;
+mod print;
 mod record;
 mod review;
 mod scene;
@@ -92,6 +93,7 @@ fn main() -> Result<(), slint::PlatformError> {
     year::wire(&window, &review, turn);
     mistake::wire(&window, &review);
     mistake::half_year(&window);
+    print::wire(&window);
     books::plain(&window, arg(8, 0));
     if arg(9, 0) == 1 {
         window.global::<YearData>().invoke_switch_year(2028);
@@ -113,6 +115,7 @@ fn tidy(window: &AppWindow, review: &Review) {
     let (source, mistakes) = (window.global::<SourceData>(), window.global::<MistakeData>());
     source.set_files(ModelRc::default());
     source.set_papers(ModelRc::default());
+    source.set_left(0);
     mistakes.set_rules(ModelRc::default());
     mistakes.set_typos(ModelRc::default());
     mistakes.set_doubles(ModelRc::default());

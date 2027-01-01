@@ -61,9 +61,6 @@ pub fn wire(window: &AppWindow, review: &Rc<Review>, turn: impl Fn(i32) + 'stati
         window.global::<YearData>().invoke_switch_year(year);
         window.set_page(Page::Closing);
     });
-    let weak = window.as_weak();
-    let print = window.global::<PrintData>();
-    print.on_ask_print(move || weak.unwrap().global::<PrintData>().set_printing(true));
 
     let other = RefCell::new(Other {
         state: State::default(),

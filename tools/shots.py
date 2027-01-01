@@ -29,7 +29,6 @@ SHOTS = [
     ("money-business", "0 0 0 0 -1 1 0 papers", "240 138 926 54"),
     ("money-own", "0 0 0 0 -1 1 0 papers", "240 394 926 54"),
     ("need-all", "0 0 0 0 -1 1 0 papers wheel=-3000", "710 383 446 236"),
-    ("need-lines", "0 0 0 0 -1 1 0 rare", "253 193 902 232"),
     ("need-gap", "0 0 0 0 -1 1 0 rare", "253 438 446 250"),
     ("need-alien", "0 0 0 0 -1 1 0 rare wheel=-3000", "253 370 446 250"),
     ("review-twin", "0 0 0 0 -1 1 0 special", "253 193 446 250"),

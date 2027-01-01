@@ -8,6 +8,7 @@ mod choose_account;
 mod edit_draft;
 mod fill_amount;
 mod fill_date;
+mod fill_summary;
 mod fix_draft;
 mod pending;
 mod pending_in;
@@ -21,6 +22,7 @@ pub(crate) use choose_account::choose_account;
 pub(crate) use edit_draft::edit_draft;
 pub(crate) use fill_amount::fill_amount;
 pub(crate) use fill_date::fill_date;
+pub(crate) use fill_summary::fill_summary;
 pub(crate) use fix_draft::fix_draft;
 pub use pending::PendingQueryService;
 pub(crate) use pending::pending;
@@ -41,7 +43,7 @@ fn check_date(store: &(impl ClosingRepository + ?Sized), date: Date, years: Opti
     }
 }
 
-/// 空欄は空欄のまま残し、入っているものだけを読む
+/// 空欄は空欄のまま残し、入っているものだけを読む。借方と貸方に同じ科目があれば断る
 fn read_draft(year: u16, input: &EntryInput) -> Result<DraftBody> {
     let filled = |s: &str| !half_width(s).is_empty();
     let lines = input
@@ -52,10 +54,12 @@ fn read_draft(year: u16, input: &EntryInput) -> Result<DraftBody> {
             Ok(DraftLine { side: l.side, account_id: l.account_id, amount })
         })
         .collect::<Result<_>>()?;
-    Ok(DraftBody {
+    let body = DraftBody {
         date: filled(&input.date).then(|| Date::read(&input.date, year)).transpose()?,
         summary: Summary::read(&input.summary)?,
         partner: Partner::read(&input.partner)?,
         lines,
-    })
+    };
+    body.check_sides()?;
+    Ok(body)
 }

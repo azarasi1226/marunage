@@ -1,5 +1,7 @@
 //! 承認待ちのカードの並べ方。同じものを束ね、開いた束と直しているカードの場所を取る。
-use crate::ui::{AppWindow, Before, Bundle, Card, CardSide, Found, Group, Need, Place, PurseHead, ReviewData};
+use crate::ui::{
+    AppWindow, Before, Bundle, Card, CardLine, CardSide, Found, Group, Need, Place, PurseHead, ReviewData,
+};
 use crate::{list, yen};
 use application::Purse;
 use slint::{ComponentHandle, Model, ModelRc};
@@ -33,7 +35,7 @@ pub fn split(mut bundles: Vec<(Option<Purse>, Bundle)>) -> (Vec<PurseHead>, Vec<
     let count = |purse: &Purse, hit: fn(&Bundle) -> bool| {
         bundles.iter().filter(|(p, b)| *p == Some(*purse) && hit(b)).map(|(_, b)| b.count).sum()
     };
-    let unknown = |b: &Bundle| b.face.need == Need::Account;
+    let unknown = |b: &Bundle| b.face.no_account;
     let parts = purses.iter().map(|p| part(*p, count(p, |_| true), count(p, unknown))).collect();
     let at = |purse| purses.iter().position(|p| Some(*p) == purse).map_or(-1, |i| i as i32);
     (parts, bundles.into_iter().map(|(purse, b)| Bundle { part: at(purse), ..b }).collect())
@@ -106,7 +108,9 @@ pub fn card_side(own: &[(String, i64)], other: Option<&[(String, i64)]>, unknown
     };
     let names = |lines: &[&(String, i64)]| lines.iter().map(|l| l.0.as_str()).collect::<Vec<_>>().join("\n").into();
     let amounts = |lines: &[&(String, i64)]| {
-        let all = lines.iter().map(|l| yen(l.1).to_string()).collect::<Vec<_>>().join("\n");
+        // 空いた金額は、帯が済んでから聞く
+        let amount = |l: &&(String, i64)| if l.1 == 0 { "不明".into() } else { yen(l.1).to_string() };
+        let all = lines.iter().map(amount).collect::<Vec<_>>().join("\n");
         if own.len() > 1 { all.into() } else { "".into() }
     };
     let (kept, changed): (Vec<_>, Vec<_>) = own.iter().partition(same);
@@ -117,6 +121,7 @@ pub fn card_side(own: &[(String, i64)], other: Option<&[(String, i64)]>, unknown
         changed: names(&changed),
         changed_amounts: amounts(&changed),
         unknown,
+        ..Default::default()
     }
 }
 
@@ -134,16 +139,24 @@ fn height(card: &Card, many: bool, inside: bool) -> f32 {
         count(&s.same) + count(&s.changed) + changed
     };
     let old = [&card.old.debit, &card.old.credit].into_iter().filter(|_| card.paired).map(lines);
-    let new = [&card.debit, &card.credit].into_iter().map(|s| if s.unknown { 34.0 } else { lines(s) });
+    let rows = |s: &CardSide| {
+        let tall = |l: CardLine| if l.no_account || l.no_amount { 34.0 } else { 22.0 };
+        s.lines.iter().map(tall).sum::<f32>() + s.lines.row_count().saturating_sub(1) as f32 * 3.0
+    };
+    let new = [&card.debit, &card.credit].into_iter().map(|s| match s.lines.row_count() {
+        _ if s.unknown => 34.0,
+        0 => lines(s),
+        _ => rows(s),
+    });
     let body = new.chain(old).fold(20.0, f32::max);
     let days = if many { 32.0 } else { 0.0 };
     let named = !card.partner.is_empty() || card.paired && !card.old.partner.is_empty();
     let partner = if named { 22.0 } else { 0.0 };
     // 理由の帯とボタン
-    let special = [Need::Twin, Need::Stale].contains(&card.need);
+    let special = [Need::Twin, Need::Stale, Need::Alien, Need::Fix].contains(&card.need);
     let band = if special { 36.0 } else { 0.0 };
     let buttons = if card.kind == 3 || special || card.own { 42.0 } else { 0.0 };
-    let field = if card.no_date { 8.0 } else { 0.0 };
+    let field = if card.no_date || card.no_summary { 8.0 } else { 0.0 };
     days + partner + band + buttons + field + if inside { 92.0 } else { 136.0 + body }
 }
 
@@ -306,6 +319,22 @@ fn arrange_groups(data: &ReviewData, groups: Vec<Group>) -> Vec<Group> {
     groups
 }
 
+/// 行の数が同じなら、前の並びに書き込む。作り直すと、次に打とうとした欄からカーソルが外れる
+fn keep_lines(old: &CardSide, new: CardSide) -> CardSide {
+    let accounts = if old.accounts.iter().eq(new.accounts.iter()) { old.accounts.clone() } else { new.accounts };
+    let lines = if old.lines.row_count() == new.lines.row_count() {
+        for (i, line) in new.lines.iter().enumerate() {
+            if old.lines.row_data(i).as_ref() != Some(&line) {
+                old.lines.set_row_data(i, line);
+            }
+        }
+        old.lines.clone()
+    } else {
+        new.lines
+    };
+    CardSide { accounts, lines, ..new }
+}
+
 /// 並びが同じなら、変わったカードだけを描き直す
 fn put(data: &ReviewData, groups: Vec<Group>) {
     fn put<T: Clone + PartialEq + 'static>(model: &ModelRc<T>, i: usize, row: T) {
@@ -327,9 +356,17 @@ fn put(data: &ReviewData, groups: Vec<Group>) {
             continue;
         }
         for (n, b) in new.bundles.iter().enumerate() {
-            let cards = was.bundles.row_data(n).unwrap_or_default().cards;
-            b.cards.iter().enumerate().for_each(|(i, c)| put(&cards, i, c));
-            put(&was.bundles, n, Bundle { cards, ..b });
+            let old = was.bundles.row_data(n).unwrap_or_default();
+            let keep = |old: &Card, new: Card| Card {
+                debit: keep_lines(&old.debit, new.debit),
+                credit: keep_lines(&old.credit, new.credit),
+                ..new
+            };
+            for (i, c) in b.cards.iter().enumerate() {
+                put(&old.cards, i, keep(&old.cards.row_data(i).unwrap_or_default(), c));
+            }
+            let face = keep(&old.face, b.face);
+            put(&was.bundles, n, Bundle { cards: old.cards, face, ..b });
         }
         let same = was.parts.iter().eq(new.parts.iter());
         let parts = if same { was.parts } else { new.parts };

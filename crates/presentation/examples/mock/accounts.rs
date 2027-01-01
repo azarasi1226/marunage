@@ -210,7 +210,7 @@ pub fn wire(window: &AppWindow, renamed: impl Fn(&str, &str) + 'static, drafted:
         let data = window.global::<AccountData>();
         part(data.get_account_kind(), &data.get_places().row_data(i as usize).unwrap_or_default()).into()
     });
-    data.on_search_account(move |text, used, scope| {
+    data.on_search_account(move |text, used, scope, except| {
         let window = weak.unwrap();
         let data = window.global::<AccountData>();
         let text = text.trim();
@@ -227,7 +227,9 @@ pub fn wire(window: &AppWindow, renamed: impl Fn(&str, &str) + 'static, drafted:
                     5 => !owner || !text.is_empty(),
                     _ => true,
                 };
-            listed && (a.name.contains(text) || a.reading.contains(text))
+            let apart =
+                except.iter().any(|i| data.get_accounts().row_data(i as usize).is_some_and(|e| e.name == a.name));
+            listed && !apart && (a.name.contains(text) || a.reading.contains(text))
         });
         hits.retain(|g| {
             g.ids.row_count() > 0

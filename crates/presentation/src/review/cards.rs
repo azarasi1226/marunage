@@ -1,27 +1,24 @@
 //! 下書きから、カードと束を作る。
 use super::Desk;
 use super::layout::{bundle, card_side, split};
-use crate::ui::{Before, Card, CardSide, Found, Group, Need, Place};
+use crate::ui::{Before, Card, CardLine, CardSide, Found, Group, Need, Place};
 use crate::{App, list, yen};
 use application::{Action, DraftBody, DraftView, EntryView, Error, LineView, Purse, Side};
 
 /// 確認が必要な理由と、カードに出す言葉
 pub fn need(d: &DraftView) -> (Need, String) {
-    let blank = d.lines.iter().filter(|l| l.account_id.is_none()).count();
     match d.draft.problem() {
         None => (Need::None, String::new()),
         Some(Error::Conflict) => (Need::Stale, "仕訳が変わっている".into()),
-        Some(Error::Private) => (Need::Edit, "個人のお金だけの動き".into()),
+        Some(Error::Private) => (Need::Alien, "事業と関係ないお金".into()),
         Some(Error::Twin(_)) => (Need::Twin, "二重かも？".into()),
-        Some(Error::NoAccount) => {
-            (if blank == 1 && d.lines.len() == 2 { Need::Account } else { Need::Edit }, "科目が不明".into())
-        }
-        Some(Error::BadAmount) => (if d.lines.len() == 2 { Need::Amount } else { Need::Edit }, "金額が不明".into()),
+        Some(Error::NoAccount) => (Need::Account, "科目が不明".into()),
+        Some(Error::BadAmount) => (Need::Amount, "金額が不明".into()),
         Some(Error::BadDate) => (Need::Date, "日付が不明".into()),
-        Some(Error::EmptySummary) => (Need::Edit, "摘要がない".into()),
-        Some(Error::Unbalanced { .. }) => (Need::Edit, "借方と貸方が合わない".into()),
-        Some(Error::SameSides) => (Need::Edit, "借方と貸方が同じ科目".into()),
-        Some(e) => (Need::Edit, e.to_string()),
+        Some(Error::EmptySummary) => (Need::Summary, "摘要がない".into()),
+        Some(Error::Unbalanced { .. }) => (Need::Fix, "借方と貸方が合わない".into()),
+        Some(Error::SameSides) => (Need::Fix, "借方と貸方が同じ科目".into()),
+        Some(e) => (Need::Fix, e.to_string()),
     }
 }
 
@@ -31,22 +28,35 @@ struct Blanks {
     account: bool,
     amount: bool,
     date: bool,
+    summary: bool,
 }
 
 fn blanks(d: &DraftView) -> Blanks {
-    let on_card = [Need::Account, Need::Amount, Need::Date].contains(&need(d).0);
+    let on_card = [Need::Account, Need::Amount, Need::Date, Need::Summary].contains(&need(d).0);
     let Some(body) = d.draft.body.as_ref().filter(|_| on_card) else { return Blanks::default() };
     Blanks {
-        account: body.lines.iter().any(|l| l.account_id.is_none()),
+        account: lacks_account(d),
         amount: body.lines.iter().any(|l| l.amount.is_none()),
         date: body.date.is_none(),
+        summary: body.summary.is_none(),
     }
 }
 
-/// 足りない所が2つ以上あるか。全部をカードの上で入れられるように、束ねずに1枚で出す
-pub fn lacks_many(d: &DraftView) -> bool {
+/// 科目が空いているか
+pub fn lacks_account(d: &DraftView) -> bool {
+    d.draft.body.as_ref().is_some_and(|b| b.lines.iter().any(|l| l.account_id.is_none()))
+}
+
+/// 束ねずに1枚で出すか。束の表には、科目のほかに入れる欄がない
+pub fn stands_alone(d: &DraftView) -> bool {
     let b = blanks(d);
-    [b.account, b.amount, b.date].into_iter().filter(|lacks| *lacks).count() > 1
+    let lacks = [b.account, b.amount, b.date, b.summary].into_iter().filter(|lacks| *lacks).count();
+    need(d).0 == Need::Fix || b.summary || lacks > 1 || lacks > 0 && !is_simple(d)
+}
+
+/// 借方と貸方に、科目が1つずつか
+fn is_simple(d: &DraftView) -> bool {
+    d.draft.body.as_ref().is_some_and(DraftBody::is_simple)
 }
 
 /// 束の名前。領収書は1枚ずつ店が違うので、科目でまとめる
@@ -71,16 +81,35 @@ fn before(d: &DraftView) -> Option<&EntryView> {
 }
 
 /// 下書きの借方か貸方。変更なら、変わる所が分かるようにする
-fn side(d: &DraftView, on: Side) -> CardSide {
+fn side(app: &App, d: &DraftView, on: Side) -> CardSide {
     let new: Vec<_> = d.lines.iter().filter(|l| l.side == on).collect();
     let old = before(d).map(|b| lines(&b.lines, on));
-    card_side(&lines(&d.lines, on), old.as_deref(), new.len() == 1 && new[0].account_id.is_none())
+    let Blanks { account, amount, .. } = blanks(d);
+    let mut side = card_side(&lines(&d.lines, on), old.as_deref(), false);
+    side.accounts = list(new.iter().filter_map(|l| l.account_id).map(|id| app.index(id)));
+    if is_simple(d) {
+        side.unknown = account && new[0].account_id.is_none();
+    } else if (account || amount) && new.iter().any(|l| l.account_id.is_none() || l.amount == 0) {
+        side.lines = list(new.iter().enumerate().map(|(nth, l)| CardLine {
+            nth: nth as i32,
+            name: l.account_name.as_str().into(),
+            amount: if new.len() > 1 { yen(l.amount) } else { "".into() },
+            no_account: l.account_id.is_none(),
+            no_amount: l.amount == 0,
+        }));
+    }
+    // 合わないときは、科目が1つでも金額を出す
+    if let (Some(Error::Unbalanced { .. }), [one]) = (d.draft.problem(), &new[..]) {
+        let amounts = if side.same.is_empty() { &mut side.changed_amounts } else { &mut side.same_amounts };
+        *amounts = yen(one.amount);
+    }
+    side
 }
 
 pub type Key = (i32, (Need, String), [String; 2], [Vec<String>; 4]);
 
-/// 束を見分けるもの。1枚だけで出すなら、下書きの番号も付ける
-pub type Row = (Key, Option<i64>);
+/// 束を見分けるもの。片付けている途中なら、どこのお金が動いたかも見る。1枚だけで出すなら、下書きの番号も付ける
+pub type Row = (Key, Option<Purse>, Option<i64>);
 
 /// 並べる場所。確認が必要なものは、種類によらず先頭に出す
 pub fn group(d: &DraftView) -> i32 {
@@ -105,19 +134,19 @@ fn headings(d: &DraftView) -> [String; 2] {
     [heading(d), before(d).map(|_| d.old_name()).unwrap_or_default()]
 }
 
-/// 科目が1つだけ不明なとき、どこのお金が動いたか。ほかにも足りなければ、科目を選んだあとも同じ答えにする
+/// 科目が1つだけ不明なとき、どこのお金が動いたか。全部片付くまで、はじめと同じ答えにする
 pub fn purse(app: &App, desk: &Desk, d: &DraftView) -> Option<Purse> {
-    desk.stay(d).unwrap_or_else(|| unknown_purse(app, d))
+    desk.stay(d).map_or_else(|| unknown_purse(app, d), |s| s.purse)
 }
 
 /// 科目が1つだけ不明なとき、どこのお金が動いたか
 pub fn unknown_purse(app: &App, d: &DraftView) -> Option<Purse> {
-    let body = d.draft.body.as_ref().filter(|_| need(d).0 == Need::Account)?;
+    let body = d.draft.body.as_ref().filter(|_| ![Need::None, Need::Stale].contains(&need(d).0))?;
     Purse::of(body, &app.accounts.borrow())
 }
 
 fn card(app: &App, desk: &Desk, d: &DraftView) -> Card {
-    let Blanks { amount: no_amount, date: no_date, .. } = blanks(d);
+    let Blanks { amount, date: no_date, summary: no_summary, .. } = blanks(d);
     let (need, alert) = need(d);
     // 店の名前しか分からないときは、摘要と取引先が同じになる。2回は出さない
     let new = d.draft.body.as_ref().map(|b| b.partner());
@@ -137,15 +166,22 @@ fn card(app: &App, desk: &Desk, d: &DraftView) -> Card {
         alert: alert.into(),
         twin: d.twin.as_ref().map(|t| found(app, t)).unwrap_or_default(),
         paper: d.paper.is_some(),
-        no_amount,
+        // 科目が3つ以上なら、金額は行ごとに入れる
+        no_amount: amount && is_simple(d),
         no_date,
+        no_summary,
+        no_account: lacks_account(d),
+        gap: match d.draft.problem() {
+            Some(Error::Unbalanced { debit, credit }) => format!("差 {}円", yen((debit - credit).abs())).into(),
+            _ => "".into(),
+        },
         own: purse(app, desk, d).is_some_and(Purse::is_own),
         name: name.into(),
         partner: partner.unwrap_or_default().into(),
         date: app.date(&d.date()),
-        amount: amount(d.total()).into(),
-        debit: side(d, Side::Debit),
-        credit: side(d, Side::Credit),
+        amount: total(d.total()).into(),
+        debit: side(app, d, Side::Debit),
+        credit: side(app, d, Side::Credit),
         paired: old.is_some(),
         old: old.map(|b| was(app, d, b, old_name)).unwrap_or_default(),
         checked: desk.checked(d),
@@ -162,7 +198,7 @@ fn found(app: &App, twin: &EntryView) -> Found {
     Found {
         no: if here { twin.no.get() as i32 } else { 0 },
         name: format!("{} {}{partner}", app.date(&twin.date), twin.summary).into(),
-        amount: amount(twin.total()).into(),
+        amount: total(twin.total()).into(),
     }
 }
 
@@ -173,7 +209,7 @@ fn was(app: &App, d: &DraftView, old: &EntryView, name: String) -> Before {
         partner: if old.partner == name { "".into() } else { old.partner.as_str().into() },
         name: name.into(),
         date: app.date(&old.date),
-        amount: amount(old.total()).into(),
+        amount: total(old.total()).into(),
         debit: side(Side::Debit),
         credit: side(Side::Credit),
     }
@@ -201,7 +237,7 @@ pub fn groups(app: &App, desk: &Desk) -> Vec<Group> {
                 reasons.push(d.draft.reason.as_str());
             }
         }
-        let simple = r.iter().all(|d| d.draft.body.as_ref().is_some_and(DraftBody::is_simple));
+        let simple = r.iter().all(|d| is_simple(d));
         let [name, old_name] = headings(r[0]);
         bundle(
             [&name, &old_name],
@@ -228,6 +264,6 @@ pub fn groups(app: &App, desk: &Desk) -> Vec<Group> {
     (0..4).map(group).collect()
 }
 
-fn amount(total: i64) -> String {
+fn total(total: i64) -> String {
     if total == 0 { "金額が不明".into() } else { format!("{}円", yen(total)) }
 }

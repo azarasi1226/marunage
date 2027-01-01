@@ -20,7 +20,6 @@ pub(crate) use register::register;
 pub(crate) use remove::remove;
 pub(crate) use restore::restore;
 pub(crate) use revise::revise;
-pub(crate) use view::debit_total;
 pub use view::{EntryView, LineView};
 
 /// 打ったままの1行

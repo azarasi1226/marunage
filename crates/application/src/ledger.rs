@@ -4,8 +4,8 @@ use crate::{
     Accent, Account, AccountId, AccountInput, Backup, Books, Change, ChatSummary, ChatView, ChosenAi, Date, Double,
     Draft, DraftSet, EntryInput, EntryNo, EntryView, Filter, Found, Glance, Kind, Message, Mistakes, Month, Opening,
     Posting, Printout, Prompt, Ratio, ReadJob, Recurring, RecurringKey, Recurrings, Result, Rev, SortJob, Sorted,
-    Source, SourceFile, SourceView, Store, Theme, Typo, account, ai, backup, chat, closing, draft, entry, mistake,
-    opening, ratio, recurring, report, source, stock, sync, theme,
+    Source, SourceFile, SourceView, Spot, Store, Theme, Typo, account, ai, backup, chat, closing, draft, entry,
+    mistake, opening, ratio, recurring, report, source, stock, sync, theme,
 };
 use std::{
     ops::RangeInclusive,
@@ -140,8 +140,8 @@ impl Ledger {
         draft::approve(&mut *self.store, seen)
     }
 
-    pub fn choose_account(&mut self, seen: &[&Draft], account_id: AccountId) -> Result<()> {
-        draft::choose_account(&mut *self.store, seen, account_id)
+    pub fn choose_account(&mut self, seen: &[&Draft], spot: Spot, account_id: AccountId) -> Result<()> {
+        draft::choose_account(&mut *self.store, seen, spot, account_id)
     }
 
     pub fn edit_draft(
@@ -156,8 +156,12 @@ impl Ledger {
         draft::edit_draft(&mut *self.store, seen, year, input, others, Some(years))
     }
 
-    pub fn fill_amount(&mut self, seen: &Draft, amount: &str) -> Result<()> {
-        draft::fill_amount(&mut *self.store, seen, amount)
+    pub fn fill_amount(&mut self, seen: &Draft, spot: Option<Spot>, amount: &str) -> Result<()> {
+        draft::fill_amount(&mut *self.store, seen, spot, amount)
+    }
+
+    pub fn fill_summary(&mut self, seen: &Draft, summary: &str) -> Result<()> {
+        draft::fill_summary(&mut *self.store, seen, summary)
     }
 
     pub fn fill_date(&mut self, seen: &Draft, year: u16, date: &str, today: Date) -> Result<()> {

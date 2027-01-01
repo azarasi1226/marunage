@@ -1,4 +1,4 @@
-use crate::{Draft, EntryView, LineView, entry::debit_total};
+use crate::{Draft, EntryView, LineView, Side};
 use domain::text::name_of;
 
 /// 画面に出す、承認待ちの下書き
@@ -41,9 +41,13 @@ impl DraftView {
         }
     }
 
-    /// 借方の合計。決まっていなければ0
+    /// 借方の合計。借方に空いた金額があれば、貸方の合計。どちらも決まっていなければ0
     pub fn total(&self) -> i64 {
-        debit_total(&self.lines)
+        let sum = |side| {
+            let amounts = self.lines.iter().filter(move |l| l.side == side).map(|l| l.amount);
+            amounts.clone().all(|a| a > 0).then(|| amounts.sum()).filter(|sum| *sum > 0)
+        };
+        sum(Side::Debit).or(sum(Side::Credit)).unwrap_or(0)
     }
 }
 

@@ -17,8 +17,8 @@ export global AccountData {
     in-out property <int> hit: -1; // Enterで決まる科目
     in-out property <int> draw: -1; // 事業主貸
     in-out property <int> loan: -1; // 事業主借
-    // true なら、その年の仕訳に出てくる科目だけを並べる。最後は、並べる分類。番号は AccountSelect の scope と同じ
-    callback search-account(string, bool, int);
+    // true なら、その年の仕訳に出てくる科目だけを並べる。最後は、並べる分類。番号は AccountSelect の scope と、出さない科目
+    callback search-account(string, bool, int, [int]);
     callback show-account(int); // 次から選ぶときに出す
     callback move-hit(int);
     // 設定で開いている科目。account-kind が -1 なら開いていない。account-open が -1 なら新しい科目
@@ -52,12 +52,13 @@ export component AccountSelect inherits SelectBox {
     in property <int> lead: -1; // 検索の横に、目立たせて出す科目。なければ -1
     in property <string> lead-note;
     in property <int> scope; // 並べる分類。0=すべて 1=資産と負債 2=費用 3=支払い方法 4=事業主貸と事業主借のほか 5=4と同じで、検索では全部
+    in property <[int]> except; // 並べない科目
     in property <bool> used; // その年の仕訳に出てくる科目だけを並べる。帳簿を見るときに使う
     callback chosen(int); // extra を選んだら -1
     label: "科目";
     text: root.account < 0 ? root.hint : AccountData.accounts[root.account].name;
     opened => {
-        AccountData.search-account("", root.used, root.scope);
+        AccountData.search-account("", root.used, root.scope, root.except);
         popup.show();
     }
     function pick(i: int) {
@@ -81,7 +82,7 @@ export component AccountSelect inherits SelectBox {
                 input := LineEdit {
                     horizontal-stretch: 1;
                     placeholder-text: root.used ? "科目を検索" : "検索(ここにない科目も出ます)";
-                    edited(t) => { AccountData.search-account(t, root.used, root.scope); }
+                    edited(t) => { AccountData.search-account(t, root.used, root.scope, root.except); }
                     accepted => { if AccountData.hit >= 0 { root.pick(AccountData.hit); } }
                     key-pressed(e) => {
                         if e.text == Key.Escape { popup.close(); return accept; }

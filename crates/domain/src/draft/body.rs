@@ -8,6 +8,14 @@ pub struct DraftLine {
     pub amount: Option<Amount>,
 }
 
+/// 下書きの行の場所。借方か貸方の、上から何番目か
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Spot {
+    pub side: Side,
+    /// 0から数える
+    pub nth: usize,
+}
+
 /// 下書きの内容。空欄や貸借の不一致があってもよい
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DraftBody {
@@ -47,16 +55,41 @@ impl DraftBody {
         self.partner.as_ref().map_or("", Partner::as_str)
     }
 
-    /// 決まっていない科目を入れる
-    pub fn choose(mut self, account: AccountId) -> Self {
-        self.lines.iter_mut().filter(|l| l.account_id.is_none()).for_each(|l| l.account_id = Some(account));
+    /// 決まっていない科目を入れる。反対側と同じ科目は入れられない
+    pub fn choose(mut self, spot: Spot, account: AccountId) -> Result<Self> {
+        if let Some(line) = self.line(spot) {
+            line.account_id.get_or_insert(account);
+        }
+        self.check_sides()?;
+        Ok(self)
+    }
+
+    /// 決まっていない金額を入れる。`spot` がなければ、決まっていない行の全部に入れる
+    pub fn fill(mut self, spot: Option<Spot>, amount: Amount) -> Self {
+        match spot {
+            Some(spot) => {
+                if let Some(line) = self.line(spot) {
+                    line.amount.get_or_insert(amount);
+                }
+            }
+            None => self.lines.iter_mut().for_each(|l| {
+                l.amount.get_or_insert(amount);
+            }),
+        }
         self
     }
 
-    /// 決まっていない金額を入れる
-    pub fn fill(mut self, amount: Amount) -> Self {
-        self.lines.iter_mut().filter(|l| l.amount.is_none()).for_each(|l| l.amount = Some(amount));
-        self
+    fn line(&mut self, spot: Spot) -> Option<&mut DraftLine> {
+        self.lines.iter_mut().filter(|l| l.side == spot.side).nth(spot.nth)
+    }
+
+    /// 借方と貸方に同じ科目がないか。決まっていない科目は見ない
+    pub fn check_sides(&self) -> Result<()> {
+        let on = |side| self.lines.iter().filter(move |l| l.side == side).filter_map(|l| l.account_id);
+        if on(Side::Debit).any(|id| on(Side::Credit).any(|other| id == other)) {
+            return Err(Error::SameSides);
+        }
+        Ok(())
     }
 
     /// 借方と貸方に、科目が1つずつか
@@ -88,9 +121,12 @@ mod tests {
             |lines| DraftBody { date: Date::new(2027, 6, 13).ok(), summary: Summary::cut("a"), partner: None, lines };
         let blank = body(vec![line(Side::Debit, 0, None), line(Side::Credit, 2, None)]);
         assert_eq!(blank.complete(), Err(Error::NoAccount));
-        let chosen = blank.choose(account(1));
+        let spot = |side, nth| Spot { side, nth };
+        // 反対側と同じ科目は選べない
+        assert_eq!(blank.clone().choose(spot(Side::Debit, 0), account(2)), Err(Error::SameSides));
+        let chosen = blank.choose(spot(Side::Debit, 0), account(1)).unwrap();
         assert_eq!(chosen.complete(), Err(Error::BadAmount));
-        let done = chosen.fill(Amount::new(500).unwrap());
+        let done = chosen.fill(None, Amount::new(500).unwrap());
         assert!(done.complete().is_ok());
 
         let other = body(vec![line(Side::Credit, 7, amount(3)), line(Side::Debit, 5, amount(3))]);
@@ -102,5 +138,12 @@ mod tests {
             line(Side::Credit, 7, amount(3)),
         ]);
         assert_eq!(done.clone().with_accounts_of(&split), done);
+
+        // 科目が3つ以上なら、選んだ行だけに入る
+        let blank =
+            body(vec![line(Side::Debit, 0, amount(1)), line(Side::Debit, 0, None), line(Side::Credit, 7, amount(3))]);
+        let second = spot(Side::Debit, 1);
+        let one = blank.choose(second, account(6)).unwrap().fill(Some(second), Amount::new(2).unwrap());
+        assert_eq!(one.lines[..2], [line(Side::Debit, 0, amount(1)), line(Side::Debit, 6, amount(2))]);
     }
 }

@@ -86,7 +86,7 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
         choices.get(i as usize).map(|p| part(*p).into()).unwrap_or_default()
     });
     let a = app.clone();
-    data.on_search_account(move |text, used, scope| {
+    data.on_search_account(move |text, used, scope, except| {
         a.with(|window| {
             let data = window.global::<AccountData>();
             let blank = text.trim().is_empty();
@@ -107,6 +107,7 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
             };
             let seen = |account: &Account| !used || books.used.contains(&account.id);
             let found: Vec<_> = found.unwrap_or_default().into_iter().filter(|a| keep(a) && seen(a)).collect();
+            let found: Vec<_> = found.into_iter().filter(|hit| !except.iter().any(|i| i == a.index(hit.id))).collect();
             // Enterで決まる科目
             data.set_hit(found.first().filter(|_| !blank).map_or(-1, |first| a.index(first.id)));
             let groups = groups(&a, &found, scope == 3, |k| found.iter().any(|a| a.kind == *k));

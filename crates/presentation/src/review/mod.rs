@@ -3,10 +3,10 @@ mod cards;
 mod editor;
 pub mod layout;
 
-use crate::ui::{AppWindow, Need, Page, Request, ReviewData, SplitData};
+use crate::ui::{AppWindow, Blank, Need, Page, Request, ReviewData, SplitData};
 use crate::{App, day, list, split, toast, year};
-use application::{Action, Draft, DraftSet, DraftView, Error, Ledger, Purse, Result};
-use cards::{Row, group, groups, key, lacks_many, need, unknown_purse};
+use application::{Action, Draft, DraftSet, DraftView, Error, Ledger, Purse, Result, Side, Spot};
+use cards::{Row, group, groups, key, lacks_account, need, stands_alone, unknown_purse};
 use layout::{put_groups, reveal};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use std::{collections::HashMap, rc::Rc};
@@ -21,19 +21,19 @@ pub struct Desk {
     checks: HashMap<i64, bool>,
     /// カードを直している間、よけておく仕訳の入力
     kept: Option<split::Kept>,
-    /// カードの欄に打っている途中の、下書きの番号と文字
-    typing: Option<(Blank, i32, SharedString)>,
-    /// 足りない所が2つ以上あった下書きと、並べた小見出し。全部入れるまで、同じ場所に出す
-    stays: HashMap<i64, Option<Purse>>,
+    /// カードの欄に打っている途中の、下書きの番号、欄、上から何番目か、文字
+    typing: Option<(i32, Blank, i32, SharedString)>,
+    /// 片付けている途中の下書きを、はじめに並べた所。全部片付くまで、同じ場所に出す
+    stays: HashMap<i64, Stay>,
 }
 
-/// カードの上で入れる欄
-#[derive(Clone, Copy)]
-enum Blank {
-    /// 金額を入れる
-    Amount,
-    /// 日付を入れる
-    Date,
+/// 「確認が必要」で、カードを並べた所
+#[derive(Clone, Copy, Default)]
+struct Stay {
+    /// どの小見出しの下か。なければ一番上
+    purse: Option<Purse>,
+    /// 束ねずに、1枚だけで出す
+    alone: bool,
 }
 
 impl Desk {
@@ -51,14 +51,14 @@ impl Desk {
     fn waiting_for(&self, why: Need) -> Vec<i64> {
         ids(self.drafts().iter().filter(|d| need(d).0 == why))
     }
-    /// 足りない所を入れている途中なら、はじめに並べた小見出し
-    fn stay(&self, d: &DraftView) -> Option<Option<Purse>> {
-        let filling = [Need::Account, Need::Amount, Need::Date, Need::Edit].contains(&need(d).0);
-        self.stays.get(&d.draft.id).copied().filter(|_| filling)
+    /// 片付けている途中なら、はじめに並べた所
+    fn stay(&self, d: &DraftView) -> Option<Stay> {
+        self.stays.get(&d.draft.id).copied().filter(|_| ![Need::None, Need::Stale].contains(&need(d).0))
     }
-    /// これが同じものを束ねる。入れている途中のものは、1枚だけで出す
+    /// これが同じものを束ねる
     fn key(&self, d: &DraftView) -> Row {
-        (key(d), self.stay(d).map(|_| d.draft.id))
+        let stay = self.stay(d).unwrap_or_default();
+        (key(d), stay.purse, stay.alone.then_some(d.draft.id))
     }
     /// 同じ束に入るもの
     fn row(&self, id: i64) -> Vec<&DraftView> {
@@ -77,11 +77,12 @@ pub(crate) fn show(app: &App, window: &AppWindow) -> Result<()> {
     let mut desk = app.review.borrow_mut();
     let at = desk.sets.iter().position(|s| s.id == desk.current).unwrap_or(0);
     desk.sets = sets;
-    let many: Vec<_> = desk.sets.iter().flat_map(|s| &s.drafts).filter(|d| lacks_many(d)).collect();
-    let many: Vec<_> = many.into_iter().map(|d| (d.draft.id, unknown_purse(app, d))).collect();
-    for (id, purse) in many {
+    let waiting = desk.sets.iter().flat_map(|s| &s.drafts).filter(|d| need(d).0 != Need::None);
+    let now: Vec<_> = waiting.map(|d| (d.draft.id, unknown_purse(app, d), stands_alone(d))).collect();
+    for (id, purse, alone) in now {
         // 科目を選ぶと見分けられなくなるので、はじめの答えを残す
-        desk.stays.entry(id).or_insert(purse);
+        let stay = desk.stays.entry(id).or_insert(Stay { purse, alone });
+        stay.alone |= alone;
     }
     let editing = i64::from(window.global::<ReviewData>().get_editing());
     if editing >= 0 && !desk.sets.iter().flat_map(|s| &s.drafts).any(|d| d.draft.id == editing) {
@@ -157,25 +158,35 @@ fn check(app: &App, on: Option<bool>, hit: impl Fn(&Desk, &DraftView) -> bool) {
     });
 }
 
+/// 借方か貸方の、上から `nth` 番目
+fn spot(credit: bool, nth: i32) -> Spot {
+    Spot { side: if credit { Side::Credit } else { Side::Debit }, nth: nth as usize }
+}
+
 /// 選んだ科目を入れる。`account` は画面での番号
-fn choose(app: &App, id: i32, account: i32, whole: bool) {
+fn choose(app: &App, id: i32, spot: Spot, account: i32, whole: bool) {
     act(app, |ledger, desk| {
         let mut row = desk.row(id.into());
         row.retain(|d| whole || d.draft.id == i64::from(id));
         let chosen = app.accounts.borrow().get(account as usize).map(|a| (a.id, a.name.to_string()));
         let (account, name) = chosen.ok_or(Error::NoAccount)?;
-        ledger.choose_account(&row.iter().map(|d| &d.draft).collect::<Vec<_>>(), account)?;
+        ledger.choose_account(&row.iter().map(|d| &d.draft).collect::<Vec<_>>(), spot, account)?;
         Ok(format!("{}件を「{name}」にしました", row.len()))
     });
 }
 
-fn fill(app: &App, blank: Blank, id: i32, text: &str) {
+fn fill(app: &App, id: i32, blank: Blank, nth: i32, text: &str) {
     app.review.borrow_mut().typing = None;
     let mut done = false;
     act(app, |ledger, desk| {
         let draft = &find(desk, id)?.draft;
         let notice = match blank {
-            Blank::Amount => ledger.fill_amount(draft, text).map(|()| "金額を入れました")?,
+            Blank::Summary => ledger.fill_summary(draft, text).map(|()| "摘要を入れました")?,
+            Blank::Amount => ledger.fill_amount(draft, None, text).map(|()| "金額を入れました")?,
+            Blank::Debit | Blank::Credit => {
+                let spot = spot(blank == Blank::Credit, nth);
+                ledger.fill_amount(draft, Some(spot), text).map(|()| "金額を入れました")?
+            }
             Blank::Date => ledger.fill_date(draft, app.year.get(), text, app.today).map(|()| "日付を入れました")?,
         };
         done = true;
@@ -187,17 +198,17 @@ fn fill(app: &App, blank: Blank, id: i32, text: &str) {
     }
 }
 
-/// カードの欄に打った金額か日付が残っていれば入れる
+/// カードの欄に打った文字が残っていれば入れる
 pub(crate) fn keep_typed(app: &App) {
     let typed = app.review.borrow_mut().typing.take();
-    if let Some((blank, id, text)) = typed {
-        fill(app, blank, id, &text);
+    if let Some((id, blank, nth, text)) = typed {
+        fill(app, id, blank, nth, &text);
     }
 }
 
 /// 打っている途中の文字を覚える。消したら忘れる
-fn typing(app: &App, blank: Blank, id: i32, text: SharedString) {
-    app.review.borrow_mut().typing = (!text.trim().is_empty()).then_some((blank, id, text));
+fn typing(app: &App, id: i32, blank: Blank, nth: i32, text: SharedString) {
+    app.review.borrow_mut().typing = (!text.trim().is_empty()).then_some((id, blank, nth, text));
 }
 
 /// 直したままのカードがあるか。開いただけなら閉じる
@@ -291,7 +302,7 @@ pub(crate) fn wire(app: &Rc<App>, window: &AppWindow) {
             purses.sort();
             purses.dedup();
             let purse = purses.get(i as usize).copied();
-            ids(desk.drafts().iter().filter(|d| need(d).0 == Need::Account && purse.is_some() && of(d) == purse))
+            ids(desk.drafts().iter().filter(|d| lacks_account(d) && purse.is_some() && of(d) == purse))
         };
         reject(&a, which);
     });
@@ -309,17 +320,13 @@ pub(crate) fn wire(app: &Rc<App>, window: &AppWindow) {
         });
     });
     let a = app.clone();
-    data.on_choose_account(move |id, account| choose(&a, id, account, false));
+    data.on_choose_account(move |id, credit, nth, account| choose(&a, id, spot(credit, nth), account, false));
     let a = app.clone();
-    data.on_choose_bundle(move |id, account| choose(&a, id, account, true));
+    data.on_choose_bundle(move |id, credit, account| choose(&a, id, spot(credit, 0), account, true));
     let a = app.clone();
-    data.on_fill(move |id, amount| fill(&a, Blank::Amount, id, &amount));
+    data.on_fill(move |id, blank, nth, text| fill(&a, id, blank, nth, &text));
     let a = app.clone();
-    data.on_fill_date(move |id, date| fill(&a, Blank::Date, id, &date));
-    let a = app.clone();
-    data.on_type_amount(move |id, amount| typing(&a, Blank::Amount, id, amount));
-    let a = app.clone();
-    data.on_type_date(move |id, date| typing(&a, Blank::Date, id, date));
+    data.on_type_blank(move |id, blank, nth, text| typing(&a, id, blank, nth, text));
     let a = app.clone();
     data.on_open_paper(move |id| {
         let paper = find(&a.review.borrow(), id).map(|d| d.paper.clone().unwrap_or_default());

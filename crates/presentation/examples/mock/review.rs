@@ -49,9 +49,26 @@ impl Draft {
         let (old_name, old_date, old_total) =
             self.was.unwrap_or((self.name.as_str(), self.date.as_str(), self.split.total()));
         let before = (!self.before.is_empty()).then(|| Split::new(&self.before, old_total));
+        let simple = self.split.debits.len() == 1 && self.split.credits.len() == 1;
+        let lacks = |l: &(String, i64)| l.0 == UNKNOWN || l.1 == 0;
         let side = |own: &[(String, i64)], other: Option<&[(String, i64)]>| {
-            layout::card_side(own, other, own.len() == 1 && own[0].0 == UNKNOWN)
+            let mut side = layout::card_side(own, other, self.fills() && simple && own[0].0 == UNKNOWN);
+            if self.fills() && !simple && own.iter().any(lacks) {
+                let line = |(nth, l): (usize, &(String, i64))| CardLine {
+                    nth: nth as i32,
+                    name: l.0.as_str().into(),
+                    amount: if own.len() > 1 { yen(l.1).into() } else { "".into() },
+                    no_account: l.0 == UNKNOWN,
+                    no_amount: l.1 == 0,
+                };
+                side.lines = ModelRc::new(VecModel::from_iter(own.iter().enumerate().map(line)));
+            }
+            if self.need == Need::Fix {
+                side.same_amounts = yen(own[0].1).into();
+            }
+            side
         };
+        let gap = (self.split.total() - self.split.credits.iter().map(|l| l.1).sum::<i64>()).abs();
         Card {
             id: self.id,
             kind: self.group() as i32,
@@ -61,14 +78,21 @@ impl Draft {
                 _ => Found::default(),
             },
             paper: false,
-            no_amount: self.fills() && self.split.total() == 0,
+            no_amount: self.fills() && simple && self.split.total() == 0,
+            no_summary: self.fills() && self.name.is_empty(),
+            no_account: self.split.unknown(),
+            gap: if self.need == Need::Fix { format!("差 {}円", yen(gap)).into() } else { "".into() },
             no_date: self.fills() && self.date.is_empty(),
             own: self.purse().is_some_and(Purse::is_own),
             alert: self.alert.into(),
             name: self.name.as_str().into(),
             partner: self.partner.as_str().into(),
             date: day(&self.date),
-            amount: money(self.split.total()),
+            amount: money(if self.split.debits.iter().any(|l| l.1 == 0) {
+                self.split.credits[0].1
+            } else {
+                self.split.total()
+            }),
             debit: side(&self.split.debits, before.as_ref().map(|b| &b.debits[..])),
             credit: side(&self.split.credits, before.as_ref().map(|b| &b.credits[..])),
             paired: before.is_some(),
@@ -88,7 +112,7 @@ impl Draft {
     fn purse(&self) -> Option<Purse> {
         let out = self.split.debits[0].0 == UNKNOWN;
         let known = if out { &self.split.credits[0].0 } else { &self.split.debits[0].0 };
-        (self.need == Need::Account).then_some(match (known.starts_with("事業主"), out) {
+        (self.split.unknown() && self.split.debits.len() == 1).then_some(match (known.starts_with("事業主"), out) {
             (false, true) => Purse::BusinessOut,
             (false, false) => Purse::BusinessIn,
             (true, true) => Purse::OwnOut,
@@ -97,7 +121,7 @@ impl Draft {
     }
     /// カードの上で入れるものか
     fn fills(&self) -> bool {
-        [Need::Account, Need::Amount, Need::Date].contains(&self.need)
+        [Need::Account, Need::Amount, Need::Date, Need::Summary].contains(&self.need)
     }
     pub fn is(&self, name: &str, month: usize) -> bool {
         self.name == name && self.date.starts_with(&format!("{:02}-", month + 1))
@@ -123,6 +147,7 @@ impl Draft {
             () if self.split.unknown() => (Need::Account, "科目が不明"),
             () if self.split.total() == 0 => (Need::Amount, "金額が不明"),
             () if self.date.is_empty() => (Need::Date, "日付が不明"),
+            () if self.name.is_empty() => (Need::Summary, "摘要がない"),
             () => return self.settle(),
         };
     }
@@ -306,7 +331,22 @@ pub fn papers() -> Vec<Vec<Draft>> {
         asking(Need::Account, "科目が不明", one("みほん食堂", "科目が不明 / 未払金", "06-14", 2400)),
         asking(Need::Account, "科目が不明", one("みほん食堂", "科目が不明 / 事業主借", "06-12", 1200)),
         asking(Need::Account, "科目が不明", one("みほんカフェ", "科目が不明 / 事業主借", "06-18", 600)),
-        asking(Need::Account, "科目が不明", one("みほん商店", "科目が不明 / 事業主借", "", 0)),
+        asking(Need::Account, "科目が不明", one("", "科目が不明 / 事業主借", "", 0)),
+    ]
+}
+
+/// めったに出ないもの
+pub fn rare() -> Vec<Vec<Draft>> {
+    let one = |name, accounts, amount| {
+        let mut row = spread(name, accounts, "", 1, 12, amount, 0);
+        row[0].date = "06-12".into();
+        row
+    };
+    vec![
+        asking(Need::Fix, "借方と貸方が合わない", one("コピー用紙", "消耗品費 1030 / 普通預金 1300", 0)),
+        asking(Need::Alien, "事業と関係ないお金", one("スーパー", "事業主貸 / 事業主借", 3200)),
+        asking(Need::Account, "科目が不明", one("備品とお茶", "消耗品費 3000 + 科目が不明 500 / 普通預金", 3500)),
+        asking(Need::Amount, "金額が不明", one("売上", "普通預金 29560 + 支払手数料 0 / 売掛金", 30_000)),
     ]
 }
 
@@ -454,10 +494,10 @@ pub fn wire(window: &AppWindow, review: &Rc<Review>) {
     };
     let r = review.clone();
     let names = chosen(window);
-    data.on_choose_account(move |id, account| r.act(&|s| choose(s, &[id], &names(account))));
+    data.on_choose_account(move |id, _, _, account| r.act(&|s| choose(s, &[id], &names(account))));
     let r = review.clone();
     let names = chosen(window);
-    data.on_choose_bundle(move |id, account| {
+    data.on_choose_bundle(move |id, _, account| {
         r.act(&|s| {
             let row = s.row(id);
             choose(s, &row, &names(account))
@@ -471,25 +511,24 @@ pub fn wire(window: &AppWindow, review: &Rc<Review>) {
         });
     });
     let r = review.clone();
-    data.on_fill(move |id, text| {
+    data.on_fill(move |id, blank, _, text| {
         r.act(&|s| {
-            let Some(amount) = parse(&text) else {
-                return "金額は1円以上の数字で入れてください".into();
-            };
             let d = s.find(id);
-            d.split.legs().for_each(|l| l.1 = amount);
+            match blank {
+                Blank::Summary => d.name = text.to_string(),
+                Blank::Date => {
+                    let Some((month, day)) = month_day(&text) else { return "日付は 7/31 の形で".into() };
+                    d.date = format!("{month:02}-{day:02}");
+                }
+                _ => {
+                    let Some(amount) = parse(&text) else {
+                        return "金額は1円以上の数字で入れてください".into();
+                    };
+                    d.split.legs().filter(|l| l.1 == 0).for_each(|l| l.1 = amount);
+                }
+            }
             d.advance();
-            "金額を入れました".into()
-        });
-    });
-    let r = review.clone();
-    data.on_fill_date(move |id, text| {
-        r.act(&|s| {
-            let Some((month, day)) = month_day(&text) else { return "日付は 7/31 の形で".into() };
-            let d = s.find(id);
-            d.date = format!("{month:02}-{day:02}");
-            d.advance();
-            "日付を入れました".into()
+            "入れました".into()
         });
     });
     let (toast, r) = (window.as_weak(), review.clone());

@@ -417,7 +417,7 @@ fn a_private_account_leaves_every_account_blank() {
     assert_eq!(purses, [Some(Purse::OwnOut), Some(Purse::OwnIn)]);
     // 個人のお金どうしにすると、承認できない
     let draw = accounts.iter().find(|a| a.name == "事業主貸").unwrap().id;
-    d.ledger.choose_account(&[&set.drafts[1].draft], draw).unwrap();
+    d.ledger.choose_account(&[&set.drafts[1].draft], application::Spot { side: Side::Debit, nth: 0 }, draw).unwrap();
     let drafts = d.ledger.pending().unwrap().remove(0).drafts;
     assert_eq!(d.ledger.approve(&[&drafts[1].draft]), Err(Error::Private));
 }

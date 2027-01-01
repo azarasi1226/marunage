@@ -48,6 +48,10 @@ fn main() -> Result<(), slint::PlatformError> {
     state.add("ガス代 1〜12月", "Claude  1/10 10:32", review::gas());
     state.add("仕訳の見直し", "Claude  1/10 10:40", review::fixes());
     state.current = arg(6, 0) as usize;
+    if std::env::args().any(|a| a == "special") {
+        state.add("カード明細", "Claude  1/10 10:15", review::special());
+        state.orders.swap_remove(0);
+    }
     chat::wire(&window, state.orders[1].id, state.orders[0].id);
     if arg(7, 1) != 1 {
         window.global::<AiData>().set_chosen(-1);

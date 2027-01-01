@@ -249,6 +249,22 @@ pub fn card() -> Vec<Vec<Draft>> {
     ]
 }
 
+/// 欄が埋まっていても承認できない、特別なもの
+pub fn special() -> Vec<Vec<Draft>> {
+    let one = |name, accounts, month: &str, amount| {
+        let mut row = spread(name, accounts, "", 1, 12, amount, 0);
+        row[0].date = format!("{month}-12");
+        row
+    };
+    let mut stale = one("駐車場", "地代家賃 / 普通預金", "06", 3000);
+    (stale[0].kind, stale[0].before) = (CHANGE, "旅費交通費 / 普通預金".into());
+    vec![
+        asking(Need::Private, "私用かも？", one("スーパー", "事業主貸 / 事業主借", "06", 2480)),
+        asking(Need::Twin, "二重かも？", one("モバイルSUICA", "旅費交通費 / 未払金", "06", 5000)),
+        asking(Need::Stale, "仕訳が変わっている", stale),
+    ]
+}
+
 /// 帳簿の見直し。変更だけが並ぶ
 pub fn fixes() -> Vec<Vec<Draft>> {
     let mut parking = spread("駐車場", "地代家賃 / 未払金", "去年は地代家賃になっている", 6, 8, 3000, 0);

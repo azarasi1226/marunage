@@ -11,6 +11,7 @@ use std::time::Duration;
 const PACE: Duration = Duration::from_millis(350);
 
 /// - `real`: 本番にまだないものを出さない
+/// - `special`: 承認待ちに、特別なものだけを並べる(`main.rs` で作る)
 /// - `unlinked`: Claudeをまだつないでいない
 /// - `search=言葉`: 仕訳を検索する
 /// - `click=x,y`、`type=文字`、`wheel=送る量`: 窓の中を操作する
@@ -23,6 +24,7 @@ pub fn play(window: &AppWindow) {
                 window.global::<Data>().set_complete(false);
                 settings::only_claude(window);
             }
+            "special" => {}
             "unlinked" => settings::unlink(window),
             "search" => journal::search(window, value),
             _ => {

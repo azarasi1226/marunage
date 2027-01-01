@@ -2,7 +2,7 @@ use crate::{AccountId, EntriesQueryService, EntryView, Result};
 use domain::text::half_width;
 use std::collections::BTreeSet;
 
-/// 空白で区切った言葉をすべて含むものを探す。`-` で始まる言葉を含むものは除く
+/// 空白で区切った言葉をすべて含むものを探す
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Filter {
     pub text: String,
@@ -28,13 +28,7 @@ pub fn month_of(date: &str) -> Option<u8> {
 impl Filter {
     fn hits(&self, e: &EntryView) -> bool {
         let account = self.account_id.is_none_or(|id| e.lines.iter().any(|l| l.account_id == Some(id)));
-        account && {
-            let text = plain(&self.text);
-            text.split_whitespace().all(|word| match word.strip_prefix('-').filter(|w| !w.is_empty()) {
-                Some(word) => !has(e, word),
-                None => has(e, word),
-            })
-        }
+        account && plain(&self.text).split_whitespace().all(|word| has(e, word))
     }
 }
 

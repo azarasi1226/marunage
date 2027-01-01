@@ -19,7 +19,7 @@ pub struct Of {
 pub struct Search {
     /// 会計年度(1月から12月)。例: 2027
     pub year: u16,
-    /// 摘要、取引先、科目、金額、日付から探す言葉。空白で区切るとすべてを含むもの、-で始めると除く
+    /// 摘要、取引先、科目、金額、日付から探す言葉。空白で区切るとすべてを含むもの
     pub text: Option<String>,
     /// 1から12
     pub month: Option<u8>,

@@ -11,8 +11,8 @@ pub fn need(d: &DraftView) -> (Need, String) {
     match d.draft.problem() {
         None => (Need::None, String::new()),
         Some(Error::Conflict) => (Need::Stale, "仕訳が変わっている".into()),
-        Some(Error::Private) => (Need::Private, "私用とみた".into()),
-        Some(Error::Twin(_)) => (Need::Twin, "二重かも".into()),
+        Some(Error::Private) => (Need::Private, "私用かも？".into()),
+        Some(Error::Twin(_)) => (Need::Twin, "二重かも？".into()),
         Some(Error::NoAccount) => {
             (if blank == 1 && d.lines.len() == 2 { Need::Account } else { Need::Edit }, "科目が不明".into())
         }

@@ -26,7 +26,7 @@
 <tr><td>保存</td><td>SQLite</td><td>サーバーが不要で、1ファイルで済む。トリガーで帳簿を守れる</td><td>PostgreSQL:別に起動しておく必要がある。YAML:制約と検索を自作することになる</td></tr>
 <tr><td>SQLiteの操作</td><td>rusqlite(SQLite同梱)</td><td>SQLをそのまま書ける。SQLiteの版をこちらで決められる</td><td>sqlx:非同期が主で、1人用のアプリには仕組みが大きい。ORM:トリガーやビューを生かしにくい</td></tr>
 <tr><td>AIとの接続</td><td>MCP公式のRust SDK(rmcp)、stdio方式</td><td>AIアプリが必要なときに起動するので、通信の口を開けずに済む</td><td>HTTP方式:常に動かしておく必要があり、認証も要る</td></tr>
-<tr><td>チャット欄</td><td>Claude Code(<code>claude -p</code>)</td><td>利用者のログインを使うので、APIキーがいらない。ほかのAIは<a href="../features/ai.html">AI連携</a></td><td>ACP:Claude側に別のアダプタが必要</td></tr>
+<tr><td>チャット欄</td><td>Claude Code(<code>claude -p</code>)</td><td>ユーザーのログインを使うので、APIキーがいらない。ほかのAIは<a href="../features/ai.html">AI連携</a></td><td>ACP:Claude側に別のアダプタが必要</td></tr>
 <tr><td>領収書の読み取り</td><td>つないだAI</td><td>ネットにある写真15枚で試し、金額は全部、日付も印字ならほぼ読めた。手書きにも使える</td><td>PC内の文字認識:どれが合計かを、店ごとの書き方から見分けにくい</td></tr>
 <tr><td>Excel</td><td>calamine</td><td>xlsx、xls、odsを、Excelがなくても読める</td><td>CSVへの保存し直し:手間がかかる</td></tr>
 <tr><td>CSV</td><td>csv + encoding_rs</td><td>日本の銀行に多いShift_JISも読める</td><td>自作:引用符や改行の扱いで間違えやすい</td></tr>

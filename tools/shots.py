@@ -16,6 +16,7 @@ SHOTS = [
     ("held", "1 0 0 0 2 1 click=560,237 type=(ロゴ) click=100,262", "217 152 974 372"),
     ("toast", "1 0 0 0 2 1 click=280,429", "217 650 974 130"),
     ("journal", "1 0 0 0 -1 1", ""),
+    ("journal-blank", "1 0 0 0 -1 1 blank", "217 335 974 165"),
     ("journal-search", "1 0 0 0 -1 1 search=旅費交通費　SUICA", "217 0 974 230"),
     ("journal-month", "1 0 0 0 -1 1 0 1 0 1 click=880,28", "650 0 541 200"),
     ("journal-account", "1 0 0 0 -1 1 click=1010,28", "630 0 610 370"),

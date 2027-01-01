@@ -11,9 +11,6 @@ use layout::{put_groups, reveal};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use std::{collections::HashMap, rc::Rc};
 
-/// 事業のお金ではないものを、科目の代わりに選ぶときの名前
-const PRIVATE: &str = "事業と関係ない";
-
 /// 画面に出ている下書き
 #[derive(Default)]
 pub struct Desk {
@@ -24,8 +21,17 @@ pub struct Desk {
     checks: HashMap<i64, bool>,
     /// カードを直している間、よけておく仕訳の入力
     kept: Option<split::Kept>,
-    /// 「金額を入れる」に打っている途中の、下書きの番号と金額
-    typing: Option<(i32, SharedString)>,
+    /// カードの欄に打っている途中の、下書きの番号と文字
+    typing: Option<(Blank, i32, SharedString)>,
+}
+
+/// カードの上で入れる欄
+#[derive(Clone, Copy)]
+enum Blank {
+    /// 金額を入れる
+    Amount,
+    /// 日付を入れる
+    Date,
 }
 
 impl Desk {
@@ -134,29 +140,47 @@ fn check(app: &App, on: Option<bool>, hit: impl Fn(&Desk, &DraftView) -> bool) {
     });
 }
 
-/// 選んだ科目を入れる。`account` は画面での番号で、事業と関係なければ -1
+/// 選んだ科目を入れる。`account` は画面での番号
 fn choose(app: &App, id: i32, account: i32, whole: bool) {
     act(app, |ledger, desk| {
         let mut row = desk.row(id.into());
         row.retain(|d| whole || d.draft.id == i64::from(id));
         let chosen = app.accounts.borrow().get(account as usize).map(|a| (a.id, a.name.to_string()));
-        let (account, name) = chosen.map_or((None, PRIVATE.into()), |(id, name)| (Some(id), name));
+        let (account, name) = chosen.ok_or(Error::NoAccount)?;
         ledger.choose_account(&row.iter().map(|d| &d.draft).collect::<Vec<_>>(), account)?;
         Ok(format!("{}件を「{name}」にしました", row.len()))
     });
 }
 
-fn fill(app: &App, id: i32, amount: &str) {
+fn fill(app: &App, blank: Blank, id: i32, text: &str) {
     app.review.borrow_mut().typing = None;
-    act(app, |ledger, desk| ledger.fill_amount(&find(desk, id)?.draft, amount).map(|()| "金額を入れました".into()));
+    let mut done = false;
+    act(app, |ledger, desk| {
+        let draft = &find(desk, id)?.draft;
+        let notice = match blank {
+            Blank::Amount => ledger.fill_amount(draft, text).map(|()| "金額を入れました")?,
+            Blank::Date => ledger.fill_date(draft, app.year.get(), text, app.today).map(|()| "日付を入れました")?,
+        };
+        done = true;
+        Ok(notice.into())
+    });
+    // ほかの年の日付を入れると、この画面から消える
+    if let Some(notice) = editor::moved(app, id.into()).filter(|_| done) {
+        app.with(|window| window.global::<ReviewData>().set_notice(notice.into()));
+    }
 }
 
-/// 「金額を入れる」に打った金額が残っていれば入れる
+/// カードの欄に打った金額か日付が残っていれば入れる
 pub(crate) fn keep_typed(app: &App) {
     let typed = app.review.borrow_mut().typing.take();
-    if let Some((id, amount)) = typed {
-        fill(app, id, &amount);
+    if let Some((blank, id, text)) = typed {
+        fill(app, blank, id, &text);
     }
+}
+
+/// 打っている途中の文字を覚える。消したら忘れる
+fn typing(app: &App, blank: Blank, id: i32, text: SharedString) {
+    app.review.borrow_mut().typing = (!text.trim().is_empty()).then_some((blank, id, text));
 }
 
 /// 直したままのカードがあるか。開いただけなら閉じる
@@ -242,7 +266,18 @@ pub(crate) fn wire(app: &Rc<App>, window: &AppWindow) {
     let a = app.clone();
     data.on_reject_twins(move || reject(&a, |desk| desk.waiting_for(Need::Twin)));
     let a = app.clone();
-    data.on_reject_privates(move || reject(&a, |desk| desk.waiting_for(Need::Private)));
+    data.on_reject_part(move |i| {
+        // 束の順と同じ分け方で、小見出しの下にあるものを集める
+        let which = |desk: &Desk| {
+            let of = |d: &DraftView| cards::purse(&a, d);
+            let mut purses: Vec<_> = desk.drafts().iter().filter_map(of).collect();
+            purses.sort();
+            purses.dedup();
+            let purse = purses.get(i as usize).copied();
+            ids(desk.drafts().iter().filter(|d| purse.is_some() && of(d) == purse))
+        };
+        reject(&a, which);
+    });
     let a = app.clone();
     data.on_reject_set(move || reject(&a, |desk| ids(desk.drafts())));
     let a = app.clone();
@@ -261,11 +296,13 @@ pub(crate) fn wire(app: &Rc<App>, window: &AppWindow) {
     let a = app.clone();
     data.on_choose_bundle(move |id, account| choose(&a, id, account, true));
     let a = app.clone();
-    data.on_fill(move |id, amount| fill(&a, id, &amount));
+    data.on_fill(move |id, amount| fill(&a, Blank::Amount, id, &amount));
     let a = app.clone();
-    data.on_type_amount(move |id, amount| {
-        a.review.borrow_mut().typing = (!amount.is_empty()).then_some((id, amount));
-    });
+    data.on_fill_date(move |id, date| fill(&a, Blank::Date, id, &date));
+    let a = app.clone();
+    data.on_type_amount(move |id, amount| typing(&a, Blank::Amount, id, amount));
+    let a = app.clone();
+    data.on_type_date(move |id, date| typing(&a, Blank::Date, id, date));
     let a = app.clone();
     data.on_open_paper(move |id| {
         let paper = find(&a.review.borrow(), id).map(|d| d.paper.clone().unwrap_or_default());

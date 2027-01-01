@@ -1,9 +1,9 @@
 //! 下書きから、カードと束を作る。
 use super::Desk;
-use super::layout::{bundle, card_side};
+use super::layout::{bundle, card_side, split};
 use crate::ui::{Before, Card, CardSide, Found, Group, Need, Place};
 use crate::{App, list, yen};
-use application::{Action, DraftBody, DraftView, EntryView, Error, LineView, Side};
+use application::{Action, DraftBody, DraftView, EntryView, Error, LineView, Purse, Side};
 
 /// 確認が必要な理由と、カードに出す言葉
 pub fn need(d: &DraftView) -> (Need, String) {
@@ -11,13 +11,13 @@ pub fn need(d: &DraftView) -> (Need, String) {
     match d.draft.problem() {
         None => (Need::None, String::new()),
         Some(Error::Conflict) => (Need::Stale, "仕訳が変わっている".into()),
-        Some(Error::Private) => (Need::Private, "私用かも？".into()),
+        Some(Error::Private) => (Need::Edit, "個人のお金だけの動き".into()),
         Some(Error::Twin(_)) => (Need::Twin, "二重かも？".into()),
         Some(Error::NoAccount) => {
             (if blank == 1 && d.lines.len() == 2 { Need::Account } else { Need::Edit }, "科目が不明".into())
         }
         Some(Error::BadAmount) => (if d.lines.len() == 2 { Need::Amount } else { Need::Edit }, "金額が不明".into()),
-        Some(Error::BadDate) => (Need::Edit, "日付が不明".into()),
+        Some(Error::BadDate) => (Need::Date, "日付が不明".into()),
         Some(Error::EmptySummary) => (Need::Edit, "摘要がない".into()),
         Some(Error::Unbalanced { .. }) => (Need::Edit, "借方と貸方が合わない".into()),
         Some(Error::SameSides) => (Need::Edit, "借方と貸方が同じ科目".into()),
@@ -78,6 +78,12 @@ fn headings(d: &DraftView) -> [String; 2] {
     [heading(d), before(d).map(|_| d.old_name()).unwrap_or_default()]
 }
 
+/// 科目が1つだけ不明なとき、どこのお金が動いたか
+pub fn purse(app: &App, d: &DraftView) -> Option<Purse> {
+    let body = d.draft.body.as_ref().filter(|_| need(d).0 == Need::Account)?;
+    Purse::of(body, &app.accounts.borrow())
+}
+
 fn card(app: &App, d: &DraftView, checked: bool) -> Card {
     let (need, alert) = need(d);
     // 店の名前しか分からないときは、摘要と取引先が同じになる。2回は出さない
@@ -98,6 +104,7 @@ fn card(app: &App, d: &DraftView, checked: bool) -> Card {
         alert: alert.into(),
         twin: d.twin.as_ref().map(|t| found(app, t)).unwrap_or_default(),
         paper: d.paper.is_some(),
+        own: purse(app, d).is_some_and(Purse::is_own),
         name: name.into(),
         partner: partner.unwrap_or_default().into(),
         date: app.date(&d.date()),
@@ -148,8 +155,8 @@ pub fn groups(app: &App, desk: &Desk) -> Vec<Group> {
         }
     }
     let mut rows: Vec<_> = keyed.into_iter().map(|(_, row)| row).collect();
-    // 束を先に、1件だけのものを後に置く。私用とみたものは、その後ろ
-    rows.sort_by_key(|r| (need(r[0]).0 == Need::Private, r.len() == 1));
+    // 束を先に、1件だけのものを後に置く
+    rows.sort_by_key(|r| r.len() == 1);
     let pack = |r: &mut Vec<&DraftView>| {
         r.sort_by_key(|d| d.date());
         let amounts: Vec<_> = r.iter().map(|d| [d.total(), before(d).map_or(0, |b| b.total())]).collect();
@@ -171,14 +178,15 @@ pub fn groups(app: &App, desk: &Desk) -> Vec<Group> {
     };
     let group = |kind| {
         let bundles: Vec<_> = rows.iter().filter(|r| group(r[0]) == kind).cloned().collect();
-        let bundles: Vec<_> = bundles.into_iter().map(|mut r| pack(&mut r)).collect();
+        let bundles = bundles.into_iter().map(|mut r| (purse(app, r[0]), pack(&mut r))).collect();
+        let (parts, bundles) = split(bundles);
         Group {
             twins: bundles.iter().filter(|b| b.face.need == Need::Twin).map(|b| b.count).sum(),
-            privates: bundles.iter().filter(|b| b.face.need == Need::Private).map(|b| b.count).sum(),
             count: bundles.iter().map(|b| b.count).sum(),
             all_checked: bundles.iter().all(|b| b.picked == b.count),
             height: 0.0,
             pair: false,
+            parts: list(parts),
             bundles: list(bundles),
         }
     };

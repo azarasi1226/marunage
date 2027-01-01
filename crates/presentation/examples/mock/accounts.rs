@@ -82,6 +82,17 @@ const ACCOUNTS: [&[(&str, &str, &str)]; 5] = [
     &[("=事業主借", "じぎょうぬしかり", ""), ("=元入金", "もといれきん", "")],
 ];
 
+/// 口座や支払い方法を選ぶときに添える説明
+fn note(name: &str) -> &'static str {
+    match name {
+        "事業主借" => "個人の財布・口座・カード",
+        "未払金" => "事業用のカードなど、後払い",
+        "普通預金" => "事業用の口座",
+        "現金" => "事業用の現金",
+        _ => "",
+    }
+}
+
 pub fn fill(window: &AppWindow) {
     let data = window.global::<AccountData>();
     let mut list = Vec::new();
@@ -89,7 +100,7 @@ pub fn fill(window: &AppWindow) {
         for &(text, reading, place) in *rows {
             let name = text.trim_start_matches(['-', '=']);
             list.push(Account {
-                note: "".into(),
+                note: note(name).into(),
                 name: name.into(),
                 reading: reading.into(),
                 kind: kind as i32,
@@ -116,6 +127,9 @@ pub fn fill(window: &AppWindow) {
         ..Default::default()
     }));
     window.global::<BooksData>().set_ledger(list.iter().position(|a| a.name == "普通預金").unwrap_or(0) as i32);
+    let find = |name: &str| list.iter().position(|a| a.name == name).map_or(-1, |i| i as i32);
+    data.set_draw(find("事業主貸"));
+    data.set_loan(find("事業主借"));
     data.set_accounts(ModelRc::new(VecModel::from(list)));
     data.set_as_is(AS_IS.into());
     chart(window);
@@ -205,6 +219,14 @@ pub fn wire(window: &AppWindow, renamed: impl Fn(&str, &str) + 'static, drafted:
         let seen: Vec<_> = legs.filter_map(|l| data.get_accounts().row_data(l.account as usize)).collect();
         let mut hits = groups(&window, |a| {
             let listed = if used { seen.iter().any(|s| s.name == a.name) } else { a.shown || !text.is_empty() };
+            let owner = ["事業主貸", "事業主借"].contains(&a.name.as_str());
+            let listed = listed
+                && match scope {
+                    3 => !a.note.is_empty() || a.name == "みどり銀行",
+                    4 => !owner,
+                    5 => !owner || !text.is_empty(),
+                    _ => true,
+                };
             listed && (a.name.contains(text) || a.reading.contains(text))
         });
         hits.retain(|g| {
@@ -215,6 +237,7 @@ pub fn wire(window: &AppWindow, renamed: impl Fn(&str, &str) + 'static, drafted:
                     _ => true,
                 }
         });
+        hits.iter_mut().for_each(|g| g.wide = scope == 3);
         // Enterで決まる科目。普段使うものを先にする
         let accounts = data.get_accounts();
         let ids: Vec<i32> = hits.iter().flat_map(|g| g.ids.iter().collect::<Vec<_>>()).collect();

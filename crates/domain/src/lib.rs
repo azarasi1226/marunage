@@ -34,7 +34,7 @@ pub use chat::{Chat, ChatRepository, Message};
 pub use closing::{ClosingRepository, Closings, carry_over, check_open, is_closed};
 pub use date::Date;
 pub use draft::{
-    Draft, DraftBody, DraftLine, DraftRepository, NewDraft, NewDraftSet, TWIN_DAYS, approve_all, check_year,
+    Draft, DraftBody, DraftLine, DraftRepository, NewDraft, NewDraftSet, Purse, TWIN_DAYS, approve_all, check_year,
 };
 pub use entry::{Action, Entry, EntryBody, EntryNo, EntryRepository, Line, Partner, Rev, Revision, Side, Summary};
 pub use error::{Error, Result};

@@ -1,11 +1,13 @@
 //! 下書き。AIが案を作り、人が承認すると仕訳になる。
-use crate::{EntryInput, Result};
-use domain::{Amount, Date, DraftBody, DraftLine, Partner, Summary, text::half_width};
+use crate::{ClosingRepository, EntryInput, Error, Result};
+use domain::{Amount, Date, DraftBody, DraftLine, Partner, Summary, check_open, text::half_width};
+use std::ops::RangeInclusive;
 
 mod approve;
 mod choose_account;
 mod edit_draft;
 mod fill_amount;
+mod fill_date;
 mod fix_draft;
 mod pending;
 mod pending_in;
@@ -18,6 +20,7 @@ pub(crate) use approve::approve;
 pub(crate) use choose_account::choose_account;
 pub(crate) use edit_draft::edit_draft;
 pub(crate) use fill_amount::fill_amount;
+pub(crate) use fill_date::fill_date;
 pub(crate) use fix_draft::fix_draft;
 pub use pending::PendingQueryService;
 pub(crate) use pending::pending;
@@ -28,6 +31,15 @@ pub(crate) use reject::reject;
 pub(crate) use rename_drafts::rename_drafts;
 pub(crate) use settle::settle;
 pub use view::{DraftSet, DraftView};
+
+/// 締めた年と、`years` の外の年の日付は断る
+fn check_date(store: &(impl ClosingRepository + ?Sized), date: Date, years: Option<RangeInclusive<u16>>) -> Result<()> {
+    check_open(store.closed_through()?, date.year())?;
+    match years.filter(|y| !y.contains(&date.year())) {
+        Some(years) => Err(Error::DateOutOfReach(*years.start(), *years.end())),
+        None => Ok(()),
+    }
+}
 
 /// 空欄は空欄のまま残し、入っているものだけを読む
 fn read_draft(year: u16, input: &EntryInput) -> Result<DraftBody> {

@@ -17,14 +17,13 @@ const GUIDE: &str = r#"お金の紙を見せます。領収書やレシートか
 - paid は、現金なら cash、クレジットカードなら card、デビットカードなら debit、電子マネーやQRなら emoney。振込、商品券、いくつかの方法の組み合わせなど、どれにも当てはまらないか迷うときは other。払い方が書いていなければ null。
 
 銀行の通帳や入出金の明細、カードの利用明細、電気やガスなどの何か月分もの料金の一覧なら、こう答えます。
-{"statement": {"kind": "statement", "account": "科目", "total": null, "rows": [{"date": "2027-06-13", "out": 1080, "in": null, "balance": 95000, "text": "相手や内容"}]}}
+{"statement": {"kind": "statement", "total": null, "rows": [{"date": "2027-06-13", "out": 1080, "in": null, "balance": 95000, "text": "相手や内容"}]}}
 - kind は、銀行やカードなら statement、料金の一覧なら bill です。
 - rows は、お金の動きを上から順に、全部のページの分を1行も省かずに答えます。繰越や合計の行は入れません。
 - out は出金かカードで使った金額(返金はマイナス)、in は入金、balance はその行のあとの残高。書いていなければ null です。
 - date は西暦に直します。元号のない1〜2桁の年は、令和と西暦のうち、今日より前で今日に近いほうで読みます。年が書いていない行は、紙のほかの場所にある年や期間から分かるときだけ補います。
 - 数字は紙のとおりに写します。読めなければ null にします。計算して補わないでください。
-- total は、この紙の rows の出金の合計が印刷してあれば、その数字。繰越分や手数料などを含む請求額や、合計がないときは null です。
-- account は、この明細の口座やカードに当たる科目。下の一覧の名前をそのまま使います。カードなら、多くは未払金です。料金の一覧や、迷うときは null にします。"#;
+- total は、この紙の rows の出金の合計が印刷してあれば、その数字。繰越分や手数料などを含む請求額や、合計がないときは null です。"#;
 
 /// 写真やPDFの、領収書か明細を、AIに読んでもらうところ
 pub struct PaperJob {
@@ -38,6 +37,8 @@ pub struct PaperJob {
     pub(super) cash: Account,
     /// 事業の口座を帳簿で使っていなければ、どの口座か分からない
     pub(super) bank: Option<Account>,
+    /// 個人のお金(事業主借)。電子マネーで払ったもの
+    pub(super) own: Account,
     pub(super) terms: Terms,
 }
 
@@ -51,7 +52,6 @@ struct Answer {
 #[derive(Deserialize)]
 struct Book {
     kind: Option<String>,
-    account: Option<String>,
     total: Option<serde_json::Number>,
     #[serde(default)]
     rows: Vec<BookLine>,
@@ -78,8 +78,7 @@ struct Line {
 
 impl PaperJob {
     pub fn run(self, ai: &dyn Ai, stop: &AtomicBool) -> Result<Source> {
-        let guide =
-            format!("{GUIDE}\n\n{}\n今日: {}\n科目: {}", DATA.replace("明細", "紙"), self.today, self.terms.names());
+        let guide = format!("{GUIDE}\n\n{}\n今日: {}", DATA.replace("明細", "紙"), self.today);
         let answer: Answer = ask(ai, guide, "これを読んでください。".into(), Some(self.paper.clone()), stop)?;
         if let Some(book) = answer.statement {
             return self.statement(book);
@@ -106,7 +105,7 @@ impl PaperJob {
             Some("cash") | None => Some(&self.cash),
             Some("card") => Some(&self.card),
             Some("debit") => self.bank.as_ref(),
-            Some("emoney") => Some(&self.terms.own),
+            Some("emoney") => Some(&self.own),
             Some(_) => None,
         }
     }
@@ -123,6 +122,6 @@ impl PaperJob {
         let read = PaperStatement { rows: book.rows.into_iter().map(row).collect(), total: yen(book.total) };
         let kind = statement_kind(book.kind.as_deref());
         let source = Source::from_statement(kind, &self.name, &self.digest, &read, self.today)?;
-        self.terms.apply(source, book.account.as_deref())
+        self.terms.apply(source)
     }
 }

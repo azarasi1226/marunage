@@ -5,7 +5,7 @@ use serde::Deserialize;
 use std::{fmt::Write, sync::atomic::AtomicBool};
 
 const GUIDE: &str = r#"お金の動きが載っているファイルの、一部の行を見せます。どの列に何があるかを、JSONだけで答えてください。
-{"kind": "statement", "tables": [{"from": 行, "to": 行, "label": null, "date": [列], "text": [列], "money": {...}}], "account": "科目"}
+{"kind": "statement", "tables": [{"from": 行, "to": 行, "label": null, "date": [列], "text": [列], "money": {...}}]}
 - kind は、銀行やカードの明細なら statement、電気、ガス、水道、電話などの会社が出した料金の一覧なら bill です。
 - tables は、支払いや入金の載っている表です。ふつうは1つ。違う表が縦に並んでいるときや、Excelのシートが分かれているときは、表ごとに分けます。同じ動きをまとめ直しただけの集計の表は入れません。使用量だけの表のように、お金の載っていない表は入れません。
 - from と to は、その表の最初と最後の行の番号。途中の行は「(N行省略)」として見せていないことがあります。省略のあとまで続く表なら、to は省略のあとの最後の行にします。最後の行が分からなければ、to は null にします。
@@ -18,7 +18,6 @@ const GUIDE: &str = r#"お金の動きが載っているファイルの、一部
   - 1つの列で、出金がマイナス: {"kind": "signed", "column": 列}
   - 1つの列で、使った金額(カードの利用明細や、料金の一覧など): {"kind": "spent", "column": 列}
   - 金額が1つの列で、出金か入金かが別の列に言葉で書いてある: {"kind": "marked", "column": 列, "mark": 列, "out": ["出金を表す言葉"], "in": ["入金を表す言葉"]}
-- account は、この明細の口座やカードに当たる科目。下の一覧の名前をそのまま使います。カードなら、多くは未払金です。料金の一覧や、迷うときは null にします。
 - お金の動きが載っていなければ {"tables": []} と答えてください。"#;
 
 /// AIに見せる行。はじめと、表が変わったところ
@@ -41,7 +40,6 @@ struct Answer {
     kind: Option<String>,
     #[serde(default)]
     tables: Vec<Table>,
-    account: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -80,12 +78,12 @@ enum Money {
 
 impl TableJob {
     pub fn run(self, ai: &dyn Ai, stop: &AtomicBool) -> Result<Source> {
-        let guide = format!("{GUIDE}\n- {DATA}\n\n科目: {}", self.terms.names());
+        let guide = format!("{GUIDE}\n- {DATA}");
         let answer: Answer = ask(ai, guide, self.sample(), None, stop)?;
         let kind = statement_kind(answer.kind.as_deref());
         let tables: Vec<_> = answer.tables.into_iter().map(|t| t.layout(self.rows.len())).collect();
         let source = Source::from_tables(kind, &self.name, &self.digest, &tables, &self.rows)?;
-        self.terms.apply(source, answer.account.as_deref())
+        self.terms.apply(source)
     }
 
     /// 表が変わると列の数も変わるので、その前後も見せる

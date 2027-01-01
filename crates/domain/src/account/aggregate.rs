@@ -55,12 +55,6 @@ impl Account {
         }
     }
 
-    /// 銀行やカードなどの明細がありそうな科目か。AIに、どの口座の明細かを選ばせるときに使う
-    pub fn has_statement(&self) -> bool {
-        let stock = self.is(Standard::Stock);
-        self.shown && !self.is_fixed() && !stock && matches!(self.kind, Kind::Asset | Kind::Liability)
-    }
-
     /// 帳票に出す残高。ふつうに増えたときにプラスになる
     pub fn balance_in(&self, balances: &Balances) -> i64 {
         self.kind.sign() * balances.get(&self.id).copied().unwrap_or(0)

@@ -140,7 +140,7 @@ impl Ledger {
         draft::approve(&mut *self.store, seen)
     }
 
-    pub fn choose_account(&mut self, seen: &[&Draft], account_id: Option<AccountId>) -> Result<()> {
+    pub fn choose_account(&mut self, seen: &[&Draft], account_id: AccountId) -> Result<()> {
         draft::choose_account(&mut *self.store, seen, account_id)
     }
 
@@ -158,6 +158,11 @@ impl Ledger {
 
     pub fn fill_amount(&mut self, seen: &Draft, amount: &str) -> Result<()> {
         draft::fill_amount(&mut *self.store, seen, amount)
+    }
+
+    pub fn fill_date(&mut self, seen: &Draft, year: u16, date: &str, today: Date) -> Result<()> {
+        let years = self.open_years(today)?;
+        draft::fill_date(&mut *self.store, seen, year, date, years)
     }
 
     pub fn rename_drafts(&mut self, set: i64, title: &str) -> Result<()> {

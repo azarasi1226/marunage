@@ -15,7 +15,9 @@ export global AccountData {
     in-out property <[AccountGroup]> charts; // 設定に出す全部
     in-out property <[AccountGroup]> hits; // 選ぶ欄に出す分
     in-out property <int> hit: -1; // Enterで決まる科目
-    // true なら、その年の仕訳に出てくる科目だけを並べる。最後は、並べる分類 0=すべて 1=資産と負債 2=費用 3=支払い方法
+    in-out property <int> draw: -1; // 事業主貸
+    in-out property <int> loan: -1; // 事業主借
+    // true なら、その年の仕訳に出てくる科目だけを並べる。最後は、並べる分類。番号は AccountSelect の scope と同じ
     callback search-account(string, bool, int);
     callback show-account(int); // 次から選ぶときに出す
     callback move-hit(int);
@@ -47,7 +49,9 @@ export component AccountSelect inherits SelectBox {
     in property <int> account: -1; // -1 はまだ選んでいない
     in property <string> hint: "科目を選ぶ";
     in property <string> extra; // 科目のほかに選べるもの
-    in property <int> scope; // 並べる分類。0=すべて 1=資産と負債 2=費用 3=支払い方法
+    in property <int> lead: -1; // 検索の横に、目立たせて出す科目。なければ -1
+    in property <string> lead-note;
+    in property <int> scope; // 並べる分類。0=すべて 1=資産と負債 2=費用 3=支払い方法 4=事業主貸と事業主借のほか 5=4と同じで、検索では全部
     in property <bool> used; // その年の仕訳に出てくる科目だけを並べる。帳簿を見るときに使う
     callback chosen(int); // extra を選んだら -1
     label: "科目";
@@ -87,6 +91,7 @@ export component AccountSelect inherits SelectBox {
                     }
                 }
                 if root.extra != "": Cell { width: 130px; text: root.extra; ink: Theme.accent; clicked => { root.pick(-1); } }
+                if root.lead >= 0: Cell { width: 210px; text: AccountData.accounts[root.lead].name; note: root.lead-note; ink: Theme.accent; clicked => { root.pick(root.lead); } }
             }
             // 多いときは中で送る。窓を一番小さくしても切れない高さにする
             ScrollView {

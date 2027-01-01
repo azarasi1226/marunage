@@ -48,8 +48,8 @@ impl DraftBody {
     }
 
     /// 決まっていない科目を入れる
-    pub fn choose(mut self, account: impl Fn(Side) -> AccountId) -> Self {
-        self.lines.iter_mut().filter(|l| l.account_id.is_none()).for_each(|l| l.account_id = Some(account(l.side)));
+    pub fn choose(mut self, account: AccountId) -> Self {
+        self.lines.iter_mut().filter(|l| l.account_id.is_none()).for_each(|l| l.account_id = Some(account));
         self
     }
 
@@ -88,7 +88,7 @@ mod tests {
             |lines| DraftBody { date: Date::new(2027, 6, 13).ok(), summary: Summary::cut("a"), partner: None, lines };
         let blank = body(vec![line(Side::Debit, 0, None), line(Side::Credit, 2, None)]);
         assert_eq!(blank.complete(), Err(Error::NoAccount));
-        let chosen = blank.choose(|side| if side == Side::Debit { account(1) } else { account(9) });
+        let chosen = blank.choose(account(1));
         assert_eq!(chosen.complete(), Err(Error::BadAmount));
         let done = chosen.fill(Amount::new(500).unwrap());
         assert!(done.complete().is_ok());

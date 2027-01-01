@@ -29,27 +29,25 @@ const GUIDE: &str = r#"個人事業主の青色申告の帳簿です。{what}。
 - account は、下の科目の一覧の名前をそのまま使います。過去の仕訳に同じ支払いがあれば、科目と摘要をそろえます。
 - 相手の名前が会社名などで違っていても、中身が同じ支払いなら、過去の摘要を一字も変えずに使います。
 - 相手の名前だけでは何のお金か分からないとき、「決まって来るもの」に、日にちと金額がほぼ同じで、相手の名前とも合うものが1つだけあれば、それと同じ支払いとみます。
-{unsure}- 事業と関係ないことが明らかな出金は「{owner_draw}」、入金は「{owner_loan}」です。預金の利息は「{owner_loan}」です。
+{unsure}- 生活費の引き出しや、自分の個人の口座への振替は「{owner_draw}」、個人の口座からの振替は「{owner_loan}」です。預金の利息は「{owner_loan}」です。
 - 国民年金、国民健康保険、所得税、住民税は「{owner_draw}」です。
 {rule}- 家事按分は年末に自動で計算されるので、考えなくて構いません。
 - summary は、何のお金かが分かる短い言葉。例: 電気代。店の名前しか分からなければ、読みやすくした店の名前。日付、番号、金額は入れません。
 - partner は、お金を払ったか受け取った相手の、読みやすい名前。例: トウキヨウガス なら 東京ガス。過去の仕訳に同じ相手がいれば、その書き方にそろえます。支店や店の番号は入れません。書かれていなければ、推測せず null にします。
 - reason は、そう考えた理由を20字くらいで。"#;
 
-const UNSURE: &str = "- 何を買ったか分からない店(通販、コンビニ、スーパーなど)や、迷うものは、推測せず account を null にします。本人が選びます。\n";
+const UNSURE: &str = "- 何を買ったか分からない店(通販、コンビニ、スーパーなど)、飲食店、そのほか事業か私用か分からないものや、迷うものは、推測せず account を null にします。私用とは決めつけません。本人が選びます。\n";
 
 const CARD: &str =
     "- 銀行の明細にあるカードの引き落としは、「{payable}」です。カードの利用は、カードの明細で経費にします。\n";
 
-/// 個人の口座やカードの明細には、私用の支払いが混ざる
-const OWN: &str = "- この明細は、本人の個人の口座かカードです。事業の支払いと私用の支払いが混ざっています。
-- スーパー、コンビニ、外食、娯楽、病院、服、現金の引き出し、自分の口座への振替など、ふつうは私用のものは「{owner_draw}」にします。給料、還付、自分の口座からの振替など、事業の売上ではない入金は「{owner_loan}」にします。
-- 事業で使うことの多いもの(サーバー、ソフト、文具、家電、通販、交通、通信、電気、ガス、水道、家賃、駐車場、取引先らしい相手など)は、科目がはっきりすればその科目に、迷えば null にします。私用とは決めつけません。本人が選びます。
-- カードの引き落としは、過去の仕訳でカードの支払いを「{payable}」にしていれば「{payable}」、していなければ「{owner_draw}」です。
-- 取引先らしい相手からの入金は、過去の仕訳にそろえて「{sales}」か「{receivables}」に、迷えば null にします。
+/// 個人の口座やカードでは、事業の支払いかどうかを本人が決める。AIは名前だけを読みやすくする
+const OWN: &str = "- この明細は、本人の個人の口座かカードです。事業の支払いと私用の支払いが混ざっています。どちらかは本人が決めるので、account は全部 null にします。summary と partner だけを答えます。
 ";
 
-const RECEIPT: &str = "- 食事や食料品は、仕事の相手とのものか分からないので、account を null にします。\n- 領収書の summary は、買ったものを短く書きます。例: プリンターのインク、飲食代。何を買ったか分からなければ店の名前にします。店の名前は partner に書きます。\n";
+const OWN_REASON: &str = "個人の口座かカードなので、科目は空けています";
+
+const RECEIPT: &str = "- 事業の支払いとして出された領収書です。私用とは決めつけず、迷えば account を null にします。\n- 食事や食料品は、仕事の相手とのものか分からないので、account を null にします。\n- 領収書の summary は、買ったものを短く書きます。例: プリンターのインク、飲食代。何を買ったか分からなければ店の名前にします。店の名前は partner に書きます。\n";
 
 /// AIに見せる、過去の仕訳の種類の数
 const PAST: usize = 200;
@@ -91,7 +89,7 @@ impl SortJob {
     /// 前と同じ相手は前の科目にし、残りだけをAIに聞く
     pub fn run(self, ai: &dyn Ai, stop: &AtomicBool) -> Result<Sorted> {
         let groups: Vec<_> = self.sources.iter().flat_map(Source::groups).collect();
-        let before = self.before();
+        let (before, own) = (self.before(), self.is_own());
         let known: Vec<_> = groups.iter().map(|g| before.get(&(g.key.clone(), g.items[0].out))).collect();
         let asking: Vec<_> = groups.iter().enumerate().filter(|(i, _)| known[*i].is_none()).collect();
         let mut answers: HashMap<usize, Line> = HashMap::new();
@@ -101,10 +99,10 @@ impl SortJob {
         }
         let sortings = groups.iter().enumerate().map(|(i, g)| match known[i] {
             Some(past) => Ok(Sorting {
-                account_id: Some(past.account_id),
+                account_id: (!own).then_some(past.account_id),
                 summary: Summary::cut(&name_of(&past.summary)),
                 partner: Partner::cut(&past.partner),
-                reason: self.reason(g, "前と同じ科目")?,
+                reason: self.reason(g, if own { OWN_REASON } else { "前と同じ科目" })?,
             }),
             None => self.read(g, answers.get(&(i + 1))),
         });
@@ -135,13 +133,14 @@ impl SortJob {
     fn read(&self, group: &SourceGroup, line: Option<&Line>) -> Result<Sorting> {
         let account_id =
             line.and_then(|l| l.account.as_deref()).and_then(|name| find_named(&self.accounts, name)).map(|a| a.id);
+        let own = self.is_own();
         let said = |f: fn(&Line) -> Option<&String>| line.and_then(f).map_or("", |s| s.as_str());
         let summary = Summary::cut(said(|l| l.summary.as_ref()));
         Ok(Sorting {
-            account_id,
+            account_id: account_id.filter(|_| !own),
             summary: summary.or_else(|| Summary::cut(&group.items[0].text)),
             partner: Partner::cut(said(|l| l.partner.as_ref())),
-            reason: self.reason(group, said(|l| l.reason.as_ref()))?,
+            reason: self.reason(group, if own { OWN_REASON } else { said(|l| l.reason.as_ref()) })?,
         })
     }
 
@@ -156,7 +155,7 @@ impl SortJob {
             SourceKind::Receipt => ("領収書の、店の名前と買ったものを見せます", RECEIPT),
         };
         let (unsure, rule) = match self.kind {
-            SourceKind::Statement if self.is_own() => ("", OWN.into()),
+            _ if self.is_own() => ("", OWN.into()),
             _ => (UNSURE, format!("{CARD}{rule}")),
         };
         let mut guide = GUIDE.replace("{what}", what).replace("{unsure}", unsure).replace("{rule}", &rule);
@@ -197,8 +196,11 @@ impl SortJob {
         text
     }
 
-    /// 個人の口座やカードの明細か
+    /// 個人の口座やカードの明細か。領収書と料金の一覧は、事業のものとして渡されている
     fn is_own(&self) -> bool {
+        if self.kind != SourceKind::Statement {
+            return false;
+        }
         let own = |id| find_account(&self.accounts, id).is_ok_and(|a| a.is(Standard::OwnerLoan));
         self.sources.iter().any(|s| s.account_id.is_some_and(own))
     }

@@ -1,8 +1,8 @@
 //! 明細と領収書の取り込み。
 //! 明細は、AIに列の意味と相手ごとの科目だけを答えてもらい、日付と金額はファイルからそのまま読む。
 //! 領収書は、AIに画像を読んでもらう。
-use crate::{Account, Ai, Error, Heard, Message, Paper, Prompt, Result, SourceKind};
-use domain::{Source, find_named};
+use crate::{Ai, Error, Heard, Message, Paper, Prompt, Result, SourceKind};
+use domain::Source;
 use serde::de::DeserializeOwned;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -59,10 +59,6 @@ fn statement_kind(answer: Option<&str>) -> SourceKind {
 
 /// 読んだ明細を取り込むときの決まり
 struct Terms {
-    /// 個人のお金(事業主借)。料金の一覧や電子マネーで、払ったところとして選んでおく
-    own: Account,
-    /// 明細の口座やカードとして、AIに選ばせる科目
-    wallets: Vec<Account>,
     /// 使い始めの年。これより前の行は除く
     first_year: Option<u16>,
     /// 取り込む年
@@ -70,22 +66,12 @@ struct Terms {
 }
 
 impl Terms {
-    fn names(&self) -> String {
-        self.wallets.iter().map(|a| a.name.as_str()).collect::<Vec<_>>().join("、")
-    }
-
-    /// 取り込まない行を除き、払ったところを決める。`account` は、AIが選んだ科目の名前
-    fn apply(&self, mut source: Source, account: Option<&str>) -> Result<Source> {
+    /// 取り込まない行を除く。誰の口座かは明細から分からないので、本人に選んでもらう
+    fn apply(&self, mut source: Source) -> Result<Source> {
         if let Some(year) = self.first_year {
             source.drop_before(year)?;
         }
         source.choose_year(self.year)?;
-        if source.kind == SourceKind::Bill {
-            source.choose_account(&self.own)?;
-        }
-        if let Some(account) = account.and_then(|name| find_named(&self.wallets, name)) {
-            source.choose_account(account)?;
-        }
         Ok(source)
     }
 }

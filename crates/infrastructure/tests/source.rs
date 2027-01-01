@@ -1,6 +1,6 @@
 //! 明細のファイルを読み、AIの答えから下書きを作るまでを確かめる
 use application::{
-    Ai, AiState, Date, EntryInput, Error, Heard, Ledger, LineInput, Message, Opening, Prompt, Result, Side,
+    Ai, AiState, Date, EntryInput, Error, Heard, Ledger, LineInput, Message, Opening, Prompt, Purse, Result, Side,
     SourceContent, SourceFiles, SourceKind, SourceView,
 };
 use common::{Folder, later, nth};
@@ -53,7 +53,7 @@ const BANK: &str = "\
 ";
 const LAYOUT: &str = r#"```json
 {"kind": "statement", "tables": [{"from": 2, "to": null, "label": null, "date": [0], "text": [1],
-  "money": {"kind": "split", "out": 2, "in": 3}}], "account": "普通預金"}
+  "money": {"kind": "split", "out": 2, "in": 3}}]}
 ```"#;
 const SORTED: &str = r#"{"items": [
     {"no": 1, "account": "水道光熱費", "summary": "電気代", "partner": "東京電力", "reason": "電力会社"},
@@ -75,7 +75,12 @@ impl Desk {
         let read = job.run(ai, &AtomicBool::new(false))?;
         self.ledger.save_read(&read).map(Some)
     }
+    /// 口座を選んでいなければ、普通預金にする
     fn sort(&mut self, id: i64, ai: &dyn Ai) -> Result<i64> {
+        if self.ledger.start_sorting(&[id], today()).err() == Some(Error::NoWallet) {
+            let bank = self.ledger.accounts()?.into_iter().find(|a| a.name == "普通預金").unwrap().id;
+            self.ledger.choose_wallet(id, bank)?;
+        }
         let sorted = self.ledger.start_sorting(&[id], today())?.run(ai, &AtomicBool::new(false))?;
         self.ledger.save_sorted(&sorted)
     }
@@ -102,7 +107,8 @@ fn a_statement_becomes_drafts() {
     let id = d.read("bank.csv", BANK, &ai(LAYOUT)).unwrap().unwrap();
     let s = d.first();
     assert_eq!((s.count, s.from.as_str(), s.to.as_str(), s.unread), (4, "2027-01-05", "2027-02-05", 0));
-    assert_ne!(s.account_id, None);
+    assert_eq!(s.account_id, None);
+    assert_eq!(d.ledger.start_sorting(&[id], today()).err(), Some(Error::NoWallet));
     assert_eq!(d.read("copy.csv", BANK, &ai(LAYOUT)), Err(Error::SameFile));
 
     let script = ai(SORTED);
@@ -185,10 +191,9 @@ fn bad_files_and_answers_change_nothing() {
     assert!(d.ledger.sources(2027).unwrap().is_empty());
 
     // 口座が分からなければ、選ぶまで仕分けない
-    let no_wallet =
-        r#"{"tables": [{"date": [0], "text": [1], "money": {"kind": "split", "out": 2, "in": 3}}], "account": null}"#;
+    let no_wallet = r#"{"tables": [{"date": [0], "text": [1], "money": {"kind": "split", "out": 2, "in": 3}}]}"#;
     let id = d.read("a.csv", BANK, &ai(no_wallet)).unwrap().unwrap();
-    assert_eq!(d.sort(id, &ai(SORTED)), Err(Error::NoWallet));
+    assert_eq!(d.ledger.start_sorting(&[id], today()).err(), Some(Error::NoWallet));
     let find = |d: &Desk, name: &str| d.ledger.accounts().unwrap().into_iter().find(|a| a.name == name).unwrap().id;
     let (fee, card) = (find(&d, "通信費"), find(&d, "未払金"));
     assert_eq!(d.ledger.choose_wallet(id, fee), Err(Error::NotWallet));
@@ -368,12 +373,19 @@ fn receipts_are_sorted_together() {
     assert!(d.ledger.sources(2027).unwrap().is_empty());
 }
 
-/// 個人の口座の明細は、私用の支払いを帳簿に入れずに分ける
+/// 個人の口座の明細は、事業のものかどうかを全部ユーザーが決める。AIが科目を答えても使わない
 #[test]
-fn a_private_account_keeps_private_payments_out() {
+fn a_private_account_leaves_every_account_blank() {
     let mut d = Desk::new("private");
+    // 前に承認した相手でも、科目は入れない
+    let past = d.read("past.csv", BANK.replace("口座", "前の口座"), &ai(LAYOUT)).unwrap().unwrap();
+    d.sort(past, &ai(SORTED)).unwrap();
+    let set = d.ledger.pending().unwrap().remove(0);
+    d.ledger.approve(&[&set.drafts[0].draft]).unwrap();
+    d.ledger.reject(&set.drafts[1..].iter().map(|x| x.draft.id).collect::<Vec<_>>()).unwrap();
     let id = d.read("a.csv", BANK, &ai(LAYOUT)).unwrap().unwrap();
-    let own = d.ledger.accounts().unwrap().into_iter().find(|a| a.name == "事業主借").unwrap().id;
+    let accounts = d.ledger.accounts().unwrap();
+    let own = accounts.iter().find(|a| a.name == "事業主借").unwrap().id;
     d.ledger.choose_wallet(id, own).unwrap();
     let script = ai(r#"{"items": [
         {"no": 1, "account": "水道光熱費", "summary": "電気代"},
@@ -381,9 +393,9 @@ fn a_private_account_keeps_private_payments_out() {
         {"no": 3, "account": "売上", "summary": "ヤマダ"}]}"#);
     d.sort(id, &script).unwrap();
     let guide = script.asked.lock().unwrap().remove(0).guide;
-    assert!(guide.contains("この明細の口座: 個人の口座") && guide.contains("私用の支払いが混ざ"));
+    assert!(guide.contains("この明細の口座: 個人の口座") && guide.contains("account は全部 null"));
     // 指示文の科目の名前は、はじめからある科目の名前になる
-    assert!(guide.contains("支払いを「未払金」にしていれば") && guide.contains("「売上」か「売掛金」に"));
+    assert!(guide.contains("口座への振替は「事業主貸」"));
     assert!(!guide.contains("「{"));
     let set = d.ledger.pending().unwrap().remove(0);
     assert_eq!(set.title, "個人の口座の明細 1/5〜2/5");
@@ -395,13 +407,19 @@ fn a_private_account_keeps_private_payments_out() {
     assert_eq!(
         shown,
         [
-            ("電気代".into(), "水道光熱費", "事業主借", None),
-            ("セブン".into(), "事業主貸", "事業主借", Some(Error::Private)),
-            ("ヤマダ".into(), "事業主貸", "売上", None),
-            ("電気代".into(), "水道光熱費", "事業主借", None),
+            ("電気代".into(), "", "事業主借", Some(Error::NoAccount)),
+            ("セブン".into(), "", "事業主借", Some(Error::NoAccount)),
+            ("ヤマダ".into(), "事業主貸", "", Some(Error::NoAccount)),
+            ("電気代".into(), "", "事業主借", Some(Error::NoAccount)),
         ]
     );
-    assert_eq!(d.ledger.approve(&[&set.drafts[1].draft]), Err(Error::Private));
+    let purses = [1, 2].map(|i| Purse::of(set.drafts[i].draft.body.as_ref().unwrap(), &accounts));
+    assert_eq!(purses, [Some(Purse::OwnOut), Some(Purse::OwnIn)]);
+    // 個人のお金どうしにすると、承認できない
+    let draw = accounts.iter().find(|a| a.name == "事業主貸").unwrap().id;
+    d.ledger.choose_account(&[&set.drafts[1].draft], draw).unwrap();
+    let drafts = d.ledger.pending().unwrap().remove(0).drafts;
+    assert_eq!(d.ledger.approve(&[&drafts[1].draft]), Err(Error::Private));
 }
 
 /// 通帳やカードの明細を、写真やPDFで入れる
@@ -413,12 +431,11 @@ fn a_photo_of_a_statement_is_read_line_by_line() {
         image::RgbImage::from_pixel(9, 9, image::Rgb([shade; 3])).write_to(&mut out, image::ImageFormat::Png).unwrap();
         out.into_inner()
     };
-    let book = ai(r#"{"statement": {"kind": "statement", "account": "普通預金", "total": null, "rows": [
+    let book = ai(r#"{"statement": {"kind": "statement", "total": null, "rows": [
         {"date": "2027-01-05", "out": 5000, "in": null, "balance": 95000, "text": "デンキ"},
         {"date": "2027-01-20", "out": null, "in": 30000, "balance": 125000, "text": "ヤマダ"},
         {"date": null, "out": 100, "in": null, "balance": null, "text": "?"}]}}"#);
     let id = d.read("a.png", png(1), &book).unwrap().unwrap();
-    assert!(book.asked.lock().unwrap()[0].guide.contains("普通預金"));
     let s = d.first();
     assert_eq!((s.kind, s.count, s.unread, s.doubt), (SourceKind::Statement, 2, 1, false));
     d.sort(id, &ai(SORTED)).unwrap();
@@ -512,7 +529,7 @@ fn bills_with_many_tables_are_read() {
     text +=
         "1,2027/1/20,1月分,5000,24\n\n# 電気\n番号,契約,請求日,期間,料金,使用量\n1,A,2027/1/20,12月分,9000,191.00\n";
     text += "\n# 日ごとの使用量\n番号,日,使用量\n1,2027/1/1,14\n1,2027/1/2,15\n1,2027/1/3,15\n";
-    let tables = ai(r#"{"kind": "bill", "account": null, "tables": [
+    let tables = ai(r#"{"kind": "bill", "tables": [
         {"from": 2, "to": 15, "label": "ガス代", "date": [1], "text": [2], "money": {"kind": "spent", "column": 3}},
         {"from": 17, "to": 18, "label": "電気代", "date": [2], "text": [3], "money": {"kind": "spent", "column": 4}}]}"#);
     let bank = d.ledger.accounts().unwrap().into_iter().find(|a| a.name == "普通預金").unwrap().id;
@@ -529,7 +546,7 @@ fn bills_with_many_tables_are_read() {
     assert_eq!(set.title, "ガス代・電気代");
     assert!(set.drafts[1].draft.reason.as_str().starts_with("料金「電気代"));
     let credit = |i: usize| set.drafts[i].lines[1].account_name.as_str();
-    assert_eq!((credit(0), credit(1)), ("事業主借", "事業主借"));
+    assert_eq!((credit(0), credit(1)), ("普通預金", "普通預金"));
 }
 
 /// Excelの行。`|` でつないで返す
@@ -561,7 +578,7 @@ fn reads_every_shown_sheet_of_excel() {
 #[test]
 fn excel_sheets_become_one_statement() {
     let mut d = Desk::new("excel");
-    let script = ai(r#"{"kind": "statement", "account": "普通預金", "tables": [
+    let script = ai(r#"{"kind": "statement", "tables": [
         {"from": 5, "to": 6, "date": [0], "text": [1], "money": {"kind": "split", "out": 2, "in": 3}},
         {"from": 10, "to": null, "date": [0], "text": [1], "money": {"kind": "split", "out": 2, "in": 3}}]}"#);
     d.read("bank.xlsx", include_bytes!("files/bank.xlsx"), &script).unwrap();

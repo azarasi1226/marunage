@@ -201,15 +201,16 @@ fn unknown_accounts_are_chosen_together() {
     assert_eq!(d.ledger.outside_changes().unwrap(), before);
     let old = d.drafts();
     assert!(old.iter().all(|x| x.draft.problem() == Some(Error::NoAccount)));
-    let id = |name: &str| d.ledger.accounts().unwrap().into_iter().find(|a| a.name == name).unwrap().id;
+    let accounts = d.ledger.accounts().unwrap();
+    let id = |name: &str| accounts.iter().find(|a| a.name == name).unwrap().id;
     let supplies = id("消耗品費");
-    d.ledger.choose_account(&[&old[0].draft, &old[1].draft], Some(supplies)).unwrap();
-    d.ledger.choose_account(&[&old[2].draft], None).unwrap();
+    d.ledger.choose_account(&[&old[0].draft, &old[1].draft], supplies).unwrap();
+    d.ledger.choose_account(&[&old[2].draft], id("事業主貸")).unwrap();
     let now = d.drafts();
     let names: Vec<_> = now.iter().map(|x| x.lines[0].account_name.as_str()).collect();
     assert_eq!(names, ["消耗品費", "消耗品費", "事業主貸"]);
     // 1件でも古ければ、どれも変えない
-    assert_eq!(d.ledger.choose_account(&[&now[0].draft, &old[1].draft], None), Err(Error::Conflict));
+    assert_eq!(d.ledger.choose_account(&[&now[0].draft, &old[1].draft], supplies), Err(Error::Conflict));
 
     // 1件を直し、ほかは科目だけをそろえる
     let input = EntryInput { date: "6/9".into(), ..d.entry("文房具", "900", "900") };
@@ -230,6 +231,19 @@ fn unknown_accounts_are_chosen_together() {
     assert_ne!(d.ledger.outside_changes().unwrap(), before);
     d.ledger.fill_amount(&d.drafts()[3].draft, "3,200").unwrap();
     assert_eq!(d.drafts()[3].draft.problem(), None);
+}
+
+#[test]
+fn a_missing_date_is_filled_on_the_card() {
+    let mut d = Desk::new("fill-date");
+    d.propose(vec![Proposal::Create(EntryInput { date: "".into(), ..d.entry("ガス代", "900", "900") })]).unwrap();
+    let seen = d.drafts()[0].draft.clone();
+    assert_eq!(seen.problem(), Some(Error::BadDate));
+    let today = application::Date::new(2027, 7, 1).unwrap();
+    assert_eq!(d.ledger.fill_date(&seen, 2027, "6/31", today), Err(Error::BadDate));
+    assert!(matches!(d.ledger.fill_date(&seen, 2027, "1990/6/3", today), Err(Error::DateOutOfReach(..))));
+    d.ledger.fill_date(&seen, 2027, "6/3", today).unwrap();
+    assert_eq!((d.drafts()[0].date().as_str(), d.drafts()[0].draft.problem()), ("2027-06-03", None));
 }
 
 #[test]

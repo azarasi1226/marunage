@@ -2,9 +2,11 @@
 mod aggregate;
 mod body;
 mod new_draft;
+mod purse;
 mod repository;
 
 pub use aggregate::{Draft, TWIN_DAYS, approve_all, check_year};
 pub use body::{DraftBody, DraftLine};
 pub use new_draft::{NewDraft, NewDraftSet};
+pub use purse::Purse;
 pub use repository::DraftRepository;

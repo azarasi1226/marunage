@@ -21,7 +21,9 @@ fn place_name(place: Place) -> SharedString {
 fn note(account: &Account) -> &'static str {
     match account.standard {
         Some(Standard::OwnerLoan) => "個人の財布・口座・カード",
-        Some(Standard::Payable) => "クレジットカード等の後払い決済",
+        Some(Standard::Payable) => "事業用のカードなど、後払い",
+        Some(Standard::Savings | Standard::CheckingDeposit) => "事業用の口座",
+        Some(Standard::Cash) => "事業用の現金",
         _ => "",
     }
 }
@@ -48,6 +50,9 @@ pub fn show(app: &App, window: &AppWindow) -> Result<()> {
         share: ratios.iter().find(|r| r.0 == a.id).map(|r| r.1.to_string().into()).unwrap_or_default(),
     };
     data.set_accounts(list(accounts.iter().map(row)));
+    let find = |standard| accounts.iter().position(|a| a.is(standard)).map_or(-1, |i| i as i32);
+    data.set_draw(find(Standard::OwnerDraw));
+    data.set_loan(find(Standard::OwnerLoan));
     data.set_as_is(AS_IS.into());
     data.set_charts(groups(app, &accounts, false, |_| true));
     Ok(())
@@ -88,6 +93,7 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
             let found =
                 if blank && used { Ok(a.accounts.borrow().clone()) } else { a.ledger.borrow().find_accounts(&text) };
             let books = &a.books.borrow().now;
+            let owner = |account: &Account| account.standard.is_some_and(Standard::is_owner);
             let keep = |account: &Account| match scope {
                 1 => matches!(account.kind, Kind::Asset | Kind::Liability) && !account.is_fixed(),
                 2 => account.kind == Kind::Expense,
@@ -95,6 +101,8 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
                 3 if account.is(Standard::OwnerLoan) => true,
                 3 if blank => account.is_wallet(),
                 3 => matches!(account.kind, Kind::Asset | Kind::Liability) && !account.is_fixed(),
+                4 => !owner(account),
+                5 => !blank || !owner(account),
                 _ => true,
             };
             let seen = |account: &Account| !used || books.used.contains(&account.id);

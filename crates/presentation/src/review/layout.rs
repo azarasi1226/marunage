@@ -1,6 +1,7 @@
 //! 承認待ちのカードの並べ方。同じものを束ね、開いた束と直しているカードの場所を取る。
-use crate::ui::{AppWindow, Before, Bundle, Card, CardSide, Found, Group, Need, Place, ReviewData};
+use crate::ui::{AppWindow, Before, Bundle, Card, CardSide, Found, Group, Need, Place, PurseHead, ReviewData};
 use crate::{list, yen};
+use application::Purse;
 use slint::{ComponentHandle, Model, ModelRc};
 
 /// カードの間。ui/review.slint の gap と合わせる
@@ -8,6 +9,32 @@ const GAP: f32 = 28.0;
 /// 開いた束の中のカードの間
 const INNER_GAP: f32 = 20.0;
 const FOOT: f32 = 16.0;
+/// 小見出しの高さと、その下のカードとの間
+const PART: f32 = 46.0;
+const UNDER: f32 = 12.0;
+
+/// 「確認が必要」の小見出しと、私用だったときにすること
+fn part(purse: Purse, count: i32) -> PurseHead {
+    let (title, hint) = match purse {
+        Purse::BusinessOut => ("事業の現金・口座・カードからの支払い", "「事業主貸」を選ぶ"),
+        Purse::BusinessIn => ("事業の現金・口座への入金", "「事業主借」を選ぶ"),
+        Purse::OwnOut => ("個人の財布・口座・カードからの支払い", "却下する"),
+        Purse::OwnIn => ("個人の財布・口座への入金", "却下する"),
+    };
+    let hint = format!("仕事のものは科目を選ぶ。私用のものは{hint}。");
+    PurseHead { title: title.into(), hint: hint.into(), own: purse.is_own(), count, y: 0.0 }
+}
+
+/// 束を、どこのお金が動いたかで分けて、小見出しを付ける。事業のものが先。当てはまらないものは、小見出しを付けずに一番上に置く
+pub fn split(mut bundles: Vec<(Option<Purse>, Bundle)>) -> (Vec<PurseHead>, Vec<Bundle>) {
+    bundles.sort_by_key(|(purse, _)| *purse);
+    let mut purses: Vec<Purse> = bundles.iter().filter_map(|(purse, _)| *purse).collect();
+    purses.dedup();
+    let count = |purse: &Purse| bundles.iter().filter(|(p, _)| *p == Some(*purse)).map(|(_, b)| b.count).sum();
+    let parts = purses.iter().map(|p| part(*p, count(p))).collect();
+    let at = |purse| purses.iter().position(|p| Some(*p) == purse).map_or(-1, |i| i as i32);
+    (parts, bundles.into_iter().map(|(purse, b)| Bundle { part: at(purse), ..b }).collect())
+}
 
 /// 並べるもの1つ。`span` は横に何枚分か
 struct Item {
@@ -110,10 +137,11 @@ fn height(card: &Card, many: bool, inside: bool) -> f32 {
     let named = !card.partner.is_empty() || card.paired && !card.old.partner.is_empty();
     let partner = if named { 22.0 } else { 0.0 };
     // 理由の帯とボタン
-    let special = [Need::Twin, Need::Stale, Need::Private].contains(&card.need);
+    let special = [Need::Twin, Need::Stale].contains(&card.need);
     let band = if special { 36.0 } else { 0.0 };
-    let buttons = if card.kind == 3 || special { 42.0 } else { 0.0 };
-    days + partner + band + buttons + if inside { 92.0 } else { 136.0 + body }
+    let buttons = if card.kind == 3 || special || card.own { 42.0 } else { 0.0 };
+    let field = if card.need == Need::Date { 8.0 } else { 0.0 };
+    days + partner + band + buttons + field + if inside { 92.0 } else { 136.0 + body }
 }
 
 /// 変更の、台の余白と、狭いときに縦に並べる2枚の間。ui/review.slint と合わせる
@@ -193,6 +221,7 @@ pub fn bundle(names: [&str; 2], reason: &str, simple: bool, mut cards: Vec<Card>
     let [debit, credit] = [(&face.debit, &face.old.debit), (&face.credit, &face.old.credit)]
         .map(|(new, old)| format!("{}<{}", new.names, old.names));
     Bundle {
+        part: -1,
         key: format!("{} {:?} {} {name}<{old_name} {debit} {credit}", face.kind, face.need, face.alert).into(),
         count: cards.len() as i32,
         picked: cards.iter().filter(|c| c.checked).count() as i32,
@@ -247,9 +276,24 @@ fn arrange_groups(data: &ReviewData, groups: Vec<Group>) -> Vec<Group> {
             // 1列しかなくても、開いた束として置く
             items.push(Item { span: columns.max(2), height: head + inner + FOOT });
         }
-        let (places, height) = place(&items, columns, GAP);
-        bundles.iter_mut().zip(places).for_each(|(b, place)| b.place = place);
-        Group { height, pair, bundles: list(bundles), ..g }
+        let mut parts: Vec<PurseHead> = g.parts.iter().collect();
+        let mut height = 0.0;
+        // 小見出しごとに並べて、縦につなぐ
+        let mut items = items.into_iter();
+        for row in bundles.chunk_by_mut(|a, b| a.part == b.part) {
+            let items: Vec<Item> = items.by_ref().take(row.len()).collect();
+            if height > 0.0 {
+                height += GAP;
+            }
+            if let Some(part) = parts.get_mut(row[0].part as usize) {
+                part.y = height;
+                height += PART + UNDER;
+            }
+            let (places, tall) = place(&items, columns, GAP);
+            row.iter_mut().zip(places).for_each(|(b, p)| b.place = Place { y: p.y + height, ..p });
+            height += tall;
+        }
+        Group { height, pair, parts: list(parts), bundles: list(bundles), ..g }
     };
     let mut groups: Vec<Group> = groups.into_iter().enumerate().map(arrange).collect();
     if pair {
@@ -284,7 +328,9 @@ fn put(data: &ReviewData, groups: Vec<Group>) {
             b.cards.iter().enumerate().for_each(|(i, c)| put(&cards, i, c));
             put(&was.bundles, n, Bundle { cards, ..b });
         }
-        put(&old, i, Group { bundles: was.bundles, ..new });
+        let same = was.parts.iter().eq(new.parts.iter());
+        let parts = if same { was.parts } else { new.parts };
+        put(&old, i, Group { bundles: was.bundles, parts, ..new });
     }
 }
 
@@ -374,6 +420,21 @@ mod tests {
         assert_eq!(side(&new, &old), ["普通預金", "", "", ""]);
         assert_eq!(side(&[("普通預金", 5000)], &new), ["普通預金", "", "", ""]);
         assert_eq!(side(&[("未払金", 5280)], &new), ["", "", "未払金", ""]);
+    }
+
+    #[test]
+    fn お金の出どころごとに小見出しを付ける() {
+        let one = |id| bundle(["a", ""], "", true, vec![Card { id, ..Default::default() }], &[[0, 0]]);
+        let of = |purse, id| (purse, one(id));
+        let (parts, bundles) = split(vec![
+            of(Some(Purse::OwnOut), 1),
+            of(Some(Purse::BusinessOut), 2),
+            of(None, 3),
+            of(Some(Purse::OwnOut), 4),
+        ]);
+        let order: Vec<_> = bundles.iter().map(|b| (b.face.id, b.part)).collect();
+        assert_eq!(order, [(3, -1), (2, 0), (1, 1), (4, 1)]);
+        assert_eq!(parts.iter().map(|p| (p.own, p.count)).collect::<Vec<_>>(), [(false, 1), (true, 2)]);
     }
 
     #[test]

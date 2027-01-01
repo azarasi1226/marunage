@@ -1,5 +1,6 @@
 //! 承認待ちの見本。操作で中身を変え、描き直す
 use super::{chat, mistake, split::*};
+use application::Purse;
 use presentation::{review::layout, ui::*};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
 use std::{cell::RefCell, rc::Rc};
@@ -58,6 +59,7 @@ impl Draft {
                 _ => Found::default(),
             },
             paper: false,
+            own: self.purse().is_some_and(Purse::is_own),
             alert: self.alert.into(),
             name: self.name.as_str().into(),
             partner: self.partner.as_str().into(),
@@ -77,6 +79,17 @@ impl Draft {
             checked: self.checked,
             place: Place::default(),
         }
+    }
+    /// 科目が1つだけ不明なとき、どこのお金が動いたか
+    fn purse(&self) -> Option<Purse> {
+        let out = self.split.debits[0].0 == UNKNOWN;
+        let known = if out { &self.split.credits[0].0 } else { &self.split.debits[0].0 };
+        (self.need == Need::Account).then_some(match (known.starts_with("事業主"), out) {
+            (false, true) => Purse::BusinessOut,
+            (false, false) => Purse::BusinessIn,
+            (true, true) => Purse::OwnOut,
+            (true, false) => Purse::OwnIn,
+        })
     }
     pub fn is(&self, name: &str, month: usize) -> bool {
         self.name == name && self.date.starts_with(&format!("{:02}-", month + 1))
@@ -259,9 +272,23 @@ pub fn special() -> Vec<Vec<Draft>> {
     let mut stale = one("駐車場", "地代家賃 / 普通預金", "06", 3000);
     (stale[0].kind, stale[0].before) = (CHANGE, "旅費交通費 / 普通預金".into());
     vec![
-        asking(Need::Private, "私用かも？", one("スーパー", "事業主貸 / 事業主借", "06", 2480)),
         asking(Need::Twin, "二重かも？", one("モバイルSUICA", "旅費交通費 / 未払金", "06", 5000)),
         asking(Need::Stale, "仕訳が変わっている", stale),
+    ]
+}
+
+/// 領収書。食事は仕事のものか分からず、払ったところもばらばら
+pub fn papers() -> Vec<Vec<Draft>> {
+    let one = |name: &str, accounts: &str, date: &str, amount| {
+        let mut row = spread(name, accounts, "", 1, 1, amount, 0);
+        row[0].date = date.into();
+        row
+    };
+    vec![
+        asking(Need::Date, "日付が不明", one("コピー用紙", "消耗品費 / 事業主借", "", 1030)),
+        asking(Need::Account, "科目が不明", one("みほん食堂", "科目が不明 / 未払金", "06-14", 2400)),
+        asking(Need::Account, "科目が不明", one("みほん食堂", "科目が不明 / 事業主借", "06-12", 1200)),
+        asking(Need::Account, "科目が不明", one("みほんカフェ", "科目が不明 / 事業主借", "06-18", 600)),
     ]
 }
 
@@ -384,6 +411,16 @@ pub fn wire(window: &AppWindow, review: &Rc<Review>) {
         });
     });
     let r = review.clone();
+    data.on_reject_part(move |i| {
+        r.act(&|s| {
+            let mut purses: Vec<_> = s.drafts().iter().filter_map(Draft::purse).collect();
+            purses.sort();
+            purses.dedup();
+            s.drafts().retain(|d| d.purse() != Some(purses[i as usize]));
+            String::new()
+        });
+    });
+    let r = review.clone();
     data.on_reject_set(move || {
         r.act(&|s| {
             s.drafts().clear();
@@ -393,7 +430,6 @@ pub fn wire(window: &AppWindow, review: &Rc<Review>) {
     let choose = |s: &mut State, ids: &[i32], name: &str| {
         match name {
             "科目を選ぶ" => return String::new(),
-            "事業と関係ない" => s.drafts().retain(|d| !ids.contains(&d.id)),
             _ => s.drafts().iter_mut().filter(|d| ids.contains(&d.id)).for_each(|d| d.choose(name)),
         }
         format!("{}件を「{name}」にしました", ids.len())
@@ -426,6 +462,16 @@ pub fn wire(window: &AppWindow, review: &Rc<Review>) {
             d.split.legs().for_each(|l| l.1 = amount);
             d.settle();
             "追加に移しました".into()
+        });
+    });
+    let r = review.clone();
+    data.on_fill_date(move |id, text| {
+        r.act(&|s| {
+            let Some((month, day)) = month_day(&text) else { return "日付は 7/31 の形で".into() };
+            let d = s.find(id);
+            d.date = format!("{month:02}-{day:02}");
+            d.settle();
+            "日付を入れました".into()
         });
     });
     let (toast, r) = (window.as_weak(), review.clone());
@@ -531,12 +577,12 @@ pub fn wire(window: &AppWindow, review: &Rc<Review>) {
     });
 }
 
-/// 選んだ科目の名前。事業と関係なければ -1
+/// 選んだ科目の名前
 fn chosen(window: &AppWindow) -> impl Fn(i32) -> String + 'static {
     let weak = window.as_weak();
     move |id| {
         let account = weak.unwrap().global::<AccountData>().get_accounts().row_data(id as usize);
-        account.map_or("事業と関係ない".into(), |a| a.name.into())
+        account.map_or("科目を選ぶ".into(), |a| a.name.into())
     }
 }
 
@@ -605,14 +651,15 @@ fn group<'a>(drafts: impl Iterator<Item = &'a Draft>) -> Group {
         let amounts: Vec<_> = r.iter().map(|d| [d.split.total(), d.was.map_or(d.split.total(), |w| w.2)]).collect();
         let simple = r.iter().all(|d| d.split.debits.len() == 1 && d.split.credits.len() == 1);
         let names = [r[0].name.as_str(), r[0].was.map_or(r[0].name.as_str(), |w| w.0)];
-        layout::bundle(names, r[0].reason, simple, r.iter().map(|d| d.card()).collect(), &amounts)
+        let cards = r.iter().map(|d| d.card()).collect();
+        (r[0].purse(), layout::bundle(names, r[0].reason, simple, cards, &amounts))
     };
     rows.sort_by_key(|r| r.len() == 1);
-    let bundles: Vec<_> = rows.iter_mut().map(bundle).collect();
+    let (parts, bundles) = layout::split(rows.iter_mut().map(bundle).collect());
     Group {
         count: bundles.iter().map(|b| b.count).sum(),
         twins: bundles.iter().filter(|b| b.face.need == Need::Twin).map(|b| b.count).sum(),
-        privates: 0,
+        parts: ModelRc::new(VecModel::from(parts)),
         all_checked: bundles.iter().all(|b| b.picked == b.count),
         bundles: ModelRc::new(VecModel::from(bundles)),
         height: 0.0,

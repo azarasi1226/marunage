@@ -1,6 +1,6 @@
 use super::{Terms, read_paper::PaperJob, read_table::TableJob};
 use crate::{
-    Account, AccountRepository, Ai, ClosingRepository, Date, HappenedQueryService, OpeningRepository, Paper, Result,
+    AccountRepository, Ai, ClosingRepository, Date, HappenedQueryService, OpeningRepository, Paper, Result,
     SourceRepository, Standard, opening::opening_entry,
 };
 use domain::{Source, check_open, find_standard};
@@ -59,16 +59,13 @@ where
         store.save_source(&same)?;
         return Ok(None);
     }
-    let accounts = store.accounts()?;
-    let own = find_standard(&accounts, Standard::OwnerLoan)?.clone();
-    let first_year = opening_entry(store)?.map(|e| e.body.date().year());
+    let terms = Terms { first_year: opening_entry(store)?.map(|e| e.body.date().year()), year };
     let SourceFile { name, digest, path, content } = file;
     Ok(Some(match content {
-        SourceContent::Rows(rows) => {
-            let wallets = accounts.into_iter().filter(Account::has_statement).collect();
-            ReadJob::Table(TableJob { name, digest, rows, terms: Terms { own, wallets, first_year, year } })
-        }
+        SourceContent::Rows(rows) => ReadJob::Table(TableJob { name, digest, rows, terms }),
         SourceContent::Paper(paper) => {
+            let accounts = store.accounts()?;
+            let own = find_standard(&accounts, Standard::OwnerLoan)?.clone();
             let find = |standard| find_standard(&accounts, standard).ok().filter(|a| a.shown).cloned();
             // 事業用の現金や口座を使ってきた人だけ、それにする
             let past = store.happened(today.year() - 1, today.year())?;
@@ -76,9 +73,7 @@ where
             let cash = used(Standard::Cash).unwrap_or_else(|| own.clone());
             let bank = used(Standard::Savings);
             let card = find(Standard::Payable).unwrap_or_else(|| own.clone());
-            let wallets = accounts.into_iter().filter(Account::has_statement).collect();
-            let terms = Terms { own, wallets, first_year, year };
-            ReadJob::Paper(Box::new(PaperJob { name, digest, path, paper, today, card, cash, bank, terms }))
+            ReadJob::Paper(Box::new(PaperJob { name, digest, path, paper, today, card, cash, bank, own, terms }))
         }
     }))
 }

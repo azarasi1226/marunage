@@ -1,6 +1,5 @@
-use super::read_draft;
-use crate::{ClosingRepository, Draft, DraftRepository, EntryInput, Error, Result};
-use domain::check_open;
+use super::{check_date, read_draft};
+use crate::{ClosingRepository, Draft, DraftRepository, EntryInput, Result};
 use std::ops::RangeInclusive;
 
 /// 承認する前に内容を直す。ほかの年にも移せるが、締めた年と、`years` の外の年には移せない。`others` は、科目だけを同じにする
@@ -15,10 +14,7 @@ pub fn edit_draft(
     seen.editable()?;
     let body = read_draft(year, input)?;
     if let Some(date) = body.date {
-        check_open(store.closed_through()?, date.year())?;
-        if let Some(years) = years.filter(|y| !y.contains(&date.year())) {
-            return Err(Error::DateOutOfReach(*years.start(), *years.end()));
-        }
+        check_date(store, date, years)?;
     }
     let mut items = vec![];
     for other in others {

@@ -74,6 +74,7 @@ component FileRow inherits Row {
         if root.ready && !YearData.closed && !SourceData.sorting: AccountSelect {
             account: root.file.account;
             hint: "選ぶ";
+            needed: root.file.account < 0;
             scope: 3;
             chosen(i) => { SourceData.choose-wallet(root.file.id, i); }
         }

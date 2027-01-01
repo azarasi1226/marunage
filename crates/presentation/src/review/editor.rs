@@ -97,7 +97,7 @@ pub fn close(app: &App) {
 }
 
 /// 日付を直して、ほかの年の分になったことの知らせ
-fn moved(app: &App, id: i64) -> Option<String> {
+pub fn moved(app: &App, id: i64) -> Option<String> {
     if app.review.borrow().sets.iter().flat_map(|s| &s.drafts).any(|d| d.draft.id == id) {
         return None;
     }

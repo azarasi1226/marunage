@@ -24,12 +24,12 @@ export enum Need {
     twin,
     // 金額を入れる
     amount,
+    // 日付を入れる
+    date,
     // 開いて直す
     edit,
     // 仕訳が変わったので却下するだけ
     stale,
-    // 私用か確かめる
-    private,
 }
 // 二重かもしれない、帳簿にある仕訳。name は日付と摘要と取引先。no が0なら、選んでいる年にないので開けない
 export struct Found { no: int, name: string, amount: string }
@@ -41,6 +41,7 @@ export struct Card {
     alert: string,
     twin: Found,
     paper: bool, // もとの領収書を開けるか
+    own: bool, // 個人のお金で払ったか受け取ったもので、科目が不明
     partner: string, // 取引先。摘要と同じなら空。束の表なら、全部同じときだけ
     name: string, date: string, amount: string, // 束の表なら、期間と合計
     debit: CardSide, credit: CardSide,
@@ -52,6 +53,7 @@ export struct Card {
 // 同じ名前で同じ科目のカードの束。1件だけのものも、1枚の束とする
 export struct Bundle {
     key: string, // 開いている束を見分ける
+    part: int, // どの小見出しの下か。なければ -1
     face: Card,
     count: int,
     picked: int,
@@ -62,12 +64,14 @@ export struct Bundle {
     place: Place,
     cards: [Card],
 }
+// 「確認が必要」の中の小見出し。どこのお金が動いたかで分ける
+export struct PurseHead { title: string, hint: string, own: bool, count: int, y: length }
 // 種類ごとの並び。0=確認が必要 1=追加 2=変更 3=削除
 export struct Group {
     bundles: [Bundle],
+    parts: [PurseHead],
     count: int,
     twins: int, // 二重かもしれないものの数
-    privates: int, // 私用とみたものの数
     all-checked: bool,
     height: length,
     pair: bool, // 変更と削除を横に並べる
@@ -95,16 +99,18 @@ export global ReviewData {
     // 束の操作。最初のカードの番号で指す
     callback check-bundle(int, bool);
     callback reject-bundle(int);
-    callback choose-bundle(int, int); // 科目は accounts の番号。事業と関係なければ -1
+    callback choose-bundle(int, int); // 科目は accounts の番号
     callback switch-side(int, bool, int); // 束の借方か貸方(true)の科目を変える
     // 「確認が必要」を片付ける
     callback choose-account(int, int);
     callback settle(int); // 二重ではないと決める
     callback settle-bundle(int);
     callback reject-twins();
-    callback reject-privates();
-    callback fill(int, string);
+    callback reject-part(int); // 小見出しの下を全部却下する。parts の番号で指す
+    callback fill(int, string); // 金額を入れる
+    callback fill-date(int, string);
     callback type-amount(int, string); // 金額の欄に打っている途中
+    callback type-date(int, string); // 日付の欄に打っている途中
     callback open-paper(int); // もとの領収書を開く
     // 直しているカード。なければ -1
     in-out property <int> editing: -1;
@@ -182,10 +188,22 @@ component Words inherits Rectangle {
     }
 }
 
+// まだ決まっていない科目を選ぶ欄。事業のお金なら、私用のときの科目を目立たせて出す
+component BlankSelect inherits AccountSelect {
+    in property <bool> credit;
+    in property <bool> own;
+    needed: true;
+    scope: own ? 4 : 5;
+    lead: own ? -1 : credit ? AccountData.loan : AccountData.draw;
+    lead-note: credit ? "個人のお金から" : "私用で使ったお金";
+}
+
 // カードの借方か貸方。左右に並べる
 component SideView inherits VerticalLayout {
     in property <string> label;
     in property <CardSide> side;
+    in property <bool> credit;
+    in property <bool> own;
     in property <Tone> tone;
     callback chosen(int);
     property <color> pale: tone == Tone.plain ? Theme.ink : Theme.sub.with-alpha(0.82);
@@ -196,9 +214,9 @@ component SideView inherits VerticalLayout {
     alignment: start;
     spacing: 3px;
     Sub { text: root.label; color: root.tone == Tone.plain ? Theme.sub : Theme.sub.with-alpha(0.82); }
-    if root.side.unknown: AccountSelect {
-        needed: true;
-        extra: "事業と関係ない";
+    if root.side.unknown: BlankSelect {
+        credit: root.credit;
+        own: root.own;
         chosen(id) => { root.chosen(id); }
     }
     if !root.side.unknown && root.side.same != "": HorizontalLayout {
@@ -368,7 +386,7 @@ component CardView inherits Rectangle {
     property <bool> many: count > 1;
     property <bool> editing: !many && card.id == ReviewData.editing;
     property <bool> ready: card.need == Need.none;
-    property <bool> special: card.need == Need.twin || card.need == Need.stale || card.need == Need.private;
+    property <bool> special: card.need == Need.twin || card.need == Need.stale;
     property <length> band: special ? 36px : 0px; // layout.rs の height と合わせる
     // 削除と、二重かもしれないものと、仕訳が変わったものは、直さずにカードの上で決める
     property <bool> opens: many || (card.kind != 3 && card.need != Need.twin && card.need != Need.stale);
@@ -442,12 +460,13 @@ component CardView inherits Rectangle {
             padding-bottom: root.inside ? 14px : 18px;
             spacing: 4px;
             HorizontalLayout {
-                height: 26px;
+                height: root.card.need == Need.date ? 34px : 26px; // layout.rs の height と合わせる
                 padding-right: root.ready ? 32px : 0px;
                 spacing: root.paired ? 17px : 8px;
                 if root.titled: Words { tone: root.tone; changed: root.card.name != root.card.old.name; text: root.card.name; size: root.inside ? 16px : 17px; strong: true; ink: Theme.ink; }
                 if root.many: Pile { count: root.count; picked: root.ready ? root.picked : 0; }
-                if !root.many: Words { tone: root.tone; changed: root.card.date != root.card.old.date; text: root.card.date; min-width: self.preferred-width; }
+                if !root.many && root.card.need == Need.date: Center { LineEdit { width: 130px; height: 32px; needed: true; placeholder-text: "日付を入れる"; property <bool> focused: self.has-focus; changed focused => { if !self.focused { Data.keep-typed(); } } edited(t) => { ReviewData.type-date(root.card.id, t); } accepted(t) => { ReviewData.fill-date(root.card.id, t); } } }
+                if !root.many && root.card.need != Need.date: Words { tone: root.tone; changed: root.card.date != root.card.old.date; text: root.card.date; min-width: self.preferred-width; }
                 Rectangle { horizontal-stretch: 1; }
             }
             if root.card.partner != "" || (root.paired && root.card.old.partner != ""): HorizontalLayout {
@@ -469,19 +488,19 @@ component CardView inherits Rectangle {
             if root.many: HorizontalLayout {
                 height: 28px;
                 alignment: start;
-                Words { tone: root.tone; changed: root.card.date != root.card.old.date; text: root.card.date; }
+                Words { tone: root.tone; changed: root.card.date != root.card.old.date; text: root.card.need == Need.date ? root.card.alert : root.card.date; }
             }
             if !root.inside: HorizontalLayout {
                 spacing: 12px;
-                SideView { label: "借方"; side: root.card.debit; tone: root.tone; chosen(id) => { root.choose(id); } }
+                SideView { label: "借方"; side: root.card.debit; own: root.card.own; tone: root.tone; chosen(id) => { root.choose(id); } }
                 Divider { }
-                SideView { label: "貸方"; side: root.card.credit; tone: root.tone; chosen(id) => { root.choose(id); } }
+                SideView { label: "貸方"; side: root.card.credit; credit: true; own: root.card.own; tone: root.tone; chosen(id) => { root.choose(id); } }
             }
             Rectangle { vertical-stretch: 1; }
-            if root.card.kind == 3 || root.special: HorizontalLayout {
+            if root.card.kind == 3 || root.special || root.card.own: HorizontalLayout {
                 spacing: 6px;
                 if root.card.need == Need.twin: Button { text: "二重ではない"; needed: true; horizontal-stretch: 1; clicked => { if root.many { ReviewData.settle-bundle(root.card.id); } else { ReviewData.settle(root.card.id); } } }
-                Button { text: root.many ? "まとめて却下" : "却下"; needed: !root.ready; horizontal-stretch: 1; clicked => { if root.many { ReviewData.reject-bundle(root.card.id); } else { ReviewData.reject(root.card.id); } } }
+                Button { text: root.many ? "まとめて却下" : "却下"; needed: root.special; horizontal-stretch: 1; clicked => { if root.many { ReviewData.reject-bundle(root.card.id); } else { ReviewData.reject(root.card.id); } } }
             }
         }
         if root.special && !root.editing: Reason { x: 1.5px; y: 1.5px; width: parent.width - 3px; card: root.card; pad: root.inside ? 15px : 19px; }
@@ -517,9 +536,9 @@ component BundleSide inherits HorizontalLayout {
     if root.old.changed != "": Text { text: root.old.names + " →"; color: Theme.was; font-size: 14px; vertical-alignment: center; }
     Center {
         width: 140px;
-        if root.side.unknown: AccountSelect {
-            needed: true;
-            extra: "事業と関係ない";
+        if root.side.unknown: BlankSelect {
+            credit: root.credit;
+            own: root.bundle.face.own;
             chosen(id) => { ReviewData.choose-bundle(root.bundle.face.id, id); }
         }
         if !root.side.unknown && root.bundle.simple && root.bundle.face.need == Need.none && root.bundle.face.kind != 3: AccountSelect {
@@ -696,6 +715,35 @@ component SessionTab inherits Rectangle {
     }
 }
 
+// 「確認が必要」の中の小見出し。どこのお金が動いたかと、私用だったらどうするかを書く
+component PartHead inherits Rectangle {
+    in property <PurseHead> part;
+    callback reject();
+    height: 46px; // layout.rs の PART と合わせる
+    HorizontalLayout {
+        spacing: 10px;
+        Center {
+            Path {
+                width: 20px;
+                height: 20px;
+                viewbox-width: 24;
+                viewbox-height: 24;
+                commands: root.part.own ? "M 16 8 A 4 4 0 1 1 8 8 A 4 4 0 1 1 16 8 M 4 21 C 4 16 8 14 12 14 C 16 14 20 16 20 21" : "M 5 8 H 19 A 2 2 0 0 1 21 10 V 18 A 2 2 0 0 1 19 20 H 5 A 2 2 0 0 1 3 18 V 10 A 2 2 0 0 1 5 8 M 9 8 V 5 H 15 V 8 M 3 13 H 21";
+                stroke: Theme.ink;
+                stroke-width: 1.6px;
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Label { text: root.part.title + "  " + root.part.count + "件"; font-weight: 700; min-width: 0px; }
+            Sub { text: root.part.hint; font-size: 13px; min-width: 0px; }
+        }
+        if root.part.own && root.part.count > 1: Center { Button { text: "科目が不明の" + root.part.count + "件を却下"; clicked => { root.reject(); } } }
+    }
+}
+
 // 種類ごとの並び。薄い色の面で囲む
 component Section inherits Rectangle {
     in property <int> index;
@@ -725,7 +773,14 @@ component Section inherits Rectangle {
             horizontal-stretch: 1;
         }
         if root.group.twins > 1: Center { Button { text: "二重の" + root.group.twins + "件を却下"; clicked => { ReviewData.reject-twins(); } } }
-        if root.group.privates > 0: Center { Button { text: "私用の" + root.group.privates + "件を却下"; clicked => { ReviewData.reject-privates(); } } }
+    }
+    for p[i] in root.group.parts: PartHead {
+        x: root.pad;
+        y: 68px + p.y;
+        animate y { duration: ReviewData.gliding ? 200ms : 0ms; easing: ease-out; }
+        width: parent.width - 2 * root.pad;
+        part: p;
+        reject => { ReviewData.reject-part(i); }
     }
     for b in root.group.bundles: BundleView {
         bundle: b;

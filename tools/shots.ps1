@@ -45,9 +45,14 @@ try {
     if ($window -eq [IntPtr]::Zero) { throw "no window" }
     # 作業のじゃまをしないように、ほかの窓の後ろに置く
     [Win]::SetWindowPos($window, [IntPtr]1, 0, 0, 0, 0, 0x13) | Out-Null
+    # 組み立てた直後は開くのが遅い。窓の中身ができるまで待つ
+    $inner = New-Object Win+Rect
+    for ($i = 0; $i -lt 200 -and $inner.Right -eq 0; $i++) {
+        Start-Sleep -Milliseconds 50
+        [Win]::GetClientRect($window, [ref]$inner) | Out-Null
+    }
     Start-Sleep -Milliseconds 2200
     $outer = New-Object Win+Rect
-    $inner = New-Object Win+Rect
     $at = New-Object Win+Dot
     [Win]::GetWindowRect($window, [ref]$outer) | Out-Null
     [Win]::GetClientRect($window, [ref]$inner) | Out-Null

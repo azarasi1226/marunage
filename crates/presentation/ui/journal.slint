@@ -195,6 +195,14 @@ component AutoForm inherits Rectangle {
     }
 }
 
+// 一覧に出すものがないときの、真ん中の見出し
+component Nothing inherits Text {
+    color: Theme.ink;
+    font-size: 20px;
+    font-weight: 700;
+    horizontal-alignment: center;
+}
+
 export component JournalPage inherits VerticalLayout {
     callback open-shares();
     callback open-stock();
@@ -204,6 +212,8 @@ export component JournalPage inherits VerticalLayout {
     // 借方と貸方の幅。摘要の分を残して、画面の広さに合わせる
     property <length> side: clamp(floor((root.room - 570px) / 2px) * 1px, 134px, 180px);
     property <bool> numbered: root.room >= 838px; // 番号の列を出す広さがあるか。狭ければ省いて、摘要の幅を残す
+    property <bool> empty: JournalData.blank || JournalData.entries.length == 0;
+    property <bool> narrowed: JournalData.query != "" || JournalData.month > 0 || JournalData.filter >= 0;
     function add() {
         if !Data.held() {
             JournalData.close();
@@ -275,13 +285,17 @@ export component JournalPage inherits VerticalLayout {
             spacing: 14px;
             VerticalLayout {
                 spacing: 6px;
-                Text { text: "仕訳がまだありません"; color: Theme.ink; font-size: 20px; font-weight: 700; horizontal-alignment: center; }
+                Nothing { text: "仕訳がまだありません"; }
                 Label { text: "開始残高を入れて、始めましょう"; horizontal-alignment: center; }
             }
             HorizontalLayout { alignment: center; Button { text: "開始残高を入れる"; primary: true; clicked => { root.open-start(); } } }
             Sub { text: "※開始残高を設定していなくても、仕訳を入れられます"; horizontal-alignment: center; }
         }
-        if !JournalData.blank || JournalData.adding: VerticalLayout {
+        if root.empty && !JournalData.blank && !JournalData.adding: Center {
+            vertical-stretch: 1;
+            Nothing { text: root.narrowed ? "見つかりません" : "仕訳がまだありません"; }
+        }
+        if !root.empty || JournalData.adding: VerticalLayout {
             vertical-stretch: 1;
             Row {
                 head: true;

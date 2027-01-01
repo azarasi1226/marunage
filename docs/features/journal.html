@@ -23,11 +23,23 @@
 
 <h2>探す</h2>
 <img class="shot" src="images/journal-search.png" alt="「6月分」で探したところ">
-<div class="scroll"><table><thead><tr><th>方法</th><th>動き</th></tr></thead><tbody>
-<tr><td>言葉</td><td>摘要、取引先、科目、金額、日付、仕訳番号から探す。空白で区切ると、全部を含むもの。<code>-</code>を付けた言葉は除く。金額は、ちょうど同じもの。全角と半角、大文字と小文字は区別しない</td></tr>
-<tr><td>月</td><td>仕訳のある月だけを選べる</td></tr>
-<tr><td>科目</td><td>その年に使っている科目だけを選べる</td></tr>
+<h3>言葉で探す</h3>
+<ul>
+<li>摘要、取引先、科目、金額、日付、仕訳番号から探す。</li>
+<li>全角と半角、大文字と小文字は区別しない。</li>
+</ul>
+<div class="scroll example"><table><thead><tr><th>入れる言葉</th><th>見つかるもの</th></tr></thead><tbody>
+<tr><td>電気 6月分</td><td>「電気」と「6月分」の両方を含むもの</td></tr>
+<tr><td>電気 -6月分</td><td>「電気」を含み、「6月分」を含まないもの</td></tr>
+<tr><td>5,000</td><td>金額がちょうど5,000円のもの</td></tr>
+<tr><td>6/13</td><td>6月13日のもの</td></tr>
 </tbody></table></div>
+
+<h3>月と科目で絞る</h3>
+<ul>
+<li>月は、仕訳のある月だけを選べる。</li>
+<li>科目は、その年に使っている科目だけを選べる。</li>
+</ul>
 
 <h2>入れる、直す</h2>
 <img class="shot" src="images/journal-edit.png" alt="一覧の行を開いて、直しているところ">

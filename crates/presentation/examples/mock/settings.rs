@@ -12,13 +12,14 @@ pub fn fill(window: &AppWindow) {
     let opening = window.global::<OpeningData>();
     opening.set_rows(ModelRc::new(VecModel::from(vec![
         leg("普通預金", "500,000"),
+        leg("商品", "100,000"),
         leg("車両運搬具", "200,000"),
         leg("未払金", "30,000"),
     ])));
     opening.set_year(2027);
     let years: Vec<slint::SharedString> = (2021..=2027).rev().map(|y| format!("{y}年").into()).collect();
     opening.set_years(ModelRc::from(years.as_slice()));
-    opening.set_capital("670,000円".into());
+    opening.set_capital("770,000円".into());
     let saved = |made: &str, auto| Backup { made: made.into(), auto };
     let backup = window.global::<BackupData>();
     backup.set_backups(ModelRc::new(VecModel::from(vec![

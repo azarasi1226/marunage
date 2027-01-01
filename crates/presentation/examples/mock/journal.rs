@@ -2,7 +2,7 @@
 use super::{books::Books, split::*};
 use presentation::ui::*;
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
-use std::{cell::RefCell, rc::Rc};
+use std::{cell::RefCell, collections::BTreeSet, rc::Rc};
 
 type Row = (i32, &'static str, &'static str, &'static str, &'static str, i64, &'static str);
 
@@ -97,11 +97,15 @@ fn ledger(
     })
 }
 
-/// 摘要にこの言葉がある仕訳だけを出す
+/// 摘要、取引先、科目に、空白で区切った言葉がすべてある仕訳だけを出す
 pub fn search(window: &AppWindow, word: &str) {
     let data = window.global::<JournalData>();
     data.set_query(word.into());
-    let found: Vec<_> = data.get_entries().iter().filter(|e| e.summary.contains(word)).collect();
+    let hit = |e: &Entry| {
+        let all = format!("{} {} {}", e.summary, e.partner, e.accounts);
+        word.split_whitespace().all(|w| all.contains(w))
+    };
+    let found: Vec<_> = data.get_entries().iter().filter(hit).collect();
     data.set_entries(ModelRc::new(VecModel::from(found)));
 }
 
@@ -244,6 +248,9 @@ pub fn wire(window: &AppWindow, selected: i32) -> impl Fn(i32) + use<> {
         let rows = [head].into_iter().chain(first.iter().cloned()).chain(human).chain([year.opening.clone()]);
         list.set_vec(rows.collect::<Vec<_>>());
         data.set_show_auto(on);
+        let months = list.iter().filter(|e| e.auto == Auto::None);
+        let months: BTreeSet<i32> = months.filter_map(|e| e.date.split('/').next()?.parse().ok()).collect();
+        data.set_months(ModelRc::new(VecModel::from_iter(months)));
     });
     data.invoke_switch_auto(false);
     let (weak, list) = (window.as_weak(), entries.clone());

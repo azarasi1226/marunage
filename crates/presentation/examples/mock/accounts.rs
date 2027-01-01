@@ -200,8 +200,12 @@ pub fn wire(window: &AppWindow, renamed: impl Fn(&str, &str) + 'static, drafted:
         let window = weak.unwrap();
         let data = window.global::<AccountData>();
         let text = text.trim();
+        let entries = window.global::<JournalData>().get_entries();
+        let legs = entries.iter().flat_map(|e| e.debits.iter().chain(e.credits.iter()).collect::<Vec<_>>());
+        let seen: Vec<_> = legs.filter_map(|l| data.get_accounts().row_data(l.account as usize)).collect();
         let mut hits = groups(&window, |a| {
-            (used || a.shown || !text.is_empty()) && (a.name.contains(text) || a.reading.contains(text))
+            let listed = if used { seen.iter().any(|s| s.name == a.name) } else { a.shown || !text.is_empty() };
+            listed && (a.name.contains(text) || a.reading.contains(text))
         });
         hits.retain(|g| {
             g.ids.row_count() > 0

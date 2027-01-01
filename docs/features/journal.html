@@ -23,23 +23,36 @@
 </ul>
 
 <h2>探す</h2>
-<img class="shot" src="images/journal-search.png" alt="「6月分」で探したところ">
+<img class="shot" src="images/journal-search.png" alt="「旅費交通費 SUICA」で探したところ">
+<p>年を切り替えても、検索した言葉と、選んだ月と科目は残る。</p>
 <h3>ワード検索のテキストボックス</h3>
 <ul>
 <li>摘要、取引先、科目、金額、日付、仕訳番号から探す。</li>
 <li>全角と半角、大文字と小文字は区別しない。</li>
 </ul>
 <div class="scroll example"><table><thead><tr><th>入れる言葉</th><th>見つかるもの</th></tr></thead><tbody>
-<tr><td>電気 6月分</td><td>「電気」と「6月分」の両方を含むもの</td></tr>
-<tr><td>5,000</td><td>金額がちょうど5,000円のもの</td></tr>
+<tr><td style="white-space:nowrap">旅費交通費 SUICA</td><td>「旅費交通費」と「SUICA」の両方を含むもの</td></tr>
+<tr><td>5000<br>5,000<br>5,000円</td><td>金額がちょうど5,000円のもの。カンマと「円」は、なくてもよい</td></tr>
 <tr><td>6/13</td><td>6月13日のもの</td></tr>
 <tr><td>205</td><td>仕訳番号が205のもの。PDFの帳簿で見た番号から探せる</td></tr>
 </tbody></table></div>
 
-<h3>月と科目のセレクトボックス</h3>
+<h3>月のセレクトボックス</h3>
+<img class="shot" src="images/journal-month.png" alt="月のセレクトボックスを開いたところ">
 <ul>
-<li>月は、仕訳のある月だけを選べる。</li>
-<li>科目は、その年に使っている科目だけを選べる。</li>
+<li>日付がその月の仕訳だけを出す。はじめは「1月〜12月」で、1年分を出す。</li>
+<li>仕訳のある月だけを並べる。検索や科目で絞っていれば、その中で仕訳のある月だけになる。</li>
+<li>自動の仕訳しかない月は並べない。</li>
+<li>6月の仕訳を全部見るときは、ここで選ぶ。テキストボックスに「6月」と入れると、その文字を含む仕訳を探す。</li>
+</ul>
+
+<h3>科目のセレクトボックス</h3>
+<img class="shot" src="images/journal-account.png" alt="科目のセレクトボックスを開いたところ">
+<ul>
+<li>借方か貸方に、その科目がある仕訳だけを出す。はじめは「すべての科目」。</li>
+<li>その年の仕訳に出てくる科目だけを並べる。自動の仕訳の科目も入る。</li>
+<li>検索や月で絞っても、並ぶ科目は変わらない。</li>
+<li>科目は、名前か読みの一部で探せる。くわしくは<a href="basics.html#accounts">科目を選ぶ欄</a>。</li>
 </ul>
 
 <h2>入れる、直す</h2>

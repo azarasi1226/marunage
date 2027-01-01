@@ -262,6 +262,25 @@ fn books_can_start_in_a_past_year() {
     assert_eq!(open(&mut l, 3, 2021, &[]), Err(Error::Closed(2022)));
 }
 
+/// 使い始めより前の年に仕訳を入れても、残高につながらない
+#[test]
+fn years_before_the_start_stay_shut() {
+    let today = Date::new(2027, 1, 10).unwrap();
+    let mut l = new();
+    // 決めるまでは、前の年からも始められる
+    assert_eq!(l.open_years(today).unwrap(), 2026..=2027);
+    put(&mut l, 2027, "1/5", "普通預金 / 売上", 1000);
+    assert_eq!(l.open_years(today).unwrap(), 2026..=2027);
+    // 残高がなくても、年を決めたら前の年は開けない
+    open(&mut l, 0, 2027, &[]).unwrap();
+    assert_eq!(l.open_years(today).unwrap(), 2027..=2027);
+    open(&mut l, 0, 2027, &[("普通預金", "100")]).unwrap();
+    assert_eq!(l.open_years(today).unwrap(), 2027..=2027);
+    // 使い始めの年を前に変えれば開ける
+    open(&mut l, 1, 2026, &[("普通預金", "100")]).unwrap();
+    assert_eq!(l.open_years(today).unwrap(), 2026..=2027);
+}
+
 #[test]
 fn opening_is_not_an_ordinary_entry() {
     let mut l = new();

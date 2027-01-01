@@ -53,7 +53,10 @@ impl Draft {
             id: self.id,
             kind: self.group() as i32,
             need: self.need,
-            twin: if self.need == Need::Twin { "6/10 SUICA".into() } else { "".into() },
+            twin: match self.need {
+                Need::Twin => Found { no: 44, name: "6/10 SUICA".into(), amount: "5,000円".into() },
+                _ => Found::default(),
+            },
             paper: false,
             alert: self.alert.into(),
             name: self.name.as_str().into(),

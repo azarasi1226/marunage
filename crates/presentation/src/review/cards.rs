@@ -1,7 +1,7 @@
 //! 下書きから、カードと束を作る。
 use super::Desk;
 use super::layout::{bundle, card_side};
-use crate::ui::{Before, Card, CardSide, Group, Need, Place};
+use crate::ui::{Before, Card, CardSide, Found, Group, Need, Place};
 use crate::{App, list, yen};
 use application::{Action, DraftBody, DraftView, EntryView, Error, LineView, Side};
 
@@ -96,7 +96,7 @@ fn card(app: &App, d: &DraftView, checked: bool) -> Card {
         kind: group(d),
         need,
         alert: alert.into(),
-        twin: d.twin.as_ref().map(|t| format!("{} {}", app.date(&t.date), t.summary)).unwrap_or_default().into(),
+        twin: d.twin.as_ref().map(|t| found(app, t)).unwrap_or_default(),
         paper: d.paper.is_some(),
         name: name.into(),
         partner: partner.unwrap_or_default().into(),
@@ -108,6 +108,19 @@ fn card(app: &App, d: &DraftView, checked: bool) -> Card {
         old: old.map(|b| was(app, d, b, old_name)).unwrap_or_default(),
         checked,
         place: Place::default(),
+    }
+}
+
+/// 二重かもしれない仕訳。摘要と同じ取引先は出さない
+fn found(app: &App, twin: &EntryView) -> Found {
+    let partner = Some(&twin.partner).filter(|p| !p.is_empty() && **p != twin.summary);
+    let partner = partner.map(|p| format!("({p})")).unwrap_or_default();
+    // 年末と年始では、隣の年の仕訳が見つかることがある
+    let here = twin.date.starts_with(&format!("{}-", app.year.get()));
+    Found {
+        no: if here { twin.no.get() as i32 } else { 0 },
+        name: format!("{} {}{partner}", app.date(&twin.date), twin.summary).into(),
+        amount: amount(twin.total()).into(),
     }
 }
 

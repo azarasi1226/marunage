@@ -1,5 +1,5 @@
 //! 承認待ちのカードの並べ方。同じものを束ね、開いた束と直しているカードの場所を取る。
-use crate::ui::{AppWindow, Before, Bundle, Card, CardSide, Group, Need, Place, ReviewData};
+use crate::ui::{AppWindow, Before, Bundle, Card, CardSide, Found, Group, Need, Place, ReviewData};
 use crate::{list, yen};
 use slint::{ComponentHandle, Model, ModelRc};
 
@@ -109,10 +109,11 @@ fn height(card: &Card, many: bool, inside: bool) -> f32 {
     let days = if many { 32.0 } else { 0.0 };
     let named = !card.partner.is_empty() || card.paired && !card.old.partner.is_empty();
     let partner = if named { 22.0 } else { 0.0 };
-    let twin = if card.twin.is_empty() { 0.0 } else { 24.0 };
-    let buttons =
-        if card.kind == 3 || [Need::Twin, Need::Stale, Need::Private].contains(&card.need) { 42.0 } else { 0.0 };
-    days + partner + twin + buttons + if inside { 92.0 } else { 136.0 + body }
+    // 理由の帯とボタン
+    let special = [Need::Twin, Need::Stale, Need::Private].contains(&card.need);
+    let band = if special { 36.0 } else { 0.0 };
+    let buttons = if card.kind == 3 || special { 42.0 } else { 0.0 };
+    days + partner + band + buttons + if inside { 92.0 } else { 136.0 + body }
 }
 
 /// 変更の、台の余白と、狭いときに縦に並べる2枚の間。ui/review.slint と合わせる
@@ -166,7 +167,7 @@ fn face([name, old_name]: [&str; 2], cards: &[Card], amounts: &[[i64; 2]]) -> Ca
             debit: side(first.old.debit),
             credit: side(first.old.credit),
         },
-        twin: "".into(),
+        twin: Found::default(),
         paper: false,
         checked: cards.iter().all(|c| c.checked),
         debit: side(first.debit),

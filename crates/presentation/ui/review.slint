@@ -28,16 +28,18 @@ export enum Need {
     edit,
     // 仕訳が変わったので却下するだけ
     stale,
-    // 私用とみた
+    // 私用か確かめる
     private,
 }
+// 二重かもしれない、帳簿にある仕訳。name は日付と摘要と取引先。no が0なら、選んでいる年にないので開けない
+export struct Found { no: int, name: string, amount: string }
 // 1枚のカード。下書き1件か、束の表
 export struct Card {
     id: int, // 束の表なら、中の最初の1件の番号
     kind: int, // 0=確認が必要 1=追加 2=変更 3=削除
     need: Need,
     alert: string,
-    twin: string, // 二重かもしれない、帳簿にある仕訳
+    twin: Found,
     paper: bool, // もとの領収書を開けるか
     partner: string, // 取引先。摘要と同じなら空。束の表なら、全部同じときだけ
     name: string, date: string, amount: string, // 束の表なら、期間と合計
@@ -82,6 +84,7 @@ export global ReviewData {
     in-out property <bool> all-checked;
     in-out property <string> notice;
     in-out property <bool> clearing; // 開いている依頼を丸ごと消してよいか、確かめている
+    in-out property <int> seeking; // 仕訳の画面で開く、帳簿の仕訳の番号。なければ0
     callback reject-set(); // 開いている依頼を丸ごと却下する
     callback show(int);
     callback rename(int, string);
@@ -262,12 +265,45 @@ component Editor inherits Rectangle {
 }
 
 // 変更の左のカード。変わる前の仕訳を、右のカードと同じ並びで出す
+// 欄が埋まっていても承認できないもの。カードの上に、理由を帯で出す
+component Reason inherits Rectangle {
+    in property <Card> card;
+    in property <length> pad;
+    height: 36px;
+    border-top-left-radius: 8px;
+    border-top-right-radius: 8px;
+    background: Theme.change-band;
+    HorizontalLayout {
+        padding-left: root.pad;
+        padding-right: root.pad;
+        spacing: 16px;
+        Text { text: root.card.alert; color: Theme.change; font-weight: 700; font-size: 15px; vertical-alignment: center; min-width: self.preferred-width; }
+        Rectangle { horizontal-stretch: 1; }
+        if root.card.twin.name != "": Rectangle {
+            property <bool> opens: root.card.twin.no != 0;
+            min-width: 0px;
+            accessible-role: button;
+            accessible-enabled: opens;
+            accessible-label: root.card.twin.name + " " + root.card.twin.amount;
+            accessible-action-default => { ReviewData.seeking = root.card.twin.no; }
+            HorizontalLayout {
+                spacing: 6px;
+                Text { text: root.card.twin.name; color: opens ? Theme.accent : Theme.ink; font-size: 14px; vertical-alignment: center; overflow: elide; min-width: 0px; }
+                Text { text: root.card.twin.amount; color: opens ? Theme.accent : Theme.ink; font-size: 14px; vertical-alignment: center; min-width: self.preferred-width; }
+            }
+            if opens: Rectangle { y: parent.height / 2 + 10px; height: 1px; background: Theme.accent.with-alpha(link.has-hover ? 1 : 0.5); }
+            link := TouchArea { enabled: opens; mouse-cursor: pointer; clicked => { ReviewData.seeking = root.card.twin.no; } }
+        }
+    }
+}
+
 component OldView inherits Rectangle {
     in property <Card> card;
     in property <int> count;
     in property <bool> inside;
     in property <bool> titled;
     in property <color> edge;
+    in property <length> top; // 後のカードの帯の分だけ、下げる
     property <bool> many: count > 1;
     if root.many: Rectangle { x: 10px; y: 10px; width: parent.width; height: parent.height; border-radius: 9px; border-width: 1px; border-color: root.edge.with-alpha(0.25); background: Theme.panel; }
     if root.many: Rectangle { x: 5px; y: 5px; width: parent.width; height: parent.height; border-radius: 9px; border-width: 1px; border-color: root.edge.with-alpha(0.35); background: Theme.panel; }
@@ -279,7 +315,7 @@ component OldView inherits Rectangle {
         background: Theme.panel;
         VerticalLayout {
             padding: root.inside ? 16px : 20px;
-            padding-top: root.inside ? 12px : 16px;
+            padding-top: (root.inside ? 12px : 16px) + root.top;
             padding-bottom: root.inside ? 14px : 18px;
             spacing: 4px;
             alignment: start;
@@ -329,6 +365,8 @@ component CardView inherits Rectangle {
     property <bool> many: count > 1;
     property <bool> editing: !many && card.id == ReviewData.editing;
     property <bool> ready: card.need == Need.none;
+    property <bool> special: card.need == Need.twin || card.need == Need.stale || card.need == Need.private;
+    property <length> band: special ? 36px : 0px; // layout.rs の height と合わせる
     // 削除と、二重かもしれないものと、仕訳が変わったものは、直さずにカードの上で決める
     property <bool> opens: many || (card.kind != 3 && card.need != Need.twin && card.need != Need.stale);
     property <bool> focused: !many && card.id == ReviewData.focus;
@@ -355,6 +393,7 @@ component CardView inherits Rectangle {
         inside: root.inside;
         titled: root.titled;
         edge: root.ink;
+        top: root.band;
     }
     if root.paired: Path {
         x: root.stacked ? (parent.width - self.width) / 2 : root.face-x - 20px - self.width / 2;
@@ -396,7 +435,7 @@ component CardView inherits Rectangle {
         }
         if !root.editing: VerticalLayout {
             padding: root.inside ? 16px : 20px;
-            padding-top: root.inside ? 12px : 16px;
+            padding-top: (root.inside ? 12px : 16px) + root.band;
             padding-bottom: root.inside ? 14px : 18px;
             spacing: 4px;
             HorizontalLayout {
@@ -422,14 +461,13 @@ component CardView inherits Rectangle {
                 if root.card.need == Need.amount && !root.many: Center { horizontal-stretch: 1; AmountEdit { height: 32px; needed: true; horizontal-alignment: left; placeholder-text: "金額を入れる"; property <bool> focused: self.has-focus; changed focused => { if !self.focused { Data.keep-typed(); } } typed(t) => { ReviewData.type-amount(root.card.id, t); } accepted(t) => { ReviewData.fill(root.card.id, t); } } }
                 if root.card.paper: Center { PaperButton { clicked => { ReviewData.open-paper(root.card.id); } } }
                 // 科目や金額が分からないことは、入れる欄で分かる
-                if !root.ready && root.card.need != Need.account && root.card.need != Need.amount: Text { text: root.card.alert; color: root.ink; font-weight: 700; font-size: 14px; vertical-alignment: center; }
+                if root.card.need == Need.edit: Text { text: root.card.alert; color: root.ink; font-weight: 700; font-size: 14px; vertical-alignment: center; }
             }
             if root.many: HorizontalLayout {
                 height: 28px;
                 alignment: start;
                 Words { tone: root.tone; changed: root.card.date != root.card.old.date; text: root.card.date; }
             }
-            if root.card.twin != "": Text { height: 20px; text: "帳簿: " + root.card.twin; color: root.ink; font-size: 13px; overflow: elide; min-width: 0px; }
             if !root.inside: HorizontalLayout {
                 spacing: 12px;
                 SideView { label: "借方"; side: root.card.debit; tone: root.tone; chosen(id) => { root.choose(id); } }
@@ -437,12 +475,13 @@ component CardView inherits Rectangle {
                 SideView { label: "貸方"; side: root.card.credit; tone: root.tone; chosen(id) => { root.choose(id); } }
             }
             Rectangle { vertical-stretch: 1; }
-            if root.card.kind == 3 || root.card.need == Need.twin || root.card.need == Need.stale || root.card.need == Need.private: HorizontalLayout {
+            if root.card.kind == 3 || root.special: HorizontalLayout {
                 spacing: 6px;
                 if root.card.need == Need.twin: Button { text: "二重ではない"; needed: true; horizontal-stretch: 1; clicked => { if root.many { ReviewData.settle-bundle(root.card.id); } else { ReviewData.settle(root.card.id); } } }
                 Button { text: root.many ? "まとめて却下" : "却下"; needed: !root.ready; horizontal-stretch: 1; clicked => { if root.many { ReviewData.reject-bundle(root.card.id); } else { ReviewData.reject(root.card.id); } } }
             }
         }
+        if root.special && !root.editing: Reason { x: 1.5px; y: 1.5px; width: parent.width - 3px; card: root.card; pad: root.inside ? 15px : 19px; }
         if root.ready && !root.editing: Check {
             x: parent.width - self.width - (root.inside ? 14px : 18px);
             y: root.inside ? 12px : 16px;

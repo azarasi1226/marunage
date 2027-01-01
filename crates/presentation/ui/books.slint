@@ -17,7 +17,13 @@ export struct Holding { name: string, formal: string, opening: string, amount: s
 // 貸借対照表の1つの部
 export struct Part { name: string, opening: string, amount: string, rows: [Holding] }
 
+// 変わった所の1つ。label=金額、借方など。消したときは after が空
+export struct Edit { label: string, before: string, after: string }
+// 直したか、消した記録。name=仕訳の摘要か、設定の名前 note=仕訳の番号か、設定の種類
+export struct Record { at: string, action: string, name: string, note: string, edits: [Edit] }
+
 export global BooksData {
+    in property <[Record]> records; // その年の記録。新しい順
     in-out property <int> ledger; // 総勘定元帳で最初に開く科目
     pure callback postings(int, int) -> [Posting]; // その科目の元帳。月は 0 なら1年分
     pure callback posting-months(int) -> [int]; // その科目の動きがある月
@@ -252,6 +258,47 @@ component Balance inherits HorizontalLayout {
     }
 }
 
+// 直したことと消したことを、新しい順に並べる。見るだけ
+component Records inherits VerticalLayout {
+    Row {
+        head: true;
+        plain: true;
+        Sub { text: "日時"; width: 104px; }
+        Sub { text: "したこと"; width: 64px; }
+        Sub { text: "仕訳や設定"; horizontal-stretch: 2; preferred-width: 0px; min-width: 0px; }
+        Sub { text: "変わった所"; horizontal-stretch: 3; preferred-width: 0px; min-width: 0px; }
+    }
+    for r in BooksData.records: Row {
+        height: max(56px, r.edits.length * 24px + 20px);
+        plain: true;
+        Sub { text: r.at; width: 104px; }
+        Label { text: r.action; width: 64px; }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 2;
+            preferred-width: 0px;
+            min-width: 0px;
+            Label { text: r.name; min-width: 0px; }
+            Sub { text: r.note; min-width: 0px; }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 4px;
+            horizontal-stretch: 3;
+            preferred-width: 0px;
+            min-width: 0px;
+            for e in r.edits: HorizontalLayout {
+                height: 20px;
+                spacing: 10px;
+                Sub { text: e.label; width: 52px; }
+                Label { text: e.after == "" ? e.before : e.before + "  →  " + e.after; horizontal-stretch: 1; min-width: 0px; }
+            }
+        }
+    }
+    if BooksData.records.length == 0: Rectangle { height: 120px; Label { text: "直したものも、消したものもありません"; } }
+}
+
 export component BooksPage inherits VerticalLayout {
     in-out property <int> tab;
     in-out property <int> account: BooksData.ledger;
@@ -264,7 +311,7 @@ export component BooksPage inherits VerticalLayout {
     }
     Bar {
         side: 8px;
-        Tabs { names: ["損益計算書", "貸借対照表", "総勘定元帳"]; current <=> root.tab; }
+        Tabs { names: Data.complete ? ["損益計算書", "貸借対照表", "総勘定元帳", "変更の記録"] : ["損益計算書", "貸借対照表", "総勘定元帳"]; current <=> root.tab; }
         Center { Button { text: "PDFにする"; clicked => { PrintData.ask-print(); } } }
     }
     VerticalLayout {
@@ -302,6 +349,7 @@ export component BooksPage inherits VerticalLayout {
                         for v in [p.debit, p.credit, p.balance]: Yen { text: v; width: 98px; }
                     }
                 }
+                if root.tab == 3: Records { }
                 if root.tab == 1: Balance { open(id) => { root.open(id); } }
             }
         }

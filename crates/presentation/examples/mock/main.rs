@@ -12,6 +12,7 @@ mod chat;
 mod journal;
 mod live;
 mod mistake;
+mod record;
 mod review;
 mod settings;
 mod source;
@@ -34,6 +35,7 @@ fn main() -> Result<(), slint::PlatformError> {
 
     accounts::fill(&window);
     books::fill(&window);
+    record::fill(&window);
     mistake::fill(&window);
     settings::fill(&window);
     source::fill(&window);

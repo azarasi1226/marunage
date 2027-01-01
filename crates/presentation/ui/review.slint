@@ -276,23 +276,26 @@ component Reason inherits Rectangle {
     HorizontalLayout {
         padding-left: root.pad;
         padding-right: root.pad;
-        spacing: 16px;
         Text { text: root.card.alert; color: Theme.change; font-weight: 700; font-size: 15px; vertical-alignment: center; min-width: self.preferred-width; }
-        Rectangle { horizontal-stretch: 1; }
-        if root.card.twin.name != "": Rectangle {
-            property <bool> opens: root.card.twin.no != 0;
-            min-width: 0px;
-            accessible-role: button;
-            accessible-enabled: opens;
-            accessible-label: root.card.twin.name + " " + root.card.twin.amount;
-            accessible-action-default => { ReviewData.seeking = root.card.twin.no; }
-            HorizontalLayout {
-                spacing: 6px;
-                Text { text: root.card.twin.name; color: opens ? Theme.accent : Theme.ink; font-size: 14px; vertical-alignment: center; overflow: elide; min-width: 0px; }
-                Text { text: root.card.twin.amount; color: opens ? Theme.accent : Theme.ink; font-size: 14px; vertical-alignment: center; min-width: self.preferred-width; }
+        Rectangle { min-width: 12px; horizontal-stretch: 1; }
+        if root.card.twin.name != "": HorizontalLayout {
+            spacing: 5px;
+            Text { text: "登録済み:"; color: Theme.ink; font-size: 13px; vertical-alignment: center; min-width: self.preferred-width; }
+            Rectangle {
+                property <bool> opens: root.card.twin.no != 0;
+                min-width: 0px;
+                accessible-role: button;
+                accessible-enabled: opens;
+                accessible-label: root.card.twin.name + " " + root.card.twin.amount;
+                accessible-action-default => { ReviewData.seeking = root.card.twin.no; }
+                HorizontalLayout {
+                    spacing: 5px;
+                    Text { text: root.card.twin.name; color: opens ? Theme.accent : Theme.ink; font-size: 13px; vertical-alignment: center; overflow: elide; min-width: 0px; }
+                    Text { text: root.card.twin.amount; color: opens ? Theme.accent : Theme.ink; font-size: 13px; vertical-alignment: center; min-width: self.preferred-width; }
+                }
+                if opens: Rectangle { y: parent.height / 2 + 10px; height: 1px; background: Theme.accent.with-alpha(link.has-hover ? 1 : 0.5); }
+                link := TouchArea { enabled: opens; mouse-cursor: pointer; clicked => { ReviewData.seeking = root.card.twin.no; } }
             }
-            if opens: Rectangle { y: parent.height / 2 + 10px; height: 1px; background: Theme.accent.with-alpha(link.has-hover ? 1 : 0.5); }
-            link := TouchArea { enabled: opens; mouse-cursor: pointer; clicked => { ReviewData.seeking = root.card.twin.no; } }
         }
     }
 }

@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>画面の基本</title><link rel="stylesheet" href="../style.css"><script src="../menu.js" defer></script></head><body>
+<main>
+<h1>画面の基本</h1>
+<p>どの画面でも同じ動き。</p>
+
+<h2 id="start">開いたとき</h2>
+<dl>
+<dt>はじめに出す画面</dt><dd>承認待ちがあれば<a href="review.html">承認待ち</a>、なければ<a href="journal.html">仕訳</a>。</dd>
+<dt>はじめに出す年</dt><dd>今年。1月から3月は、申告があるので前の年。使い始める前の年にはしない。</dd>
+<dt>はじめて使うとき</dt><dd>仕訳の画面で、<a href="settings.html#opening">開始残高</a>を入れるように勧める。残高がなければ、そのまま仕訳を入れられる。</dd>
+</dl>
+
+<h2 id="year">年の切り替え</h2>
+<ul>
+<li>左のメニューの一番上で切り替える。使い始めた年から今年まで。今年を使い始めた人も、前の年は選べる。</li>
+<li>設定のほかの画面とチャットは、全部その年のものに替わる。</li>
+<li>今年だけ、年の文字に色を付ける。</li>
+</ul>
+
+<h2 id="menu">左のメニュー</h2>
+<dl>
+<dt>数字</dt><dd>承認待ちの件数と、<a href="mistakes.html">ミスチェック</a>で見つけた数。0なら出さない。</dd>
+<dt>「AI」の印</dt><dd><a href="ai.html">AI連携</a>をすると使える画面。押すと、つなぐ画面が開く。</dd>
+<dt>薄い文字</dt><dd>いまは押せない。カーソルを合わせると理由が出る。</dd>
+</dl>
+
+<h2 id="typing">日付と金額の入れ方</h2>
+<div class="scroll"><table><thead><tr><th>欄</th><th>入れられる形</th></tr></thead><tbody>
+<tr><td>日付</td><td><code>6/13</code>、<code>6.13</code>、<code>0613</code>、<code>2027-06-13</code>。年を書かなければ、選んでいる年になる</td></tr>
+<tr><td>金額</td><td><code>1200</code>、<code>1,200</code>、<code>¥1,200円</code>。数字とカンマだけが残る。1円以上、12桁まで。年末の在庫だけは0円も入る</td></tr>
+</tbody></table></div>
+<ul>
+<li>全角でも入れられる。</li>
+<li><code>-500</code>や<code>1.5</code>のように、違う金額になりそうなものは入らない。</li>
+</ul>
+
+<h2 id="limits">文字の長さ</h2>
+<div class="scroll"><table><thead><tr><th>欄</th><th>長さ</th></tr></thead><tbody>
+<tr><td>摘要、取引先、依頼とチャットの名前</td><td>100文字まで</td></tr>
+<tr><td>科目の名前</td><td>30文字まで</td></tr>
+<tr><td>チャットで1回に頼む文</td><td>10,000文字まで</td></tr>
+</tbody></table></div>
+
+<h2 id="accounts">科目を選ぶ欄</h2>
+<ul>
+<li>収益、費用、資産、負債、資本に分けて並べる。</li>
+<li>名前か読みの一部で探せる。「つうしん」でも「ツウシン」でも通信費が出る。</li>
+<li>場所に合わせて、並べる科目を絞る。</li>
+</ul>
+<div class="scroll"><table><thead><tr><th>場所</th><th>並べる科目</th></tr></thead><tbody>
+<tr><td>仕訳、承認待ち</td><td>全部。「<a href="settings.html#accounts">仕訳の候補に出さない</a>」科目は、検索したときだけ</td></tr>
+<tr><td>仕訳の検索、総勘定元帳</td><td>その年の仕訳に出てくる科目</td></tr>
+<tr><td>明細の口座、領収書の支払い方法</td><td>支払いに使う科目。検索すると、ほかの資産と負債も出る</td></tr>
+<tr><td>開始残高</td><td>資産と負債</td></tr>
+<tr><td>家事按分</td><td>費用</td></tr>
+</tbody></table></div>
+
+<h2 id="sync">ほかで変わったとき</h2>
+<p>チャットやMCPでAIが下書きを作ると、開いている画面にもすぐに出る。</p>
+</main></body></html>

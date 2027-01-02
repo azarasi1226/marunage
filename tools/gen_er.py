@@ -30,6 +30,13 @@ for t in tables:
     for r in db.execute(f"PRAGMA foreign_key_list({t})"): g.setdefault(r[0], (r[2], []))[1].append(r[3])
     fks[t] = list(g.values())
 
+# 変更も削除もできない表。SQLのトリガーから決める。条件つきで止めるのは、下書きだけ
+def stops(act, when): return set(re.findall(rf"^CREATE TRIGGER \w+ BEFORE {act} ON (\w+)\s+{when}", SQL, re.M))
+fixed = stops("UPDATE", "BEGIN") & stops("DELETE", "BEGIN")
+later = stops("UPDATE", "WHEN") & stops("DELETE", "WHEN")
+assert later == {"drafts", "draft_lines"}, later
+lock = {**{t: "変更・削除不可" for t in fixed}, **{t: "承認・却下後は変更・削除不可" for t in later}}
+
 W, GAP, HEAD, ROW, VGAP, TOP = 300, 76, 52, 25, 44, 48
 pos = {}
 for i, (_, g) in enumerate(GROUPS):
@@ -66,8 +73,12 @@ for t in pos:
 for i, (g, _) in enumerate(GROUPS): s.append(f'<text class="grp" x="{i*(W+GAP)+8}" y="26">{g}</text>')
 for t, (_, x, y, h) in pos.items():
     ref = {c: r for r, cs in fks[t] for c in cs}
-    s.append(f'<a href="#{t}"><rect class="box{" book" if t.startswith(("entr", "clos")) else ""}" x="{x}" y="{y}" width="{W}" height="{h}" rx="8"/>'
+    s.append(f'<a href="#{t}"><rect class="box{" book" if t in fixed else ""}" x="{x}" y="{y}" width="{W}" height="{h}" rx="8"/>'
              f'<text class="tt" x="{x+14}" y="{y+22}">{e(title[t])}</text><text class="tn" x="{x+14}" y="{y+40}">{t}</text></a>')
+    if t in lock:
+        kx, ky = x + W - 22, y + 30
+        s.append(f'<text class="lk" x="{kx-5}" y="{y+40}" text-anchor="end">{lock[t]}</text>'
+                 f'<path class="key" d="M{kx} {ky+4}h10v7h-10z"/><path class="arc" d="M{kx+2} {ky+4}v-2a3 3 0 0 1 6 0v2"/>')
     for k, c in enumerate(cols[t]):
         yy = y + HEAD + ROW * k + 17
         s.append(f'<text class="col{" pk" if c["pk"] else ""}" x="{x+14}" y="{yy}">{c["name"]}</text>'
@@ -78,7 +89,7 @@ def table(t):
     rows = "".join(f'<tr><td><code>{c["name"]}</code></td><td>{e(notes[t][c["name"]])}</td><td>{"文字" if c["type"]=="TEXT" else "整数"}</td>'
         f'<td>{"可" if c["null"] else "不可"}</td><td>{"主キー" if c["pk"] else ""}{" " if c["pk"] and c["name"] in ref else ""}'
         + (f'<a href="#{ref[c["name"]]}">{e(title[ref[c["name"]]])}</a>を指す' if c["name"] in ref else "") + "</td></tr>" for c in cols[t])
-    return (f'<h3 id="{t}">{e(title[t])} <code>{t}</code></h3><div class="scroll"><table><thead><tr><th>欄</th><th>内容</th><th>型</th><th>空欄</th><th>キー</th></tr></thead><tbody>{rows}</tbody></table></div>')
+    return (f'<h3 id="{t}">{e(title[t])} <code>{t}</code>{f' <span class="lk">{lock[t]}</span>' if t in lock else ""}</h3><div class="scroll"><table><thead><tr><th>欄</th><th>内容</th><th>型</th><th>空欄</th><th>キー</th></tr></thead><tbody>{rows}</tbody></table></div>')
 defs = "".join(f"<h2>{g}</h2>" + "".join(map(table, ts)) for g, ts in GROUPS + [("そのほか", ALONE)])
 (ROOT / "docs/tech/er.html").write_text(f'''<!DOCTYPE html>
 <!-- tools/gen_er.py が作るファイル。直接編集しない -->
@@ -89,11 +100,13 @@ defs = "".join(f"<h2>{g}</h2>" + "".join(map(table, ts)) for g, ts in GROUPS + [
 .box{{fill:var(--bg);stroke:var(--sub)}}.book{{fill:var(--soft);stroke:var(--link);stroke-width:2.5}}.rel{{fill:none;stroke:var(--link);stroke-width:1.8}}
 svg text{{fill:var(--ink);font-size:14px}}svg .grp{{font-size:20px;font-weight:700}}svg .tt{{font-size:16px;font-weight:700}}svg .tn,svg .mk{{fill:var(--sub);font-size:12.5px}}
 svg .col,svg .tn{{font-family:"Cascadia Code",Consolas,monospace}}svg .pk{{font-weight:700}}
+svg .lk{{fill:var(--link);font-size:12.5px;font-weight:700}}.key{{fill:var(--link)}}.arc{{fill:none;stroke:var(--link);stroke-width:1.6}}h3 .lk{{color:var(--link);font-size:13px;margin-left:8px}}
 </style><script src="../menu.js" defer></script></head><body>
 <main style="padding-bottom:0"><h1>ER図</h1></main>
 <div class="er" tabindex="0" role="region" aria-label="ER図"><svg viewBox="0 0 {width} {height}" role="img" aria-label="表の関係。内容は下の表の定義と同じ">{"".join(s)}</svg></div>
 <main>
-<p>枝分かれは「多」、短い棒は「1」。緑の太枠は追記だけできる表。<code>draft_lines</code>、<code>closing_balances</code>から<code>accounts</code>への線は省略。</p>
+<p>枝分かれは「多」、短い棒は「1」。<code>draft_lines</code>、<code>closing_balances</code>から<code>accounts</code>への線は省略。</p>
+<p>緑の太枠は、行を足すだけで、変更も削除もできない表。下書きは、承認か却下をするまでは変えられる。どちらもデータベース側で止めている。</p>
 <p><code>crates/infrastructure/migrations/init.sql</code>から<code>python3 tools/gen_er.py</code>で生成。</p>
 {defs}
 </main></body></html>

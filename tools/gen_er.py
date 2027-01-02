@@ -73,7 +73,7 @@ for t in pos:
 for i, (g, _) in enumerate(GROUPS): s.append(f'<text class="grp" x="{i*(W+GAP)+8}" y="26">{g}</text>')
 for t, (_, x, y, h) in pos.items():
     ref = {c: r for r, cs in fks[t] for c in cs}
-    s.append(f'<a href="#{t}"><rect class="box{" book" if t in fixed else ""}" x="{x}" y="{y}" width="{W}" height="{h}" rx="8"/>'
+    s.append(f'<a href="#{t}"><rect class="box" x="{x}" y="{y}" width="{W}" height="{h}" rx="8"/>'
              f'<text class="tt" x="{x+14}" y="{y+22}">{e(title[t])}</text><text class="tn" x="{x+14}" y="{y+40}">{t}</text></a>')
     if t in lock:
         kx, ky = x + W - 22, y + 30
@@ -97,7 +97,7 @@ defs = "".join(f"<h2>{g}</h2>" + "".join(map(table, ts)) for g, ts in GROUPS + [
 <title>ER図</title><link rel="stylesheet" href="../style.css">
 <style>
 .er{{overflow-x:auto;padding:24px max(2vw,16px)}}.er svg{{display:block;margin:auto;min-width:1100px;width:100%;max-width:{width}px;height:auto}}
-.box{{fill:var(--bg);stroke:var(--sub)}}.book{{fill:var(--soft);stroke:var(--link);stroke-width:2.5}}.rel{{fill:none;stroke:var(--link);stroke-width:1.8}}
+.box{{fill:var(--bg);stroke:var(--sub)}}.rel{{fill:none;stroke:var(--link);stroke-width:1.8}}
 svg text{{fill:var(--ink);font-size:14px}}svg .grp{{font-size:20px;font-weight:700}}svg .tt{{font-size:16px;font-weight:700}}svg .tn,svg .mk{{fill:var(--sub);font-size:12.5px}}
 svg .col,svg .tn{{font-family:"Cascadia Code",Consolas,monospace}}svg .pk{{font-weight:700}}
 svg .lk{{fill:var(--link);font-size:12.5px;font-weight:700}}.key{{fill:var(--link)}}.arc{{fill:none;stroke:var(--link);stroke-width:1.6}}h3 .lk{{color:var(--link);font-size:13px;margin-left:8px}}
@@ -106,7 +106,7 @@ svg .lk{{fill:var(--link);font-size:12.5px;font-weight:700}}.key{{fill:var(--lin
 <div class="er" tabindex="0" role="region" aria-label="ER図"><svg viewBox="0 0 {width} {height}" role="img" aria-label="表の関係。内容は下の表の定義と同じ">{"".join(s)}</svg></div>
 <main>
 <p>枝分かれは「多」、短い棒は「1」。<code>draft_lines</code>、<code>closing_balances</code>から<code>accounts</code>への線は省略。</p>
-<p>緑の太枠は、行を足すだけで、変更も削除もできない表。下書きは、承認か却下をするまでは変えられる。どちらもデータベース側で止めている。</p>
+<p>鍵の付いた表は、変更も削除もできない。仕訳、年の締め、設定の履歴は、足したときから。下書きは、承認か却下をしたときから。どちらもデータベース側で止めている。</p>
 <p><code>crates/infrastructure/migrations/init.sql</code>から<code>python3 tools/gen_er.py</code>で生成。</p>
 {defs}
 </main></body></html>

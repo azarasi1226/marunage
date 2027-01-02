@@ -365,7 +365,7 @@ fn only_the_shown_entries_are_set_apart() {
     d.propose(vec![Proposal::Create(on(&d, "6/13", "インク", "3000"))]).unwrap();
     // 合うものは全部、日付の順に出す
     assert_eq!(twins(&d), ["切手", "駐車場"]);
-    d.ledger.settle(&[&d.drafts()[0].draft]).unwrap();
+    d.ledger.settle(&d.drafts()[0].draft).unwrap();
     assert!(twins(&d).is_empty());
 
     // 金額を直したら、答えていない仕訳と比べ直す
@@ -382,9 +382,9 @@ fn only_the_shown_entries_are_set_apart() {
     d.ledger.register(2027, &on(&d, "6/13", "封筒", "3000")).unwrap();
     let seen = d.drafts().remove(0).draft;
     d.ledger.register(2027, &on(&d, "6/13", "ガス代", "3000")).unwrap();
-    assert_eq!(d.ledger.settle(&[&seen]), Err(Error::Conflict));
+    assert_eq!(d.ledger.settle(&seen), Err(Error::Conflict));
     assert_eq!(twins(&d), ["封筒", "ガス代"]);
-    d.ledger.settle(&[&d.drafts()[0].draft]).unwrap();
+    d.ledger.settle(&d.drafts()[0].draft).unwrap();
     d.ledger.approve(&[&d.drafts()[0].draft]).unwrap();
 
     // 承認したあとのミスチェックも、答えた仕訳とだけ組にしない

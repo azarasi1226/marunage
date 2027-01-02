@@ -189,7 +189,7 @@ impl Ledger {
         draft::undo_reject(&mut *self.store, ids)
     }
 
-    pub fn settle(&mut self, seen: &[&Draft]) -> Result<()> {
+    pub fn settle(&mut self, seen: &Draft) -> Result<()> {
         draft::settle(&mut *self.store, seen)
     }
 

@@ -118,7 +118,6 @@ export global ReviewData {
     // 「確認が必要」を片付ける
     callback choose-account(int, bool, int, int); // 貸方か、上から何番目か、科目
     callback settle(int); // 登録済みのものとは別の支払いだと決める
-    callback settle-bundle(int);
     callback reject-twins();
     callback keep-one(int); // 同じ領収書と思われるものを、1枚だけ残す
     callback keep-copies(int); // 全部残す
@@ -591,8 +590,10 @@ component CardView inherits Rectangle {
             Rectangle { vertical-stretch: 1; }
             if root.card.kind == 3 || root.special || root.card.own: HorizontalLayout {
                 spacing: 6px;
-                if root.card.need != Need.fix && root.card.need != Need.copies: Button { text: root.many ? "まとめて却下" : "却下"; needed: root.special; horizontal-stretch: 1; clicked => { if root.many { ReviewData.reject-bundle(root.card.id); } else { ReviewData.reject(root.card.id); } } }
-                if root.card.need == Need.twin: Button { text: "別の支払い"; needed: true; horizontal-stretch: 1; clicked => { if root.many { ReviewData.settle-bundle(root.card.id); } else { ReviewData.settle(root.card.id); } } }
+                if root.card.need != Need.fix && root.card.need != Need.copies && !(root.many && root.card.need == Need.twin): Button { text: root.many ? "まとめて却下" : "却下"; needed: root.special; horizontal-stretch: 1; clicked => { if root.many { ReviewData.reject-bundle(root.card.id); } else { ReviewData.reject(root.card.id); } } }
+                // 束の中は相手の仕訳がそれぞれ違うので、開いて見てから決める
+                if root.card.need == Need.twin && root.many: Button { text: "1件ずつ確かめる"; needed: true; horizontal-stretch: 1; clicked => { root.press(); } }
+                if root.card.need == Need.twin && !root.many: Button { text: "別の支払い"; needed: true; horizontal-stretch: 1; clicked => { ReviewData.settle(root.card.id); } }
                 if root.card.need == Need.fix: Button { text: "直す"; needed: true; horizontal-stretch: 1; clicked => { root.press(); } }
                 if root.card.need == Need.copies: Button { text: "1枚だけ入れる"; needed: true; horizontal-stretch: 1; clicked => { ReviewData.keep-one(root.card.id); } }
                 if root.card.need == Need.copies: Button { text: root.card.copies + "枚とも入れる"; needed: true; horizontal-stretch: 1; clicked => { ReviewData.keep-copies(root.card.id); } }

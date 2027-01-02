@@ -360,7 +360,7 @@ pub(crate) fn wire(app: &Rc<App>, window: &AppWindow) {
     data.on_reject_set(move || reject(&a, |desk| ids(desk.drafts())));
     let a = app.clone();
     data.on_settle(move |id| {
-        act(&a, |ledger, desk| ledger.settle(&[&find(desk, id)?.draft]).map(|()| String::new()));
+        act(&a, |ledger, desk| ledger.settle(&find(desk, id)?.draft).map(|()| String::new()));
     });
     let a = app.clone();
     data.on_keep_one(move |id| {
@@ -372,13 +372,6 @@ pub(crate) fn wire(app: &Rc<App>, window: &AppWindow) {
     let a = app.clone();
     data.on_keep_copies(move |id| {
         act(&a, |ledger, desk| ledger.keep_copies(&find(desk, id)?.draft).map(|()| String::new()));
-    });
-    let a = app.clone();
-    data.on_settle_bundle(move |id| {
-        act(&a, |ledger, desk| {
-            let row = desk.row(id.into());
-            ledger.settle(&row.iter().map(|d| &d.draft).collect::<Vec<_>>()).map(|()| String::new())
-        });
     });
     let a = app.clone();
     data.on_choose_account(move |id, credit, nth, account| choose(&a, id, spot(credit, nth), account, false));

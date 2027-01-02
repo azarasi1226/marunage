@@ -10,7 +10,7 @@ pub trait DraftRepository {
     fn rename_drafts(&mut self, set: i64, title: &Title) -> Result<()>;
     fn edit_drafts(&mut self, items: &[(&Draft, DraftBody)]) -> Result<()>;
     /// 登録済みの仕訳とは、別の支払いだと決める
-    fn settle(&mut self, items: &[&Draft]) -> Result<()>;
+    fn settle(&mut self, seen: &Draft) -> Result<()>;
     /// 同じ領収書に見えても、全部入れると決める
     fn keep_copies(&mut self, seen: &Draft) -> Result<()>;
     /// 仕訳にする。同じ仕訳への、ほかの承認待ちの下書きは却下する

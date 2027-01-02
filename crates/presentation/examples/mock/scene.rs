@@ -11,7 +11,7 @@ use std::time::Duration;
 const PACE: Duration = Duration::from_millis(350);
 
 /// - `real`: 本番にまだないものを出さない
-/// - `special`、`twins`、`rare`、`papers`: 承認待ちに、特別なものか、登録済みかもしれない仕訳が2件以上あるものか、めったに出ないものか、領収書だけを並べる(`main.rs` で作る)
+/// - `special`、`twins`、`pile`、`rare`、`papers`: 承認待ちに、特別なものか、登録済みかもしれない仕訳が2件以上あるものか、登録済みかもしれないものの束か、めったに出ないものか、領収書だけを並べる(`main.rs` で作る)
 /// - `many`: 承認待ちセッションを、タブが入りきらないほど並べる
 /// - `blank`: 仕訳も開始残高も、まだ1件もない
 /// - `unlinked`: Claudeをまだつないでいない
@@ -26,7 +26,7 @@ pub fn play(window: &AppWindow) {
                 window.global::<Data>().set_complete(false);
                 settings::only_claude(window);
             }
-            "special" | "twins" | "rare" | "papers" | "many" => {}
+            "special" | "twins" | "pile" | "rare" | "papers" | "many" => {}
             "blank" => window.global::<JournalData>().set_blank(true),
             "unlinked" => settings::unlink(window),
             "search" => journal::search(window, value),

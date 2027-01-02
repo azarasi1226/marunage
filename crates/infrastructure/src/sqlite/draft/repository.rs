@@ -71,14 +71,12 @@ impl DraftRepository for SqliteLedger {
         tx.commit().map_err(storage)
     }
 
-    fn settle(&mut self, items: &[&Draft]) -> Result<()> {
+    fn settle(&mut self, seen: &Draft) -> Result<()> {
         let tx = self.begin()?;
-        for seen in items {
-            check_seen(&tx, seen)?;
-            for no in &seen.twins {
-                tx.execute("INSERT INTO distinct_drafts (draft_id, entry_no) VALUES (?,?)", [seen.id, no.get()])
-                    .map_err(storage)?;
-            }
+        check_seen(&tx, seen)?;
+        for no in &seen.twins {
+            tx.execute("INSERT INTO distinct_drafts (draft_id, entry_no) VALUES (?,?)", [seen.id, no.get()])
+                .map_err(storage)?;
         }
         tx.commit().map_err(storage)
     }

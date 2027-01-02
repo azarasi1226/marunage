@@ -307,8 +307,8 @@ fn the_same_payment_is_not_added_twice() {
     let seen = all(&d);
     assert_eq!((seen[0].draft.problem(), &seen[0].twins[0].date[..]), (Some(Error::Twin(nth(1))), "2027-01-03"));
     assert_eq!(d.ledger.approve(&[&seen[0].draft]), Err(Error::Twin(nth(1))));
-    d.ledger.settle(&[&seen[0].draft]).unwrap();
-    assert_eq!(d.ledger.settle(&[&seen[0].draft]), Err(Error::Conflict));
+    d.ledger.settle(&seen[0].draft).unwrap();
+    assert_eq!(d.ledger.settle(&seen[0].draft), Err(Error::Conflict));
     let seen = all(&d);
     d.ledger.approve(&[&seen[0].draft, &seen[3].draft]).unwrap();
 

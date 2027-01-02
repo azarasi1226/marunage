@@ -58,6 +58,10 @@ fn main() -> Result<(), slint::PlatformError> {
         state.add("カード明細", "Claude  1/10 10:15", review::twins());
         state.orders.swap_remove(0);
     }
+    if shown("pile") {
+        state.add("カード明細", "Claude  1/10 10:15", review::pile());
+        state.orders.swap_remove(0);
+    }
     if shown("rare") {
         state.add("領収書 4枚", "Claude  1/10 10:15", review::rare());
         state.orders.swap_remove(0);

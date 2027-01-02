@@ -121,6 +121,9 @@ impl Draft {
         let found = |name: String, amount: &str| Found { no: 44, name: name.into(), amount: amount.into() };
         match self.name.as_str() {
             _ if self.need != Need::Twin => vec![],
+            "バス代" if self.date == "06-05" => vec![found("6/5 駐車場".into(), "220円")],
+            "バス代" if self.date == "06-20" => vec![found("6/19 切手".into(), "220円")],
+            "バス代" if self.split.total() == 440 => vec![found("6/12 バス代".into(), "440円")],
             "バス代" => [9, 9, 10, 10, 11, 12].map(|day| found(format!("6/{day} バス代"), "220円")).into(),
             "コピー代" => vec![found("6/10 コピー代".into(), "300円"), found("6/12 切手".into(), "300円")],
             _ => vec![found("6/10 SUICA".into(), "5,000円")],
@@ -366,6 +369,16 @@ pub fn special() -> Vec<Vec<Draft>> {
         asking(Need::Twin, "登録済みかも？", one("モバイルSUICA", "旅費交通費 / 未払金", "06", 5000)),
         asking(Need::Copies, "同じ領収書と思われるものが2枚あります", copies),
     ]
+}
+
+/// 登録済みかもしれないものの束。相手の仕訳は、それぞれ違う
+pub fn pile() -> Vec<Vec<Draft>> {
+    let mut rows = spread("バス代", "旅費交通費 / 未払金", "", 3, 5, 220, 0);
+    for (row, date) in rows.iter_mut().zip(["06-05", "06-12", "06-20"]) {
+        row.date = date.into();
+    }
+    rows[1].split.legs().for_each(|l| l.1 = 440);
+    vec![asking(Need::Twin, "登録済みかも？", rows)]
 }
 
 /// 登録済みかもしれない仕訳が、2件以上あるもの

@@ -3,14 +3,14 @@ import html, pathlib, re, sqlite3
 ROOT = pathlib.Path(__file__).parent.parent
 SQL = (ROOT / "crates/infrastructure/migrations/init.sql").read_text("utf-8")
 e = html.escape
-# 図での置き場所。表を足したらここにも足す(足し忘れるとエラーになる)
-GROUPS = [
-    ("集める", ["sources", "source_items"]),
-    ("下書き", ["change_sets", "drafts", "draft_lines"]),
-    ("帳簿", ["entries", "entry_revisions", "entry_lines"]),
-    ("科目と決算書", ["accounts", "business_ratios", "closings", "closing_balances"]),
+# 図での置き場所。左の列から順に、まとまりを上から並べる。表を足したらここにも足す(足し忘れるとエラーになる)
+COLUMNS = [
+    [("集める", ["sources", "source_items"]), ("チャット", ["chats", "chat_messages"])],
+    [("下書き", ["change_sets", "drafts", "draft_lines"]), ("ミスチェック", ["distinct_entries", "distinct_names", "watches", "watch_skips"])],
+    [("帳簿", ["entries", "entry_revisions", "entry_lines"]), ("設定", ["setting_log", "preferences"])],
+    [("科目と決算書", ["accounts", "business_ratios", "stocks", "closings", "closing_balances"])],
 ]
-ALONE = ["chats", "chat_messages", "watches", "watch_skips", "distinct_names", "distinct_entries", "stocks", "setting_log", "preferences"]
+GROUPS = [g for column in COLUMNS for g in column]
 # 線が重なるので図では省き、欄の「→」だけで示す関係
 SKIP = {("draft_lines", "accounts"), ("closing_balances", "accounts")}
 
@@ -20,7 +20,7 @@ for name, body in re.findall(r"CREATE TABLE (\w+) \((.*?)\n\) STRICT;", SQL, re.
     notes[name] = dict(re.findall(r"^  (\w+)\s+(?:TEXT|INTEGER)\b.*?-- (.+)$", body, re.M))
 db = sqlite3.connect(":memory:"); db.executescript(SQL)
 tables = [r[0] for r in db.execute("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%'")]
-placed = [t for _, g in GROUPS for t in g] + ALONE
+placed = [t for _, g in GROUPS for t in g]
 assert sorted(tables) == sorted(placed), set(tables) ^ set(placed)
 cols, fks = {}, {}
 for t in tables:
@@ -38,14 +38,17 @@ WHEN = {"drafts": "承認・却下後は", "draft_lines": "承認・却下後は
 assert later == set(WHEN), later ^ set(WHEN)
 lock = {**{t: "変更・削除不可" for t in fixed}, **{t: WHEN[t] + "変更・削除不可" for t in later}}
 
-W, GAP, HEAD, ROW, VGAP, TOP = 300, 76, 52, 25, 44, 48
-pos = {}
-for i, (_, g) in enumerate(GROUPS):
+W, GAP, HEAD, ROW, VGAP, TOP, GROUP = 300, 76, 52, 25, 44, 48, 52
+pos, heads = {}, []
+for i, column in enumerate(COLUMNS):
     y = TOP
-    for t in g:
-        h = HEAD + ROW * len(cols[t]) + 8
-        pos[t] = (i, i * (W + GAP) + 8, y, h); y += h + VGAP
-width = len(GROUPS) * (W + GAP) - GAP + 16
+    for g, ts in column:
+        if y > TOP: y += GROUP
+        heads.append((g, i * (W + GAP) + 8, y - 22))
+        for t in ts:
+            h = HEAD + ROW * len(cols[t]) + 8
+            pos[t] = (i, i * (W + GAP) + 8, y, h); y += h + VGAP
+width = len(COLUMNS) * (W + GAP) - GAP + 16
 height = max(p[2] + p[3] for p in pos.values()) + 10
 ry = lambda t, c: pos[t][2] + HEAD + ROW * [x["name"] for x in cols[t]].index(c) + ROW / 2
 s, lane = [], {}
@@ -55,8 +58,10 @@ def one(x, y, d): return f'M{x+7*d} {y-6}v12M{x} {y}H{x+10*d}'
 def many(x, y, d):  # 多の側のしるし(鳥の足)
     return f'M{x} {y-6}L{x+10*d} {y}L{x} {y+6}M{x} {y}H{x+10*d}'
 for t in pos:
+    drawn = set()
     for ref, cs in fks[t]:
-        if ref == t or (t, ref) in SKIP: continue
+        if ref == t or (t, ref) in SKIP or ref in drawn: continue
+        drawn.add(ref)  # 同じ表を2つの欄で指すときも、線は1本にする
         ci, cx, cy, _ = pos[t]; pi, px, py, ph = pos[ref]
         a = ry(t, cs[0]); b = py + 26
         if ci == pi:  # 縦に並ぶ表
@@ -71,7 +76,7 @@ for t in pos:
             b += 14 * (n % 2)
             p = (one if unique(t, cs) else many)(x1, a, d) + f'M{x1+10*d} {a}H{mx}V{b}H{x2}M{x2-7*d} {b-6}v12'
         s.append(f'<path class="rel" d="{p}"><title>{e(title[t])} → {e(title[ref])}</title></path>')
-for i, (g, _) in enumerate(GROUPS): s.append(f'<text class="grp" x="{i*(W+GAP)+8}" y="26">{g}</text>')
+for g, x, y in heads: s.append(f'<text class="grp" x="{x}" y="{y}">{g}</text>')
 for t, (_, x, y, h) in pos.items():
     ref = {c: r for r, cs in fks[t] for c in cs}
     s.append(f'<a href="#{t}"><rect class="box" x="{x}" y="{y}" width="{W}" height="{h}" rx="8"/>'
@@ -91,7 +96,7 @@ def table(t):
         f'<td>{"可" if c["null"] else "不可"}</td><td>{"主キー" if c["pk"] else ""}{" " if c["pk"] and c["name"] in ref else ""}'
         + (f'<a href="#{ref[c["name"]]}">{e(title[ref[c["name"]]])}</a>を指す' if c["name"] in ref else "") + "</td></tr>" for c in cols[t])
     return (f'<h3 id="{t}">{e(title[t])} <code>{t}</code>{f' <span class="lk">{lock[t]}</span>' if t in lock else ""}</h3><div class="scroll"><table><thead><tr><th>欄</th><th>内容</th><th>型</th><th>空欄</th><th>キー</th></tr></thead><tbody>{rows}</tbody></table></div>')
-defs = "".join(f"<h2>{g}</h2>" + "".join(map(table, ts)) for g, ts in GROUPS + [("そのほか", ALONE)])
+defs = "".join(f"<h2>{g}</h2>" + "".join(map(table, ts)) for g, ts in GROUPS)
 (ROOT / "docs/tech/er.html").write_text(f'''<!DOCTYPE html>
 <!-- tools/gen_er.py が作るファイル。直接編集しない -->
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

@@ -21,8 +21,8 @@ pub struct Draft {
     /// 変更後の内容。削除なら `None`
     pub body: Option<DraftBody>,
     pub reason: Reason,
-    /// もう帳簿に登録済みかもしれない仕訳の番号。追加の案だけにある。別の支払いだとユーザーが決めれば `None`
-    pub twin: Option<EntryNo>,
+    /// もう帳簿に登録済みかもしれない仕訳の番号。日付の順。追加の案だけにある。別の支払いだとユーザーが決めた仕訳は除く
+    pub twins: Vec<EntryNo>,
     /// 事業主貸と事業主借だけの案。個人の口座の、私用の支払いなど
     pub private: bool,
     /// 同じ領収書かもしれない、同じまとまりのほかの下書きの番号。全部入れるとユーザーが決めれば空
@@ -44,8 +44,8 @@ impl Draft {
         if self.private {
             return Err(Error::Private);
         }
-        if let Some(no) = self.twin {
-            return Err(Error::Twin(no));
+        if let Some(no) = self.twins.first() {
+            return Err(Error::Twin(*no));
         }
         if !self.copies.is_empty() {
             return Err(Error::SameReceipt(self.copies.len() + 1));

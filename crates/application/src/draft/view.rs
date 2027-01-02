@@ -9,8 +9,8 @@ pub struct DraftView {
     pub year: u16,
     /// 変更前の仕訳。追加なら `None`
     pub before: Option<EntryView>,
-    /// もう登録済みかもしれない、帳簿にある仕訳
-    pub twin: Option<EntryView>,
+    /// もう登録済みかもしれない、帳簿にある仕訳。日付の順
+    pub twins: Vec<EntryView>,
     /// もとの領収書の画像の場所
     pub paper: Option<String>,
     /// 承認したあとの行。科目の名前は、今のもの。削除なら、消す仕訳の行

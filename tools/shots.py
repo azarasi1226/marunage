@@ -38,6 +38,7 @@ SHOTS = [
     ("need-gap", "0 0 0 0 -1 1 0 rare", "253 424 446 250"),
     ("need-alien", "0 0 0 0 -1 1 0 rare wheel=-3000", "253 370 446 250"),
     ("review-twin", "0 0 0 0 -1 1 0 special", "253 179 446 250"),
+    ("review-twins", "0 0 0 0 -1 1 0 twins", "710 179 446 360"),
     ("need-same", "0 0 0 0 -1 1 0 special wheel=-3000", "253 370 446 250"),
     ("review-add", "0 0 0 0 -1 1 0 wheel=-618", "217 70 974 525"),
     ("review-change", "0 0 0 0 -1 1 2", "217 60 974 590"),

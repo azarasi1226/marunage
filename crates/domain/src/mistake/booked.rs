@@ -9,6 +9,6 @@ pub struct Booked {
     pub item: Happened,
     /// 下書きから作ったなら、そのまとまり
     pub set: Option<i64>,
-    /// 承認するときに、別の支払いだとユーザーが決めたか
-    pub settled: bool,
+    /// 承認する前に、これとは別の支払いだとユーザーが決めた仕訳
+    pub apart: Vec<EntryNo>,
 }

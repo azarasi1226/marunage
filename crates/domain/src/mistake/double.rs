@@ -13,7 +13,8 @@ pub fn find_doubles(booked: &[Booked], distinct: &Distinct) -> Vec<Double> {
     alike(booked, |a, b| {
         // 1つの明細に並ぶものは、本当に2回ある
         let listed = a.set.is_some() && a.set == b.set;
-        !listed && !a.settled && !b.settled && !distinct.has_entries(a.no, b.no)
+        let apart = a.apart.contains(&b.no) || b.apart.contains(&a.no);
+        !listed && !apart && !distinct.has_entries(a.no, b.no)
     })
 }
 
@@ -43,7 +44,7 @@ mod tests {
         let date = Date::new(2027, 5, day).unwrap();
         let (debits, credits, partner) = (vec![account(1)], vec![account(2)], String::new());
         let item = Happened { date, summary: summary.into(), partner, debits, credits, amount };
-        Booked { no: no(n), rev: crate::Rev::FIRST, item, set: None, settled: false }
+        Booked { no: no(n), rev: crate::Rev::FIRST, item, set: None, apart: vec![] }
     }
     fn find(all: &[Booked], distinct: &Distinct) -> Vec<Vec<i64>> {
         find_doubles(all, distinct).iter().map(|d| d.entries.iter().map(|b| b.no.get()).collect()).collect()
@@ -80,7 +81,10 @@ mod tests {
         assert!(find(&all, &Distinct::default()).is_empty());
         all[1].set = Some(8);
         assert_eq!(find(&all, &Distinct::default()), [[1, 2]]);
-        all[1].settled = true;
+        // 別だと決めた相手とだけ、比べない
+        all[1].apart = vec![no(1)];
         assert!(find(&all, &Distinct::default()).is_empty());
+        all[1].apart = vec![no(3)];
+        assert_eq!(find(&all, &Distinct::default()), [[1, 2]]);
     }
 }

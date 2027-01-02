@@ -174,7 +174,7 @@ fn card(app: &App, desk: &Desk, d: &DraftView, copies: &[&DraftView]) -> Card {
         kind: group(d),
         need,
         alert: alert.into(),
-        twin: d.twin.as_ref().map(|t| found(app, t)).unwrap_or_default(),
+        twins: list(d.twins.iter().map(|t| found(app, t))),
         papers: list(copies.iter().filter(|o| o.paper.is_some()).map(|o| o.draft.id as i32)),
         copies: if need == Need::Copies { copies.len() as i32 } else { 0 },
         // 科目が3つ以上なら、金額は行ごとに入れる

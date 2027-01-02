@@ -75,7 +75,10 @@ impl DraftRepository for SqliteLedger {
         let tx = self.begin()?;
         for seen in items {
             check_seen(&tx, seen)?;
-            tx.execute("UPDATE drafts SET settled=1 WHERE id=?", [seen.id]).map_err(storage)?;
+            for no in &seen.twins {
+                tx.execute("INSERT INTO distinct_drafts (draft_id, entry_no) VALUES (?,?)", [seen.id, no.get()])
+                    .map_err(storage)?;
+            }
         }
         tx.commit().map_err(storage)
     }

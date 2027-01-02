@@ -48,7 +48,7 @@ export struct Card {
     kind: int, // 0=確認が必要 1=追加 2=変更 3=削除
     need: Need,
     alert: string,
-    twin: Found,
+    twins: [Found], // 日付の順。束の表なら空
     papers: [int], // もとの領収書を開ける下書きの番号
     copies: int, // 同じ領収書と思われるものの枚数。なければ0
     no-summary: bool, no-amount: bool, no-date: bool, // カードの上で入れる
@@ -348,42 +348,60 @@ component Editor inherits Rectangle {
     }
 }
 
-// 変更の左のカード。変わる前の仕訳を、右のカードと同じ並びで出す
+// 登録済みかもしれない仕訳1件。押すと、仕訳の画面で開く
+component FoundLink inherits Rectangle {
+    in property <Found> found;
+    property <bool> opens: found.no != 0;
+    property <color> ink: opens ? Theme.accent : Theme.ink;
+    min-width: 0px;
+    accessible-role: button;
+    accessible-enabled: opens;
+    accessible-label: found.name + " " + found.amount;
+    accessible-action-default => { ReviewData.seeking = found.no; }
+    HorizontalLayout {
+        spacing: 5px;
+        Text { text: root.found.name; color: root.ink; font-size: 13px; vertical-alignment: center; overflow: elide; min-width: 0px; }
+        Text { text: root.found.amount; color: root.ink; font-size: 13px; vertical-alignment: center; min-width: self.preferred-width; }
+    }
+    if root.opens: Rectangle { y: parent.height / 2 + 10px; height: 1px; background: Theme.accent.with-alpha(link.has-hover ? 1 : 0.5); }
+    link := TouchArea { enabled: root.opens; mouse-cursor: pointer; clicked => { ReviewData.seeking = root.found.no; } }
+}
+
 // 欄が埋まっていても承認できないもの。カードの上に、理由を帯で出す
 component Reason inherits Rectangle {
     in property <Card> card;
     in property <length> pad;
-    height: 36px;
     border-top-left-radius: 8px;
     border-top-right-radius: 8px;
     background: Theme.change-band;
     HorizontalLayout {
+        y: 0;
+        height: 36px;
         padding-left: root.pad;
         padding-right: root.pad;
         Text { text: root.card.alert; color: Theme.change; font-weight: 700; font-size: root.card.copies > 0 && root.width < 320px ? 12.5px : 15px; vertical-alignment: center; min-width: self.preferred-width; }
         Rectangle { min-width: root.card.copies > 0 ? 0px : 12px; horizontal-stretch: 1; }
         if root.card.gap != "": Text { text: root.card.gap; color: Theme.ink; font-size: 13px; vertical-alignment: center; min-width: self.preferred-width; }
-        if root.card.twin.name != "": HorizontalLayout {
-            spacing: 5px;
-            Rectangle {
-                property <bool> opens: root.card.twin.no != 0;
-                min-width: 0px;
-                accessible-role: button;
-                accessible-enabled: opens;
-                accessible-label: root.card.twin.name + " " + root.card.twin.amount;
-                accessible-action-default => { ReviewData.seeking = root.card.twin.no; }
-                HorizontalLayout {
-                    spacing: 5px;
-                    Text { text: root.card.twin.name; color: opens ? Theme.accent : Theme.ink; font-size: 13px; vertical-alignment: center; overflow: elide; min-width: 0px; }
-                    Text { text: root.card.twin.amount; color: opens ? Theme.accent : Theme.ink; font-size: 13px; vertical-alignment: center; min-width: self.preferred-width; }
-                }
-                if opens: Rectangle { y: parent.height / 2 + 10px; height: 1px; background: Theme.accent.with-alpha(link.has-hover ? 1 : 0.5); }
-                link := TouchArea { enabled: opens; mouse-cursor: pointer; clicked => { ReviewData.seeking = root.card.twin.no; } }
+        if root.card.twins.length == 1: FoundLink { found: root.card.twins[0]; }
+        if root.card.twins.length > 1: Text { text: root.card.twins.length + "件"; color: Theme.change; font-size: 13px; font-weight: 700; vertical-alignment: center; min-width: self.preferred-width; }
+    }
+    // 2件以上なら下に並べ、入りきらない分は帯の中だけを送る
+    if root.card.twins.length > 1: ScrollView {
+        y: 34px;
+        height: root.height - 40px;
+        VerticalLayout {
+            padding-left: root.pad;
+            padding-right: root.pad;
+            for found in root.card.twins: HorizontalLayout {
+                height: 26px;
+                FoundLink { found: found; }
+                Rectangle { horizontal-stretch: 1; }
             }
         }
     }
 }
 
+// 変更の左のカード。変わる前の仕訳を、右のカードと同じ並びで出す
 component OldView inherits Rectangle {
     in property <Card> card;
     in property <int> count;
@@ -454,7 +472,8 @@ component CardView inherits Rectangle {
     property <bool> editing: !many && card.id == ReviewData.editing;
     property <bool> ready: card.need == Need.none;
     property <bool> special: card.need == Need.twin || card.need == Need.copies || card.need == Need.alien || card.need == Need.fix;
-    property <length> band: special ? 36px : 0px; // layout.rs の height と合わせる
+    property <int> found: card.twins.length;
+    property <length> band: !special ? 0px : found > 1 ? 42px + min(found, 4) * 26px : 36px; // layout.rs の band と合わせる
     // 削除と、登録済みかもしれないものと、同じ領収書かもしれないものは、直さずにカードの上で決める
     property <bool> opens: many || (card.kind != 3 && card.need != Need.twin && card.need != Need.copies);
     property <bool> focused: !many && card.id == ReviewData.focus;
@@ -579,7 +598,7 @@ component CardView inherits Rectangle {
                 if root.card.need == Need.copies: Button { text: root.card.copies + "枚とも入れる"; needed: true; horizontal-stretch: 1; clicked => { ReviewData.keep-copies(root.card.id); } }
             }
         }
-        if root.special && !root.editing: Reason { x: 1.5px; y: 1.5px; width: parent.width - 3px; card: root.card; pad: root.inside ? 15px : 19px; }
+        if root.special && !root.editing: Reason { x: 1.5px; y: 1.5px; width: parent.width - 3px; height: root.band; card: root.card; pad: root.inside ? 15px : 19px; }
         if root.ready && !root.editing: Check {
             x: parent.width - self.width - (root.inside ? 14px : 18px);
             y: root.inside ? 12px : 16px;

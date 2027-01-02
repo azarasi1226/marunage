@@ -1,7 +1,5 @@
 //! 承認待ちのカードの並べ方。同じものを束ね、開いた束と直しているカードの場所を取る。
-use crate::ui::{
-    AppWindow, Before, Bundle, Card, CardLine, CardSide, Found, Group, Need, Place, PurseHead, ReviewData,
-};
+use crate::ui::{AppWindow, Before, Bundle, Card, CardLine, CardSide, Group, Need, Place, PurseHead, ReviewData};
 use crate::{list, yen};
 use application::Purse;
 use slint::{ComponentHandle, Model, ModelRc};
@@ -146,6 +144,11 @@ fn reason_height(reason: &str, width: f32) -> f32 {
     if reason.is_empty() { 0.0 } else { lines * 20.0 + 12.0 }
 }
 
+/// 理由の帯の高さ。登録済みかもしれない仕訳が2件以上なら、4件まで下に並べる。ui/review.slint と合わせる
+fn band(twins: usize) -> f32 {
+    if twins > 1 { 42.0 + twins.min(4) as f32 * 26.0 } else { 36.0 }
+}
+
 /// カードの高さ。束の中のカードは、科目を出さない
 fn height(card: &Card, many: bool, inside: bool) -> f32 {
     let lines = |s: &CardSide| {
@@ -169,7 +172,7 @@ fn height(card: &Card, many: bool, inside: bool) -> f32 {
     let partner = if named { 22.0 } else { 0.0 };
     // 理由の帯とボタン
     let special = [Need::Twin, Need::Copies, Need::Alien, Need::Fix].contains(&card.need);
-    let band = if special { 36.0 } else { 0.0 };
+    let band = if special { band(card.twins.row_count()) } else { 0.0 };
     let buttons = if card.kind == 3 || special || card.own { 42.0 } else { 0.0 };
     let field = if card.no_date || card.no_summary { 8.0 } else { 0.0 };
     let wrong = if card.wrong.is_empty() { 0.0 } else { 22.0 };
@@ -228,7 +231,7 @@ fn face([name, old_name]: [&str; 2], cards: &[Card], amounts: &[[i64; 2]]) -> Ca
             debit: side(first.old.debit),
             credit: side(first.old.credit),
         },
-        twin: Found::default(),
+        twins: ModelRc::default(),
         wrong: "".into(),
         reason: if cards.iter().all(|c| c.reason == first.reason) { first.reason.clone() } else { "".into() },
         papers: ModelRc::default(),
@@ -472,6 +475,11 @@ mod tests {
         assert_eq!(reason_height("", 360.0), 0.0);
         assert_eq!(reason_height("同じ支払いが2件ある", 360.0), 32.0);
         assert_eq!(reason_height(&"あ".repeat(100), 360.0), 112.0);
+    }
+
+    #[test]
+    fn 登録済みかもしれない仕訳は4件まで高くする() {
+        assert_eq!([0, 1, 2, 4, 5, 20].map(band), [36.0, 36.0, 94.0, 146.0, 146.0, 146.0]);
     }
 
     #[test]

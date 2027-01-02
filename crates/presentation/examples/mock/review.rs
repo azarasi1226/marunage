@@ -80,10 +80,7 @@ impl Draft {
             id: self.id,
             kind: self.group() as i32,
             need: self.need,
-            twin: match self.need {
-                Need::Twin => Found { no: 44, name: "6/10 SUICA".into(), amount: "5,000円".into() },
-                _ => Found::default(),
-            },
+            twins: ModelRc::new(VecModel::from(self.twins())),
             papers: ModelRc::new(VecModel::from_iter(0..self.copies)),
             copies: self.copies,
             no_amount: self.fills() && simple && self.split.total() == 0,
@@ -117,6 +114,16 @@ impl Draft {
             }),
             checked: self.checked,
             place: Place::default(),
+        }
+    }
+    /// 登録済みかもしれない、帳簿にある仕訳
+    fn twins(&self) -> Vec<Found> {
+        let found = |name: String, amount: &str| Found { no: 44, name: name.into(), amount: amount.into() };
+        match self.name.as_str() {
+            _ if self.need != Need::Twin => vec![],
+            "バス代" => [9, 9, 10, 10, 11, 12].map(|day| found(format!("6/{day} バス代"), "220円")).into(),
+            "コピー代" => vec![found("6/10 コピー代".into(), "300円"), found("6/12 切手".into(), "300円")],
+            _ => vec![found("6/10 SUICA".into(), "5,000円")],
         }
     }
     /// どこのお金が動いたか
@@ -358,6 +365,19 @@ pub fn special() -> Vec<Vec<Draft>> {
     vec![
         asking(Need::Twin, "登録済みかも？", one("モバイルSUICA", "旅費交通費 / 未払金", "06", 5000)),
         asking(Need::Copies, "同じ領収書と思われるものが2枚あります", copies),
+    ]
+}
+
+/// 登録済みかもしれない仕訳が、2件以上あるもの
+pub fn twins() -> Vec<Vec<Draft>> {
+    let one = |name, accounts, amount| {
+        let mut row = spread(name, accounts, "", 1, 12, amount, 0);
+        row[0].date = "06-12".into();
+        row
+    };
+    vec![
+        asking(Need::Twin, "登録済みかも？", one("コピー代", "消耗品費 / 未払金", 300)),
+        asking(Need::Twin, "登録済みかも？", one("バス代", "旅費交通費 / 未払金", 220)),
     ]
 }
 

@@ -72,8 +72,8 @@
 <ul>
 <li>同じセッションのものを出さないのは、本当に2回払ったとみなすため。例: 自販機で150円を同じ日に2回払うと、カードの明細に同じ行が2つ並ぶ。</li>
 <li>同じ領収書を2回入れたものは、承認する前に<a href="review.html#same">何枚入れるか</a>を聞く。</li>
-<li>承認するときに「別の支払い」を選んだ仕訳は、どこから入ったものとも組にしない。</li>
-<li>どのセッションから入ったかと、「別の支払い」を選んだかは、承認した下書き(<a href="../tech/er.html#drafts"><code>drafts</code></a>)を見て調べる。</li>
+<li>承認する前に<a href="review.html#twins">「別の支払い」</a>と答えた2件は、組にしない。</li>
+<li>どのセッションから入ったかと、「別の支払い」と答えたかは、承認した下書き(<a href="../tech/er.html#drafts"><code>drafts</code></a>と<a href="../tech/er.html#distinct_drafts"><code>distinct_drafts</code></a>)を見て調べる。</li>
 </ul>
 <div class="scroll"><table><thead><tr><th>ボタン</th><th>動き</th></tr></thead><tbody>
 <tr><td>このままでいい</td><td>その組のどの2件も別のものと覚え、次から出さない。除外済みに移る。あとから同じ仕訳が増えれば、また出す</td></tr>

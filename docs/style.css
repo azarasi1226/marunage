@@ -18,6 +18,7 @@ h2{font-size:25px;line-height:1.4;margin:104px 0 22px;padding-top:44px;border-to
 h3{font-size:18px;margin:68px 0 12px;padding-left:10px;border-left:4px solid var(--link);line-height:1.4}
 h2+h3{margin-top:36px}
 h4{font-size:16px;margin:56px 0 12px}
+h5{font-size:14px;margin:40px 0 12px}
 p,li{max-width:44em}
 a{color:var(--link)}
 a:focus-visible{outline:3px solid var(--mark);outline-offset:3px}

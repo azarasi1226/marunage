@@ -349,3 +349,48 @@ fn waiting_drafts_are_not_missing() {
     assert_eq!((months[3].state, months[4].state), (MonthState::Missing, MonthState::Waiting));
     assert_eq!((months[4].draft, all.missing), (Some(d.drafts()[0].draft.id), 1));
 }
+
+/// 「別の支払い」と答えた仕訳とだけ比べず、ほかの仕訳とは比べ続ける
+#[test]
+fn only_the_shown_entries_are_set_apart() {
+    let mut d = Desk::new("apart");
+    let today = application::Date::new(2027, 7, 1).unwrap();
+    let on =
+        |d: &Desk, date: &str, summary: &str, yen: &str| EntryInput { date: date.into(), ..d.entry(summary, yen, yen) };
+    for (date, summary, yen) in [("6/12", "インク", "5000"), ("6/14", "駐車場", "3000"), ("6/11", "切手", "3000")]
+    {
+        d.ledger.register(2027, &on(&d, date, summary, yen)).unwrap();
+    }
+    let twins = |d: &Desk| d.drafts()[0].twins.iter().map(|t| t.summary.clone()).collect::<Vec<_>>();
+    d.propose(vec![Proposal::Create(on(&d, "6/13", "インク", "3000"))]).unwrap();
+    // 合うものは全部、日付の順に出す
+    assert_eq!(twins(&d), ["切手", "駐車場"]);
+    d.ledger.settle(&[&d.drafts()[0].draft]).unwrap();
+    assert!(twins(&d).is_empty());
+
+    // 金額を直したら、答えていない仕訳と比べ直す
+    let edit = |d: &mut Desk, yen: &str| {
+        let (seen, input) = (d.drafts().remove(0).draft, on(d, "6/13", "インク", yen));
+        d.ledger.edit_draft(&seen, 2027, &input, &[], today).unwrap();
+    };
+    edit(&mut d, "5000");
+    assert_eq!(twins(&d), ["インク"]);
+    // 戻しても、前に答えたものは聞き直さない。摘要を直しただけのときも同じ
+    edit(&mut d, "3000");
+    assert!(twins(&d).is_empty());
+    // あとから帳簿に入った仕訳とは比べる。画面に出ていなかったものがあれば、答えを受け取らない
+    d.ledger.register(2027, &on(&d, "6/13", "封筒", "3000")).unwrap();
+    let seen = d.drafts().remove(0).draft;
+    d.ledger.register(2027, &on(&d, "6/13", "ガス代", "3000")).unwrap();
+    assert_eq!(d.ledger.settle(&[&seen]), Err(Error::Conflict));
+    assert_eq!(twins(&d), ["封筒", "ガス代"]);
+    d.ledger.settle(&[&d.drafts()[0].draft]).unwrap();
+    d.ledger.approve(&[&d.drafts()[0].draft]).unwrap();
+
+    // 承認したあとのミスチェックも、答えた仕訳とだけ組にしない
+    let doubles = |d: &Desk| d.ledger.mistakes(2027).unwrap().doubles;
+    let names = |d: &Desk| doubles(d).iter().map(|x| x.double.entries.len()).collect::<Vec<_>>();
+    assert_eq!(names(&d), [2]);
+    d.ledger.register(2027, &on(&d, "6/13", "インク", "3000")).unwrap();
+    assert_eq!(names(&d), [4]);
+}

@@ -302,13 +302,10 @@ fn the_same_payment_is_not_added_twice() {
     let a = d.read("a.csv", BANK, &ai(LAYOUT)).unwrap().unwrap();
     d.sort(a, &ai(SORTED)).unwrap();
     let all = |d: &Desk| d.ledger.pending().unwrap().into_iter().flat_map(|s| s.drafts).collect::<Vec<_>>();
-    let twins = |d: &Desk| all(d).iter().map(|x| x.draft.twin.is_some()).collect::<Vec<_>>();
+    let twins = |d: &Desk| all(d).iter().map(|x| !x.draft.twins.is_empty()).collect::<Vec<_>>();
     assert_eq!(twins(&d), [true, false, false, false]);
     let seen = all(&d);
-    assert_eq!(
-        (seen[0].draft.problem(), &seen[0].twin.as_ref().unwrap().date[..]),
-        (Some(Error::Twin(nth(1))), "2027-01-03")
-    );
+    assert_eq!((seen[0].draft.problem(), &seen[0].twins[0].date[..]), (Some(Error::Twin(nth(1))), "2027-01-03"));
     assert_eq!(d.ledger.approve(&[&seen[0].draft]), Err(Error::Twin(nth(1))));
     d.ledger.settle(&[&seen[0].draft]).unwrap();
     assert_eq!(d.ledger.settle(&[&seen[0].draft]), Err(Error::Conflict));
@@ -514,14 +511,14 @@ fn a_receipt_and_its_statement_are_twins() {
     // 貸方は、領収書が事業主借、明細が普通預金
     let b = d.read("b.csv", BANK, &ai(LAYOUT)).unwrap().unwrap();
     d.sort(b, &ai(SORTED)).unwrap();
-    let twins: Vec<_> = all(&d).iter().map(|x| x.draft.twin.is_some()).collect();
+    let twins: Vec<_> = all(&d).iter().map(|x| !x.draft.twins.is_empty()).collect();
     assert_eq!(twins, [true, false, false, false]);
     // 別の領収書どうしは、同じ金額でも別の買い物とみなす。払ったところも違うとき
     let c = d.read("c.png", png(2), &receipt).unwrap().unwrap();
     let cash = d.ledger.accounts().unwrap().into_iter().find(|a| a.name == "現金").unwrap().id;
     d.ledger.choose_wallet(c, cash).unwrap();
     d.sort(c, &ai(sorted)).unwrap();
-    assert!(all(&d).last().unwrap().draft.twin.is_none());
+    assert!(all(&d).last().unwrap().draft.twins.is_empty());
 }
 
 /// ガスと電気の料金と、使用量の表が、縦に並んだファイル
@@ -641,7 +638,7 @@ fn copies_of_a_receipt_are_asked_about() {
     assert!(last(&d).iter().all(|x| x.draft.problem().is_none()));
     // 別のまとまりとは比べない。承認したものが、登録済みかもしれないものになる
     photo(&mut d, std::slice::from_ref(&same));
-    assert_eq!((copies(&d), last(&d)[0].draft.twin), (vec![0], Some(nth(1))));
+    assert_eq!((copies(&d), last(&d)[0].draft.twins.clone()), (vec![0], vec![nth(1)]));
     d.ledger.reject(&[last(&d)[0].draft.id]).unwrap();
     d.ledger.reject(&last(&d).iter().map(|x| x.draft.id).collect::<Vec<_>>()).unwrap();
 }
@@ -661,5 +658,5 @@ fn a_copy_filled_later_finds_the_approved_one() {
     assert!(all(&d).iter().all(|x| x.draft.copies.is_empty()));
     d.ledger.approve(&[&all(&d)[0].draft]).unwrap();
     d.ledger.fill_date(&all(&d)[0].draft, 2027, "6/12", today()).unwrap();
-    assert_eq!(all(&d)[0].draft.twin, Some(nth(1)));
+    assert_eq!(all(&d)[0].draft.twins, [nth(1)]);
 }

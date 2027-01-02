@@ -6,13 +6,13 @@ e = html.escape
 # 図での置き場所。左の列から順に、まとまりを上から並べる。表を足したらここにも足す(足し忘れるとエラーになる)
 COLUMNS = [
     [("集める", ["sources", "source_items"]), ("チャット", ["chats", "chat_messages"])],
-    [("下書き", ["change_sets", "drafts", "draft_lines"]), ("ミスチェック", ["distinct_entries", "distinct_names", "watches", "watch_skips"])],
+    [("下書き", ["change_sets", "drafts", "draft_lines", "distinct_drafts"]), ("ミスチェック", ["distinct_entries", "distinct_names", "watches", "watch_skips"])],
     [("帳簿", ["entries", "entry_revisions", "entry_lines"]), ("設定", ["setting_log", "preferences"])],
     [("科目と決算書", ["accounts", "business_ratios", "stocks", "closings", "closing_balances"])],
 ]
 GROUPS = [g for column in COLUMNS for g in column]
 # 線が重なるので図では省き、欄の「→」だけで示す関係
-SKIP = {("draft_lines", "accounts"), ("closing_balances", "accounts")}
+SKIP = {("draft_lines", "accounts"), ("distinct_drafts", "drafts"), ("closing_balances", "accounts")}
 
 title = dict(re.findall(r"^-- @ (\w+) (.+)$", SQL, re.M))
 notes = {}
@@ -34,9 +34,9 @@ for t in tables:
 def stops(act, when): return set(re.findall(rf"^CREATE TRIGGER \w+ BEFORE {act} ON (\w+)\s+{when}", SQL, re.M))
 fixed = stops("UPDATE", "BEGIN") & stops("DELETE", "BEGIN")
 later = stops("UPDATE", "WHEN") & stops("DELETE", "WHEN")
-WHEN = {"drafts": "承認・却下後は", "draft_lines": "承認・却下後は", "business_ratios": "締めた年は", "stocks": "締めた年は"}
+WHEN = {"drafts": "承認・却下後は", "draft_lines": "承認・却下後は", "distinct_drafts": "承認・却下後は", "business_ratios": "締めた年は", "stocks": "締めた年は"}
 assert later == set(WHEN), later ^ set(WHEN)
-lock = {**{t: "変更・削除不可" for t in fixed}, **{t: WHEN[t] + "変更・削除不可" for t in later}}
+lock = {**{t: "変更・削除不可" for t in fixed}, **{t: WHEN[t] + "変更不可" for t in later}}
 
 W, GAP, HEAD, ROW, VGAP, TOP, GROUP = 300, 76, 52, 25, 44, 48, 52
 pos, heads = {}, []
@@ -111,7 +111,7 @@ svg .lk{{fill:var(--link);font-size:12.5px;font-weight:700}}.key{{fill:var(--lin
 <main style="padding-bottom:0"><h1>ER図</h1></main>
 <div class="er" tabindex="0" role="region" aria-label="ER図"><svg viewBox="0 0 {width} {height}" role="img" aria-label="表の関係。内容は下の表の定義と同じ">{"".join(s)}</svg></div>
 <main>
-<p>枝分かれは「多」、短い棒は「1」。<code>draft_lines</code>、<code>closing_balances</code>から<code>accounts</code>への線は省略。</p>
+<p>枝分かれは「多」、短い棒は「1」。<code>draft_lines</code>と<code>closing_balances</code>から<code>accounts</code>への線、<code>distinct_drafts</code>から<code>drafts</code>への線は省略。</p>
 <p>鍵の付いた表は、変更も削除もできない。仕訳、年の締め、設定の履歴は、足したときから。下書きは、承認か却下をしたときから(却下は、承認待ちに戻すことだけできる)。家事按分と年末の在庫は、その年を締めている間。どれもデータベース側で止めている。</p>
 <p><code>crates/infrastructure/migrations/init.sql</code>から<code>python3 tools/gen_er.py</code>で生成。</p>
 {defs}

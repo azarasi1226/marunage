@@ -113,6 +113,24 @@ fn stale_drafts_are_rejected_on_opening() {
     assert_eq!(drafts.iter().map(|d| d.draft.reason.as_str()).collect::<Vec<_>>(), ["新しい"]);
 }
 
+/// 前の版は、別の支払いと答えた相手を覚えていなかった。そのとき近くにあった、同じ金額の仕訳とする
+#[test]
+fn settled_drafts_remember_which_entries() {
+    let dir = Folder::new("settled");
+    let path = dir.path().join("ledger.db");
+    old_ledger(&path);
+    let sql = "INSERT INTO change_sets (id, title, year, created_by) VALUES (1, '見本', 2027, 'AI');
+        INSERT INTO drafts (id, change_set_id, action, date, summary, reason, settled) VALUES
+          (1, 1, 'create', '2027-01-06', '電話', '見本', 1), (2, 1, 'create', '2027-01-06', '電話', '見本', 0),
+          (3, 1, 'create', '2027-01-09', '電話', '見本', 1);
+        INSERT INTO draft_lines
+          SELECT d.id, l.line_no, l.side, l.account_id, l.amount FROM drafts d JOIN entry_lines l;";
+    Connection::open(&path).unwrap().execute_batch(sql).unwrap();
+    let drafts = dir.ledger().pending().unwrap().remove(0).drafts;
+    assert_eq!(drafts.iter().map(|d| d.twins.len()).collect::<Vec<_>>(), [0, 1, 0]);
+    assert_eq!(accounts(&path, "SELECT draft_id, entry_no FROM distinct_drafts"), [(1, 1)]);
+}
+
 /// 仕訳の版と締めの残高は、表を作り直すので、中身が残ることを確かめる
 #[test]
 fn entries_and_closings_survive() {

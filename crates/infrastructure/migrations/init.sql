@@ -241,7 +241,6 @@ CREATE TABLE drafts (
   source_item_id INTEGER REFERENCES source_items(id), -- もとの明細
   status         TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected')), -- 承認待ち・承認・却下
   decided_at     TEXT, -- 承認か却下をした日時
-  settled        INTEGER NOT NULL DEFAULT 0 CHECK (settled IN (0,1)), -- 登録済みの仕訳とは別の支払いだと、ユーザーが決めたか
   apart          INTEGER NOT NULL DEFAULT 0 CHECK (apart IN (0,1)), -- 同じ領収書に見えても全部入れると、ユーザーが決めたか
   FOREIGN KEY (entry_no, base_rev) REFERENCES entry_revisions(entry_no, rev),
   CHECK ((action = 'create') = (entry_no IS NULL)),
@@ -259,6 +258,13 @@ CREATE TABLE draft_lines (
   PRIMARY KEY (draft_id, line_no)
 ) STRICT;
 
+-- @ distinct_drafts 別の支払いだと決めた仕訳
+CREATE TABLE distinct_drafts (
+  draft_id INTEGER NOT NULL REFERENCES drafts(id) ON DELETE CASCADE, -- 下書き
+  entry_no INTEGER NOT NULL REFERENCES entries(no), -- 帳簿にある仕訳
+  PRIMARY KEY (draft_id, entry_no)
+) STRICT;
+
 CREATE INDEX idx_drafts_set ON drafts(change_set_id);
 CREATE INDEX idx_drafts_item ON drafts(source_item_id);
 -- 同じ明細からの追加は、却下したものを除いて1件だけ
@@ -274,8 +280,8 @@ WHEN NEW.status = 'approved' AND NOT EXISTS (SELECT 1 FROM entry_revisions WHERE
 BEGIN SELECT RAISE(ABORT, '仕訳がないので承認にできません'); END;
 CREATE TRIGGER drafts_frozen BEFORE UPDATE ON drafts
 WHEN OLD.status <> 'pending' AND NOT (OLD.status = 'rejected' AND NEW.status = 'pending'
-  AND (NEW.id, NEW.change_set_id, NEW.action, NEW.entry_no, NEW.base_rev, NEW.date, NEW.summary, NEW.partner, NEW.reason, NEW.source_item_id, NEW.settled, NEW.apart)
-   IS (OLD.id, OLD.change_set_id, OLD.action, OLD.entry_no, OLD.base_rev, OLD.date, OLD.summary, OLD.partner, OLD.reason, OLD.source_item_id, OLD.settled, OLD.apart))
+  AND (NEW.id, NEW.change_set_id, NEW.action, NEW.entry_no, NEW.base_rev, NEW.date, NEW.summary, NEW.partner, NEW.reason, NEW.source_item_id, NEW.apart)
+   IS (OLD.id, OLD.change_set_id, OLD.action, OLD.entry_no, OLD.base_rev, OLD.date, OLD.summary, OLD.partner, OLD.reason, OLD.source_item_id, OLD.apart))
 BEGIN SELECT RAISE(ABORT, '決着した下書きは変えられません'); END;
 CREATE TRIGGER drafts_no_delete BEFORE DELETE ON drafts WHEN OLD.status <> 'pending'
 BEGIN SELECT RAISE(ABORT, '決着した下書きは消せません'); END;
@@ -286,6 +292,15 @@ CREATE TRIGGER draft_lines_update BEFORE UPDATE ON draft_lines
 WHEN EXISTS (SELECT 1 FROM drafts WHERE id IN (OLD.draft_id, NEW.draft_id) AND status <> 'pending')
 BEGIN SELECT RAISE(ABORT, '決着した下書きは変えられません'); END;
 CREATE TRIGGER draft_lines_delete BEFORE DELETE ON draft_lines
+WHEN (SELECT status FROM drafts WHERE id = OLD.draft_id) <> 'pending'
+BEGIN SELECT RAISE(ABORT, '決着した下書きは変えられません'); END;
+CREATE TRIGGER distinct_drafts_insert BEFORE INSERT ON distinct_drafts
+WHEN (SELECT status FROM drafts WHERE id = NEW.draft_id) <> 'pending'
+BEGIN SELECT RAISE(ABORT, '決着した下書きは変えられません'); END;
+CREATE TRIGGER distinct_drafts_update BEFORE UPDATE ON distinct_drafts
+WHEN EXISTS (SELECT 1 FROM drafts WHERE id IN (OLD.draft_id, NEW.draft_id) AND status <> 'pending')
+BEGIN SELECT RAISE(ABORT, '決着した下書きは変えられません'); END;
+CREATE TRIGGER distinct_drafts_delete BEFORE DELETE ON distinct_drafts
 WHEN (SELECT status FROM drafts WHERE id = OLD.draft_id) <> 'pending'
 BEGIN SELECT RAISE(ABORT, '決着した下書きは変えられません'); END;
 

@@ -137,7 +137,7 @@ mod tests {
             let date = Date::new(*year, 1 + (i % 12) as u8, 5).unwrap();
             let (debits, credits, partner) = (vec![account(*debit)], vec![account(9)], String::new());
             let item = Happened { date, summary: (*summary).into(), partner, debits, credits, amount: 100 };
-            Booked { no: no(i as i64 + 1), rev: crate::Rev::FIRST, item, set: None, settled: false }
+            Booked { no: no(i as i64 + 1), rev: crate::Rev::FIRST, item, set: None, apart: vec![] }
         };
         all.iter().enumerate().map(make).collect()
     }

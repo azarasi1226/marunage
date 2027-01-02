@@ -40,9 +40,9 @@ impl PendingQueryService for SqliteLedger {
             for (id, year) in ids {
                 if let Some(draft) = read_draft(&tx, id)? {
                     let mut before = before(&tx, draft.target).map_err(storage)?;
-                    let mut twin = twin(&tx, draft.twin).map_err(storage)?;
+                    let mut twins = twins(&tx, &draft.twins).map_err(storage)?;
                     // 科目の名前が変わっただけのときに、変更に見えないようにする
-                    before.iter_mut().chain(&mut twin).for_each(|e| names.renew(e));
+                    before.iter_mut().chain(&mut twins).for_each(|e| names.renew(e));
                     let lines = match (&draft.body, &before) {
                         (Some(body), _) => body
                             .lines
@@ -62,7 +62,7 @@ impl PendingQueryService for SqliteLedger {
                         paper: paper(&tx, id).map_err(storage)?,
                         draft,
                         before,
-                        twin,
+                        twins,
                         lines,
                     });
                 }
@@ -79,9 +79,10 @@ fn paper(db: &Connection, id: i64) -> rusqlite::Result<Option<String>> {
 }
 
 /// 登録済みかもしれない仕訳の、今の内容
-fn twin(db: &Connection, no: Option<EntryNo>) -> rusqlite::Result<Option<EntryView>> {
-    let Some(no) = no else { return Ok(None) };
-    Ok(views(db, &format!("SELECT {COLUMNS} FROM current_entries WHERE entry_no=?"), [no.get()])?.pop())
+fn twins(db: &Connection, nos: &[EntryNo]) -> rusqlite::Result<Vec<EntryView>> {
+    let sql = format!("SELECT {COLUMNS} FROM current_entries WHERE entry_no=?");
+    let read = |no: &EntryNo| views(db, &sql, [no.get()]);
+    Ok(nos.iter().map(read).collect::<rusqlite::Result<Vec<_>>>()?.concat())
 }
 
 /// 案を作るときに見ていた、変更前の版

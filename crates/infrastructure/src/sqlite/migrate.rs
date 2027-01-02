@@ -13,6 +13,7 @@ const LATER: &[&str] = &[
     include_str!("../../migrations/0026_same_receipts.sql"),
     include_str!("../../migrations/0027_closed_years.sql"),
     include_str!("../../migrations/0028_undo_reject.sql"),
+    include_str!("../../migrations/0029_distinct_drafts.sql"),
 ];
 
 const LATEST: usize = OLDEST + LATER.len();

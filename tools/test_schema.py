@@ -74,6 +74,7 @@ class Schema(unittest.TestCase):
         self.draft(1, "create"); self.put(1, 1, "create", draft=1)
         self.ng("決着", self.c.execute, "UPDATE drafts SET reason='x' WHERE id=1")
         self.ng("決着", self.c.execute, "INSERT INTO draft_lines VALUES (1,1,'debit',1,1)")
+        self.ng("決着", self.c.execute, "INSERT INTO distinct_drafts VALUES (1,1)")
         self.ng("下書きと", self.put, 2, 1, "create", draft=1)
         self.draft(2, "update", 1, 1)
         self.ng("仕訳がない", self.c.execute, "UPDATE drafts SET status='approved',decided_at='x' WHERE id=2")

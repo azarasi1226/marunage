@@ -38,6 +38,7 @@ jobs:
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: python3 tools/test_schema.py
       - run: python3 tools/test_domain.py
+      - run: python3 tools/test_review.py
   app:
     strategy:
       fail-fast: false

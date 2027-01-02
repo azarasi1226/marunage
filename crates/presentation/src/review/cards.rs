@@ -17,7 +17,6 @@ pub fn need(d: &DraftView) -> (Need, String) {
         Some(Error::BadDate) => (Need::Date, "日付が不明".into()),
         Some(Error::EmptySummary) => (Need::Summary, "摘要がない".into()),
         Some(Error::Unbalanced { .. }) => (Need::Fix, "借方と貸方が合わない".into()),
-        Some(Error::SameSides) => (Need::Fix, "借方と貸方が同じ科目".into()),
         Some(e) => (Need::Fix, e.to_string()),
     }
 }

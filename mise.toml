@@ -6,7 +6,7 @@ ninja = "1.13.2"
 
 [tasks.test]
 description = "帳簿の中核、データベース、ドメインモデル図のテスト"
-run = ["cargo test", "python3 tools/test_schema.py", "python3 tools/test_domain.py"]
+run = ["cargo test", "python3 tools/test_schema.py", "python3 tools/test_domain.py", "python3 tools/test_review.py"]
 
 [tasks.lint]
 description = "整形と警告の確認"

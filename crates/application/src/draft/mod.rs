@@ -18,6 +18,7 @@ mod propose;
 mod reject;
 mod rename_drafts;
 mod settle;
+mod undo_reject;
 mod view;
 pub(crate) use approve::approve;
 pub(crate) use choose_account::choose_account;
@@ -36,6 +37,7 @@ pub use propose::{DraftInput, Proposal};
 pub(crate) use reject::reject;
 pub(crate) use rename_drafts::rename_drafts;
 pub(crate) use settle::settle;
+pub(crate) use undo_reject::undo_reject;
 pub use view::{DraftSet, DraftView};
 
 /// 締めた年と、`years` の外の年の日付は断る

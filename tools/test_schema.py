@@ -76,17 +76,60 @@ class Schema(unittest.TestCase):
         self.put(1, 2, "update")  # 案のあとに人が直した
         self.ng("下書きと", self.put, 1, 3, "update", draft=2)
 
+    def close(self, id, year, *balances):
+        self.c.execute("BEGIN")
+        try:
+            self.c.executemany("INSERT INTO closing_balances VALUES (?,?,?)", [(id, a, n) for a, n in balances])
+            self.c.execute("INSERT INTO closings(id,year,action) VALUES (?,?,'close')", (id, year))
+            self.c.execute("COMMIT")
+        except Exception:
+            self.c.execute("ROLLBACK"); raise
+
     def test_closing_records(self):
         c = self.c
         closed = lambda: [r[0] for r in c.execute("SELECT year FROM closed_years ORDER BY year")]
-        c.execute("INSERT INTO closings(id,year,action) VALUES (1,2027,'close'),(2,2028,'close')")
-        c.execute("INSERT INTO closing_balances VALUES (1,2,500)")
+        self.ng("締めていません", c.execute, "INSERT INTO closings(year,action) VALUES (2027,'reopen')")
+        self.close(1, 2027, (2, 500), (1, -500)); self.close(2, 2028)
         self.assertEqual(closed(), [2027, 2028])
+        self.ng("もう締めて", self.close, 3, 2028)
+        self.ng("もう締めて", self.close, 3, 2026)
         c.execute("INSERT INTO closings(year,action) VALUES (2028,'reopen')")
         self.assertEqual(closed(), [2027])
+        self.ng("締めていません", c.execute, "INSERT INTO closings(year,action) VALUES (2028,'reopen')")
+        self.close(4, 2028)
+        self.assertEqual(closed(), [2027, 2028])
         self.ng("書き換え", c.execute, "UPDATE closings SET year=2026")
-        self.ng("書き換え", c.execute, "INSERT OR REPLACE INTO closing_balances VALUES (1,2,900)")
+        self.ng("足せません", c.execute, "INSERT OR REPLACE INTO closing_balances VALUES (1,2,900)")
+        self.ng("足せません", c.execute, "INSERT INTO closing_balances VALUES (2,2,900)")
+        self.ng("FOREIGN KEY", c.execute, "INSERT INTO closing_balances VALUES (9,2,900)")
+        self.ng("書き換え", c.execute, "UPDATE closing_balances SET amount=1")
         self.ng("消せません", c.execute, "DELETE FROM closing_balances")
         self.ng("消せません", c.execute, "DELETE FROM closings")
+
+    def test_closed_year_is_fixed(self):
+        c = self.c
+        c.execute("INSERT INTO accounts(id,name,kind,place,sort_order) VALUES (3,'使っていない科目','expense','own_cost',3)")
+        self.put(1, 1, "create"); self.put(2, 1, "create", date="2028-01-05")
+        c.execute("INSERT INTO business_ratios VALUES (2027,1,3000),(2027,3,3000),(2028,1,4000)")
+        c.execute("INSERT INTO stocks VALUES (2027,100),(2028,200)")
+        self.close(1, 2027)
+        for date in ("2027-12-31", "2026-05-01"):
+            self.ng("締めた年", self.put, 3, 1, "create", date=date)
+        self.ng("締めた年", self.put, 1, 2, "update")
+        self.ng("締めた年", self.put, 1, 2, "update", date="2028-02-01")  # 締めた年から動かす
+        self.ng("締めた年", self.put, 1, 2, "delete")
+        self.ng("締めた年", self.put, 2, 2, "update")  # 締めた年へ動かす
+        for sql in ("INSERT INTO business_ratios VALUES (2026,1,5000)", "UPDATE business_ratios SET ratio_bp=1 WHERE year=2027",
+                    "UPDATE business_ratios SET year=2027 WHERE year=2028", "DELETE FROM business_ratios WHERE year=2027 AND account_id=1",
+                    "INSERT OR REPLACE INTO business_ratios VALUES (2027,1,1)",
+                    "INSERT INTO stocks VALUES (2026,1)", "UPDATE stocks SET amount=1 WHERE year=2027",
+                    "DELETE FROM stocks WHERE year=2027", "INSERT OR REPLACE INTO stocks VALUES (2027,1)"):
+            self.ng("締めた年", c.execute, sql)
+        # 締めていない年と、使っていない科目の割合は変えられる
+        self.put(2, 2, "update", date="2028-03-01"); self.put(2, 3, "delete"); self.put(2, 4, "restore", date="2028-03-01")
+        c.execute("UPDATE business_ratios SET ratio_bp=1 WHERE year=2028"); c.execute("DELETE FROM stocks WHERE year=2028")
+        c.execute("DELETE FROM business_ratios WHERE account_id=3")
+        c.execute("INSERT INTO closings(year,action) VALUES (2027,'reopen')")
+        self.put(1, 2, "delete")
 
 if __name__ == "__main__": unittest.main()

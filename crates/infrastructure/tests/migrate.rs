@@ -113,6 +113,36 @@ fn stale_drafts_are_rejected_on_opening() {
     assert_eq!(drafts.iter().map(|d| d.draft.reason.as_str()).collect::<Vec<_>>(), ["新しい"]);
 }
 
+/// 仕訳の版と締めの残高は、表を作り直すので、中身が残ることを確かめる
+#[test]
+fn entries_and_closings_survive() {
+    let dir = Folder::new("closed");
+    let path = dir.path().join("ledger.db");
+    old_ledger(&path);
+    let sql = "BEGIN;
+        INSERT INTO entry_revisions (entry_no, rev, action, origin, recorded_by, reason) VALUES (1, 2, 'delete', 'human', 'me', '重複');
+        INSERT INTO closings (id, year, action) VALUES (1, 2026, 'close'), (2, 2026, 'reopen'), (3, 2026, 'close');
+        INSERT INTO closing_balances SELECT 1, id, 100 FROM accounts WHERE name='みどり銀行';
+        INSERT INTO closing_balances SELECT 3, id, 200 FROM accounts WHERE name='みどり銀行';
+        COMMIT;";
+    Connection::open(&path).unwrap().execute_batch(sql).unwrap();
+    let rows = || {
+        let db = Connection::open(&path).unwrap();
+        let read = |sql: &str| db.query_row(sql, [], |r| r.get::<_, String>(0)).unwrap();
+        [
+            read(
+                "SELECT group_concat(concat_ws('/', entry_no, rev, action, date, summary, partner, origin, recorded_by, reason, draft_id, recorded_at)) FROM entry_revisions",
+            ),
+            read("SELECT group_concat(concat_ws('/', closing_id, account_id, amount)) FROM closing_balances"),
+        ]
+    };
+    let before = rows();
+    let mut l = dir.ledger();
+    assert_eq!(rows(), before);
+    assert_eq!(l.closed_through().unwrap(), Some(2026));
+    assert_eq!(l.reopen(2026).unwrap(), [2026]);
+}
+
 #[test]
 fn a_new_ledger_keeps_the_order_of_version_24() {
     let (old, new) = (Folder::new("order-old"), Folder::new("order-new"));

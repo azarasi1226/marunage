@@ -33,12 +33,14 @@ impl ClosingRepository for SqliteLedger {
     fn close(&mut self, year: u16, next: &Balances) -> Result<()> {
         let tx = self.begin()?;
         check_open(&tx, year)?;
-        tx.execute("INSERT INTO closings (year, action) VALUES (?,'close')", [year]).map_err(storage)?;
-        let id = tx.last_insert_rowid();
+        // 締めの記録があると残高を足せないので、残高を先に入れる
+        let id: i64 = tx.query_row("SELECT ifnull(MAX(id), 0) + 1 FROM closings", [], |r| r.get(0)).map_err(storage)?;
         for (account, amount) in next {
             tx.execute("INSERT INTO closing_balances VALUES (?,?,?)", params![id, account.get(), amount])
                 .map_err(storage)?;
         }
+        tx.execute("INSERT INTO closings (id, year, action) VALUES (?,?,'close')", params![id, year])
+            .map_err(storage)?;
         tx.commit().map_err(storage)
     }
 

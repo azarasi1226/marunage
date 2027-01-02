@@ -49,7 +49,7 @@ CREATE TABLE entry_revisions (
   date        TEXT CHECK (date IS NULL OR date(date) IS date), -- 取引日
   summary     TEXT, -- 摘要
   partner     TEXT, -- 取引先
-  origin      TEXT NOT NULL CHECK (origin IN ('human','ai','rule','system')), -- 内容を作ったのは誰か
+  origin      TEXT NOT NULL CHECK (origin IN ('human','ai')), -- 内容を作ったのは、ユーザーかAIか
   recorded_by TEXT NOT NULL, -- 登録・承認した人
   reason      TEXT, -- 変更の理由
   draft_id    INTEGER UNIQUE REFERENCES drafts(id), -- もとの下書き
@@ -78,7 +78,7 @@ CREATE INDEX idx_lines_match ON entry_lines(account_id, side, amount);
 CREATE INDEX idx_lines_amount ON entry_lines(amount, side);
 
 -- 仕訳は「entries → entry_lines → entry_revisions」の順に、1つのトランザクションで入れる。
--- 版を入れる瞬間に、番号の続き・貸借・下書きを調べる。
+-- 版を入れる瞬間に、番号の続き・貸借・下書き・締めた年でないかを調べる。
 CREATE TRIGGER revisions_check BEFORE INSERT ON entry_revisions BEGIN
   SELECT RAISE(ABORT, '版の番号が続いていません')
    WHERE NEW.rev <> (SELECT COALESCE(MAX(rev), 0) + 1 FROM entry_revisions WHERE entry_no = NEW.entry_no);
@@ -96,6 +96,10 @@ CREATE TRIGGER revisions_check BEFORE INSERT ON entry_revisions BEGIN
    WHERE NEW.draft_id IS NOT NULL AND NOT EXISTS (
      SELECT 1 FROM drafts WHERE id = NEW.draft_id AND status = 'pending' AND action = NEW.action
        AND (action = 'create' OR (entry_no = NEW.entry_no AND base_rev = NEW.rev - 1)));
+  SELECT RAISE(ABORT, '締めた年の仕訳は変えられません')
+   WHERE EXISTS (SELECT 1 FROM closed_years WHERE year >= CAST(substr(NEW.date, 1, 4) AS INTEGER)
+      OR year >= (SELECT CAST(substr(date, 1, 4) AS INTEGER) FROM entry_revisions
+                   WHERE entry_no = NEW.entry_no AND date IS NOT NULL ORDER BY rev DESC LIMIT 1));
 END;
 
 -- INSERT OR REPLACE による上書きも止める
@@ -121,7 +125,7 @@ CREATE VIEW current_lines AS
 SELECT c.date, c.summary, c.partner, c.kind, l.*
   FROM current_entries c JOIN entry_lines l ON l.entry_no = c.entry_no AND l.rev = c.rev;
 
--- 年の締め。締めた記録も足すだけ
+-- 年の締め。締めた記録も足すだけ。締めるときは「closing_balances → closings」の順に、1つのトランザクションで入れる
 
 -- @ closings 年の締め
 CREATE TABLE closings (
@@ -133,7 +137,7 @@ CREATE TABLE closings (
 
 -- @ closing_balances 締めたときの、翌年に移す残高
 CREATE TABLE closing_balances (
-  closing_id INTEGER NOT NULL REFERENCES closings(id), -- 年の締め
+  closing_id INTEGER NOT NULL REFERENCES closings(id) DEFERRABLE INITIALLY DEFERRED, -- 年の締め
   account_id INTEGER NOT NULL REFERENCES accounts(id), -- 科目
   amount     INTEGER NOT NULL CHECK (amount <> 0), -- 借方の合計 − 貸方の合計
   PRIMARY KEY (closing_id, account_id)
@@ -143,11 +147,17 @@ CREATE INDEX idx_closings_year ON closings(year, id);
 
 CREATE TRIGGER closings_no_replace BEFORE INSERT ON closings WHEN EXISTS (SELECT 1 FROM closings WHERE id = NEW.id)
 BEGIN SELECT RAISE(ABORT, '締めの記録は書き換えられません'); END;
+CREATE TRIGGER closings_close BEFORE INSERT ON closings
+WHEN NEW.action = 'close' AND EXISTS (SELECT 1 FROM closed_years WHERE year >= NEW.year)
+BEGIN SELECT RAISE(ABORT, 'もう締めています'); END;
+CREATE TRIGGER closings_reopen BEFORE INSERT ON closings
+WHEN NEW.action = 'reopen' AND NOT EXISTS (SELECT 1 FROM closed_years WHERE year = NEW.year)
+BEGIN SELECT RAISE(ABORT, '締めていません'); END;
 CREATE TRIGGER closings_no_update BEFORE UPDATE ON closings BEGIN SELECT RAISE(ABORT, '締めの記録は書き換えられません'); END;
 CREATE TRIGGER closings_no_delete BEFORE DELETE ON closings BEGIN SELECT RAISE(ABORT, '締めの記録は消せません'); END;
-CREATE TRIGGER closing_balances_no_replace BEFORE INSERT ON closing_balances
-WHEN EXISTS (SELECT 1 FROM closing_balances WHERE closing_id = NEW.closing_id AND account_id = NEW.account_id)
-BEGIN SELECT RAISE(ABORT, '締めの記録は書き換えられません'); END;
+CREATE TRIGGER closing_balances_closed BEFORE INSERT ON closing_balances
+WHEN EXISTS (SELECT 1 FROM closings WHERE id = NEW.closing_id)
+BEGIN SELECT RAISE(ABORT, '締めの記録には足せません'); END;
 CREATE TRIGGER closing_balances_no_update BEFORE UPDATE ON closing_balances BEGIN SELECT RAISE(ABORT, '締めの記録は書き換えられません'); END;
 CREATE TRIGGER closing_balances_no_delete BEFORE DELETE ON closing_balances BEGIN SELECT RAISE(ABORT, '締めの記録は消せません'); END;
 
@@ -155,6 +165,27 @@ CREATE TRIGGER closing_balances_no_delete BEFORE DELETE ON closing_balances BEGI
 CREATE VIEW closed_years AS
 SELECT year, id FROM closings c
  WHERE action = 'close' AND id = (SELECT MAX(id) FROM closings WHERE year = c.year);
+
+-- 締めた年の割合と在庫は変えられない。一度も使っていない科目の割合だけは、科目と一緒に消せる
+CREATE TRIGGER ratios_closed_insert BEFORE INSERT ON business_ratios
+WHEN EXISTS (SELECT 1 FROM closed_years WHERE year >= NEW.year)
+BEGIN SELECT RAISE(ABORT, '締めた年の家事按分は変えられません'); END;
+CREATE TRIGGER ratios_closed_update BEFORE UPDATE ON business_ratios
+WHEN EXISTS (SELECT 1 FROM closed_years WHERE year >= min(OLD.year, NEW.year))
+BEGIN SELECT RAISE(ABORT, '締めた年の家事按分は変えられません'); END;
+CREATE TRIGGER ratios_closed_delete BEFORE DELETE ON business_ratios
+WHEN EXISTS (SELECT 1 FROM closed_years WHERE year >= OLD.year)
+ AND EXISTS (SELECT 1 FROM entry_lines WHERE account_id = OLD.account_id)
+BEGIN SELECT RAISE(ABORT, '締めた年の家事按分は変えられません'); END;
+CREATE TRIGGER stocks_closed_insert BEFORE INSERT ON stocks
+WHEN EXISTS (SELECT 1 FROM closed_years WHERE year >= NEW.year)
+BEGIN SELECT RAISE(ABORT, '締めた年の在庫は変えられません'); END;
+CREATE TRIGGER stocks_closed_update BEFORE UPDATE ON stocks
+WHEN EXISTS (SELECT 1 FROM closed_years WHERE year >= min(OLD.year, NEW.year))
+BEGIN SELECT RAISE(ABORT, '締めた年の在庫は変えられません'); END;
+CREATE TRIGGER stocks_closed_delete BEFORE DELETE ON stocks
+WHEN EXISTS (SELECT 1 FROM closed_years WHERE year >= OLD.year)
+BEGIN SELECT RAISE(ABORT, '締めた年の在庫は変えられません'); END;
 
 -- 取り込み
 
@@ -187,7 +218,7 @@ CREATE TABLE source_items (
 
 -- 下書き
 
--- @ change_sets 変更案
+-- @ change_sets 承認待ちセッション
 CREATE TABLE change_sets (
   id         INTEGER PRIMARY KEY, -- 番号
   title      TEXT NOT NULL, -- 題名
@@ -199,7 +230,7 @@ CREATE TABLE change_sets (
 -- @ drafts 下書き
 CREATE TABLE drafts (
   id             INTEGER PRIMARY KEY, -- 番号
-  change_set_id  INTEGER NOT NULL REFERENCES change_sets(id), -- 変更案
+  change_set_id  INTEGER NOT NULL REFERENCES change_sets(id), -- 承認待ちセッション
   action         TEXT NOT NULL CHECK (action IN ('create','update','delete')), -- 追加・変更・削除
   entry_no       INTEGER, -- 直す仕訳(追加なら空)
   base_rev       INTEGER, -- 案を作ったときの版
@@ -229,6 +260,7 @@ CREATE TABLE draft_lines (
 ) STRICT;
 
 CREATE INDEX idx_drafts_set ON drafts(change_set_id);
+CREATE INDEX idx_drafts_item ON drafts(source_item_id);
 -- 同じ明細からの追加は、却下したものを除いて1件だけ
 CREATE UNIQUE INDEX uq_drafts_item ON drafts(source_item_id) WHERE action = 'create' AND status <> 'rejected';
 
@@ -271,7 +303,7 @@ CREATE TABLE chat_messages (
   kind          TEXT NOT NULL CHECK (kind IN ('asked','answered','did','drafted')), -- 頼んだこと・返事・作業・下書き
   text          TEXT NOT NULL DEFAULT '', -- 文章か、作業の名前
   detail        TEXT NOT NULL DEFAULT '', -- 作業の内容
-  change_set_id INTEGER REFERENCES change_sets(id), -- 出した変更案
+  change_set_id INTEGER REFERENCES change_sets(id), -- 出した承認待ちセッション
   created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')), -- 日時
   PRIMARY KEY (chat_id, no),
   CHECK ((kind = 'drafted') = (change_set_id IS NOT NULL))

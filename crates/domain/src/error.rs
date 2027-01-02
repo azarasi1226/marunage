@@ -139,7 +139,7 @@ impl fmt::Display for Error {
             Self::NotFound => write!(f, "仕訳が見つかりません"),
             Self::UnknownAccount => write!(f, "勘定科目が見つかりません"),
             Self::NoAccount => write!(f, "科目を選んでください"),
-            Self::EmptyTitle => write!(f, "変更案の題名を入れてください"),
+            Self::EmptyTitle => write!(f, "承認待ちセッションの名前を入れてください"),
             Self::EmptyReason => write!(f, "提案の理由を入れてください"),
             Self::Empty => write!(f, "下書きが1件もありません"),
             Self::SameEntry(no) => write!(f, "No.{no} への案が2件以上あります。1件にまとめてください"),

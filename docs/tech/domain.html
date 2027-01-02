@@ -73,7 +73,7 @@ td ul{margin:0;padding-left:1.2em}
 <h2>リポジトリ</h2>
 <div class="scroll"><table><thead><tr><th>リポジトリ</th><th>操作</th></tr></thead><tbody>
 <tr><td><code>EntryRepository</code></td><td><code>find_entry</code> 番号で取り出す、<code>append</code> 版を足し、その仕訳への下書きを却下する</td></tr>
-<tr><td><code>DraftRepository</code></td><td><code>add_drafts</code> 足す、<code>edit_drafts</code> 直す、<code>rename_drafts</code> 題名を変える、<code>approve</code> 承認して仕訳にする、<code>reject</code> 却下する、<code>settle</code> 登録済みのものとは別の支払いだと決める、<code>keep_copies</code> 同じ領収書に見えても全部入れると決める</td></tr>
+<tr><td><code>DraftRepository</code></td><td><code>add_drafts</code> 足す、<code>edit_drafts</code> 直す、<code>rename_drafts</code> 題名を変える、<code>approve</code> 承認して仕訳にする、<code>reject</code> 却下する、<code>undo_reject</code> 却下したものを承認待ちに戻す、<code>settle</code> 登録済みのものとは別の支払いだと決める、<code>keep_copies</code> 同じ領収書に見えても全部入れると決める</td></tr>
 <tr><td><code>AccountRepository</code></td><td><code>accounts</code> 全部取り出す、<code>add_account</code> 新しい科目(<code>NewAccount</code>)を足す、<code>save_account</code> 直す、<code>delete_account</code> 消す</td></tr>
 <tr><td><code>OpeningRepository</code></td><td><code>opening</code> 取り出す、<code>chosen_start</code> 選んだ使い始めの年を取り出す、<code>choose_start</code> 年を決める。残高の保存は<code>EntryRepository</code>の<code>append</code></td></tr>
 <tr><td><code>RatioRepository</code></td><td><code>ratios</code> その年の割合を取り出す、<code>set_ratio</code> 決める</td></tr>

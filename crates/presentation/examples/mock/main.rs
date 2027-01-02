@@ -62,6 +62,12 @@ fn main() -> Result<(), slint::PlatformError> {
         state.add("領収書 5枚", "Claude  1/10 10:15", review::papers());
         state.orders.swap_remove(0);
     }
+    if shown("many") {
+        for title in ["6月分の電気代", "駐車場の科目", "水道代 1〜6月", "みほん銀行", "領収書 12枚", "7月の売上"]
+        {
+            state.add(title, "Claude  1/10 11:20", review::gas());
+        }
+    }
     chat::wire(&window, state.orders[1].id);
     if arg(7, 1) != 1 {
         window.global::<AiData>().set_chosen(-1);

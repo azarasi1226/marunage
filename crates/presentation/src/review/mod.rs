@@ -23,6 +23,8 @@ pub struct Desk {
     kept: Option<split::Kept>,
     /// カードの欄に打っている途中の、下書きの番号、欄、上から何番目か、文字
     typing: Option<(i32, Blank, i32, SharedString)>,
+    /// カードの欄に入れた文字が、使えなかった理由
+    wrongs: HashMap<i64, (Blank, String)>,
     /// 片付けている途中の下書きを、はじめに並べた所。全部片付くまで、同じ場所に出す
     stays: HashMap<i64, Stay>,
 }
@@ -80,6 +82,7 @@ pub(crate) fn show(app: &App, window: &AppWindow) -> Result<()> {
     let waiting = desk.sets.iter().flat_map(|s| &s.drafts).filter(|d| need(d).0 != Need::None);
     let now: Vec<_> = waiting.map(|d| (d.draft.id, first_purse(app, d), stands_alone(d))).collect();
     desk.stays.retain(|id, _| now.iter().any(|n| n.0 == *id));
+    desk.wrongs.retain(|id, _| now.iter().any(|n| n.0 == *id));
     for (id, purse, alone) in now {
         // 片付けている途中でカードが動かないように、はじめの答えを残す
         let stay = desk.stays.entry(id).or_insert(Stay { purse, alone });
@@ -138,11 +141,14 @@ fn render(app: &App, window: &AppWindow, desk: &Desk) {
     put_groups(window, groups);
 }
 
-/// 下書きを変えて、描き直す。`f` はうまくいったときの知らせを返す
+/// 下書きを変えて、描き直す。`f` はうまくいったときの知らせを返す。できなければ、理由を画面の上に出す
 fn act(app: &App, f: impl FnOnce(&mut Ledger, &Desk) -> Result<String>) {
     let done = f(&mut app.ledger.borrow_mut(), &app.review.borrow());
     app.refresh();
-    let notice = done.unwrap_or_else(|e| e.to_string());
+    let notice = done.unwrap_or_else(|e| {
+        app.fault(e);
+        String::new()
+    });
     app.with(|window| window.global::<ReviewData>().set_notice(notice.into()));
 }
 
@@ -176,26 +182,34 @@ fn choose(app: &App, id: i32, spot: Spot, account: i32, whole: bool) {
     });
 }
 
+/// カードの欄に打ったものを入れる。入れられなければ、理由をその欄の下に出す
 fn fill(app: &App, id: i32, blank: Blank, nth: i32, text: &str) {
     app.review.borrow_mut().typing = None;
-    let mut done = false;
-    act(app, |ledger, desk| {
-        let draft = &find(desk, id)?.draft;
-        let notice = match blank {
-            Blank::Summary => ledger.fill_summary(draft, text).map(|()| "摘要を入れました")?,
-            Blank::Amount => ledger.fill_amount(draft, None, text).map(|()| "金額を入れました")?,
-            Blank::Debit | Blank::Credit => {
-                let spot = spot(blank == Blank::Credit, nth);
-                ledger.fill_amount(draft, Some(spot), text).map(|()| "金額を入れました")?
-            }
-            Blank::Date => ledger.fill_date(draft, app.year.get(), text, app.today).map(|()| "日付を入れました")?,
+    let done = enter(app, id, blank, nth, text);
+    {
+        let wrongs = &mut app.review.borrow_mut().wrongs;
+        match &done {
+            Ok(_) => wrongs.remove(&id.into()),
+            Err(e) => wrongs.insert(id.into(), (blank, e.to_string())),
         };
-        done = true;
-        Ok(notice.into())
-    });
+    }
+    app.refresh();
     // ほかの年の日付を入れると、この画面から消える
-    if let Some(notice) = editor::moved(app, id.into()).filter(|_| done) {
-        app.with(|window| window.global::<ReviewData>().set_notice(notice.into()));
+    let notice = done.map(|notice| editor::moved(app, id.into()).unwrap_or_else(|| notice.into())).unwrap_or_default();
+    app.with(|window| window.global::<ReviewData>().set_notice(notice.into()));
+}
+
+fn enter(app: &App, id: i32, blank: Blank, nth: i32, text: &str) -> Result<&'static str> {
+    let desk = app.review.borrow();
+    let draft = &find(&desk, id)?.draft;
+    let mut ledger = app.ledger.borrow_mut();
+    match blank {
+        Blank::Summary => ledger.fill_summary(draft, text).map(|()| "摘要を入れました"),
+        Blank::Amount => ledger.fill_amount(draft, None, text).map(|()| "金額を入れました"),
+        Blank::Debit | Blank::Credit => {
+            ledger.fill_amount(draft, Some(spot(blank == Blank::Credit, nth)), text).map(|()| "金額を入れました")
+        }
+        Blank::Date => ledger.fill_date(draft, app.year.get(), text, app.today).map(|()| "日付を入れました"),
     }
 }
 
@@ -207,9 +221,15 @@ pub(crate) fn keep_typed(app: &App) {
     }
 }
 
-/// 打っている途中の文字を覚える。消したら忘れる
+/// 打っている途中の文字を覚える。消したら忘れて、使えなかった理由も消す
 fn typing(app: &App, id: i32, blank: Blank, nth: i32, text: SharedString) {
-    app.review.borrow_mut().typing = (!text.trim().is_empty()).then_some((id, blank, nth, text));
+    let mut desk = app.review.borrow_mut();
+    let empty = text.trim().is_empty();
+    desk.typing = (!empty).then_some((id, blank, nth, text));
+    if empty && desk.wrongs.get(&id.into()).is_some_and(|w| w.0 == blank) {
+        desk.wrongs.remove(&id.into());
+        app.with(|window| render(app, window, &desk));
+    }
 }
 
 /// 直したままのカードがあるか。開いただけなら閉じる
@@ -226,7 +246,35 @@ pub(crate) fn held(app: &App, window: &AppWindow) -> bool {
 }
 
 fn reject(app: &App, which: impl FnOnce(&Desk) -> Vec<i64>) {
-    act(app, |ledger, desk| ledger.reject(&which(desk)).map(|()| String::new()));
+    reject_by(app, |ledger, desk| {
+        let ids = which(desk);
+        ledger.reject(&ids).map(|()| ids)
+    });
+}
+
+/// 却下して、件数と「元に戻す」を知らせる。`f` は却下したものの番号を返す
+fn reject_by(app: &App, f: impl FnOnce(&mut Ledger, &Desk) -> Result<Vec<i64>>) {
+    let set = app.review.borrow().current;
+    let mut ids = vec![];
+    act(app, |ledger, desk| {
+        ids = f(ledger, desk)?;
+        Ok(String::new())
+    });
+    if ids.is_empty() {
+        return;
+    }
+    let text = format!("{}件を却下しました", ids.len());
+    let undo = move |app: &App| {
+        app.ledger.borrow_mut().undo_reject(&ids)?;
+        // タブごと消えていたら、戻したタブを開く
+        let mut editing = false;
+        app.with(|window| editing = window.global::<ReviewData>().get_editing() >= 0);
+        if !editing {
+            app.review.borrow_mut().current = set;
+        }
+        Ok(())
+    };
+    toast::show(app, &text, Some(Box::new(undo)));
 }
 
 fn ids<'a>(drafts: impl IntoIterator<Item = &'a DraftView>) -> Vec<i64> {
@@ -315,7 +363,12 @@ pub(crate) fn wire(app: &Rc<App>, window: &AppWindow) {
         act(&a, |ledger, desk| ledger.settle(&[&find(desk, id)?.draft]).map(|()| String::new()));
     });
     let a = app.clone();
-    data.on_keep_one(move |id| act(&a, |ledger, desk| ledger.keep_one(&find(desk, id)?.draft).map(|()| String::new())));
+    data.on_keep_one(move |id| {
+        reject_by(&a, |ledger, desk| {
+            let seen = &find(desk, id)?.draft;
+            ledger.keep_one(seen).map(|()| seen.copies.clone())
+        });
+    });
     let a = app.clone();
     data.on_keep_copies(move |id| {
         act(&a, |ledger, desk| ledger.keep_copies(&find(desk, id)?.draft).map(|()| String::new()));
@@ -339,9 +392,7 @@ pub(crate) fn wire(app: &Rc<App>, window: &AppWindow) {
     data.on_open_paper(move |id| {
         let paper = find(&a.review.borrow(), id).map(|d| d.paper.clone().unwrap_or_default());
         let end = paper.and_then(|p| a.files.show(p.as_ref()));
-        a.with(|window| {
-            window.global::<ReviewData>().set_notice(end.err().map(|e| e.to_string()).unwrap_or_default().into())
-        });
+        a.fault(end.err().map(|e| e.to_string()).unwrap_or_default());
     });
     let a = app.clone();
     data.on_approve(move || {

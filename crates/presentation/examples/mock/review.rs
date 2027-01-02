@@ -32,6 +32,8 @@ pub struct Draft {
     pub checked: bool,
     /// 同じ領収書と思われるものの枚数
     pub copies: i32,
+    /// 空欄に入れた文字が使えなかった理由と、その欄
+    pub wrong: Option<(Blank, &'static str)>,
 }
 
 impl Draft {
@@ -87,6 +89,9 @@ impl Draft {
             no_amount: self.fills() && simple && self.split.total() == 0,
             no_summary: self.fills() && self.name.is_empty(),
             no_account: self.split.unknown(),
+            wrong: self.wrong.map_or("", |w| w.1).into(),
+            wrong_at: self.wrong.map_or(Blank::Date, |w| w.0),
+            reason: if self.kind == DELETE { self.reason.into() } else { "".into() },
             gap: if self.need == Need::Fix { format!("差 {}円", yen(gap)).into() } else { "".into() },
             no_date: self.fills() && self.date.is_empty(),
             own: self.need != Need::None && self.purse() == Purse::Own,
@@ -153,6 +158,7 @@ impl Draft {
     }
 }
 
+#[derive(Clone)]
 pub struct Order {
     pub id: i32,
     pub title: String,
@@ -203,6 +209,11 @@ pub struct Review {
     pub state: RefCell<State>,
 }
 
+thread_local! {
+    /// 直前に却下する前の依頼と、開いていたタブ
+    pub static REJECTED: RefCell<Option<(Vec<Order>, usize)>> = const { RefCell::new(None) };
+}
+
 impl Review {
     pub fn new(window: &AppWindow, state: State) -> Rc<Self> {
         Rc::new(Self { window: window.as_weak(), state: RefCell::new(state) })
@@ -214,6 +225,35 @@ impl Review {
         let notice = change(&mut state);
         state.tidy();
         render(&self.window.unwrap(), &state, &notice);
+    }
+
+    /// `keep` に合わないものを却下して、件数と「元に戻す」を知らせる
+    fn reject(&self, keep: &dyn Fn(&Draft) -> bool) {
+        let old = self.state.borrow();
+        let before = (old.orders.clone(), old.current);
+        let count = old.orders[old.current].drafts.iter().filter(|d| !keep(d)).count();
+        drop(old);
+        self.act(&|s| {
+            s.drafts().retain(keep);
+            String::new()
+        });
+        self.tell_rejected(before, count);
+    }
+
+    fn tell_rejected(&self, before: (Vec<Order>, usize), count: usize) {
+        REJECTED.set(Some(before));
+        let text = format!("{count}件を却下しました");
+        self.window.unwrap().global::<ToastData>().invoke_show(text.into(), true);
+    }
+
+    /// 直前に却下したものがあれば、承認待ちに戻す
+    pub fn undo(&self) -> bool {
+        let Some((orders, current)) = REJECTED.take() else { return false };
+        self.act(&|s| {
+            (s.orders, s.current) = (orders.clone(), current);
+            String::new()
+        });
+        true
     }
 
     pub fn draw(&self) {
@@ -256,6 +296,7 @@ pub fn spread(
         reason,
         checked: true,
         copies: 0,
+        wrong: None,
     };
     (0..count).map(row).collect()
 }
@@ -455,37 +496,24 @@ pub fn wire(window: &AppWindow, review: &Rc<Review>) {
         layout::arrange(&window, true);
     });
     let r = review.clone();
-    data.on_reject(move |id| {
-        r.act(&|s| {
-            s.drafts().retain(|d| d.id != id);
-            String::new()
-        });
-    });
+    data.on_reject(move |id| r.reject(&|d| d.id != id));
     let r = review.clone();
     data.on_reject_bundle(move |id| {
-        r.act(&|s| {
-            let row = s.row(id);
-            s.drafts().retain(|d| !row.contains(&d.id));
-            String::new()
-        });
+        let row = r.state.borrow_mut().row(id);
+        r.reject(&|d| !row.contains(&d.id));
     });
+    let r = review.clone();
+    data.on_reject_twins(move || r.reject(&|d| d.need != Need::Twin));
     let r = review.clone();
     data.on_reject_part(move |i| {
-        r.act(&|s| {
-            let mut purses: Vec<_> = s.drafts().iter().filter(|d| d.need != Need::None).map(Draft::purse).collect();
-            purses.sort();
-            purses.dedup();
-            s.drafts().retain(|d| !d.split.unknown() || d.purse() != purses[i as usize]);
-            String::new()
-        });
+        let mut purses: Vec<_> =
+            r.state.borrow_mut().drafts().iter().filter(|d| d.need != Need::None).map(Draft::purse).collect();
+        purses.sort();
+        purses.dedup();
+        r.reject(&|d| !d.split.unknown() || d.purse() != purses[i as usize]);
     });
     let r = review.clone();
-    data.on_reject_set(move || {
-        r.act(&|s| {
-            s.drafts().clear();
-            String::new()
-        });
-    });
+    data.on_reject_set(move || r.reject(&|_| false));
     let choose = |s: &mut State, ids: &[i32], name: &str| {
         match name {
             "科目を選ぶ" => return String::new(),
@@ -514,6 +542,8 @@ pub fn wire(window: &AppWindow, review: &Rc<Review>) {
     // 同じ領収書と思われるもの。見本では、1件を枚数ぶんとして数えている
     let keep = |r: Rc<Review>, all: bool| {
         move |id| {
+            let before = (r.state.borrow().orders.clone(), r.state.borrow().current);
+            let copies = r.state.borrow_mut().find(id).copies;
             r.act(&|s| {
                 let mut d = s.find(id).clone();
                 let more = if all { d.copies - 1 } else { 0 };
@@ -527,6 +557,9 @@ pub fn wire(window: &AppWindow, review: &Rc<Review>) {
                 }
                 String::new()
             });
+            if !all {
+                r.tell_rejected(before, copies as usize - 1);
+            }
         }
     };
     data.on_keep_one(keep(review.clone(), false));
@@ -535,22 +568,42 @@ pub fn wire(window: &AppWindow, review: &Rc<Review>) {
     data.on_fill(move |id, blank, _, text| {
         r.act(&|s| {
             let d = s.find(id);
+            d.wrong = None;
             match blank {
                 Blank::Summary => d.name = text.to_string(),
-                Blank::Date => {
-                    let Some((month, day)) = month_day(&text) else { return "日付は 7/31 の形で".into() };
-                    d.date = format!("{month:02}-{day:02}");
-                }
-                _ => {
-                    let Some(amount) = parse(&text) else {
-                        return "金額は1円以上の数字で入れてください".into();
-                    };
-                    d.split.legs().filter(|l| l.1 == 0).for_each(|l| l.1 = amount);
-                }
+                Blank::Date => match month_day(&text) {
+                    Some((month, day)) => d.date = format!("{month:02}-{day:02}"),
+                    None => d.wrong = Some((blank, "日付を確かめてください(例: 6/13)")),
+                },
+                _ => match parse(&text) {
+                    Some(amount) => d.split.legs().filter(|l| l.1 == 0).for_each(|l| l.1 = amount),
+                    None => d.wrong = Some((blank, "金額は1円以上の整数で入れてください")),
+                },
+            }
+            if d.wrong.is_some() {
+                return String::new();
             }
             d.advance();
-            "入れました".into()
+            match blank {
+                Blank::Summary => "摘要を入れました",
+                Blank::Date => "日付を入れました",
+                _ => "金額を入れました",
+            }
+            .into()
         });
+    });
+    // 打った文字は、欄から離れたときに入れる
+    let typed = Rc::new(RefCell::new(None));
+    let t = typed.clone();
+    data.on_type_blank(move |id, blank, nth, text| {
+        t.replace((!text.trim().is_empty()).then_some((id, blank, nth, text)));
+    });
+    let weak = window.as_weak();
+    window.global::<Data>().on_keep_typed(move || {
+        let text = typed.take();
+        if let Some((id, blank, nth, text)) = text {
+            weak.unwrap().global::<ReviewData>().invoke_fill(id, blank, nth, text);
+        }
     });
     let (toast, r) = (window.as_weak(), review.clone());
     data.on_approve(move || {
@@ -562,6 +615,7 @@ pub fn wire(window: &AppWindow, review: &Rc<Review>) {
             s.done.extend(done);
             String::new()
         });
+        REJECTED.take();
     });
     let (weak, r) = (window.as_weak(), review.clone());
     data.on_edit(move |id| {
@@ -731,7 +785,8 @@ fn group<'a>(drafts: impl Iterator<Item = &'a Draft>) -> Group {
         let names = [r[0].name.as_str(), r[0].was.map_or(r[0].name.as_str(), |w| w.0)];
         let cards = r.iter().map(|d| d.card()).collect();
         let unknown = r.iter().filter(|d| d.split.unknown()).count() as i32;
-        let bundle = layout::bundle(names, r[0].reason, simple, cards, &amounts);
+        let reason = if r[0].kind == DELETE { "" } else { r[0].reason };
+        let bundle = layout::bundle(names, reason, simple, cards, &amounts);
         Asking { purse: r[0].purse(), unknown, bundle }
     };
     rows.sort_by_key(|r| r.len() == 1);

@@ -1,7 +1,7 @@
 //! ミスチェックの見本。押した行を消すだけ
 use super::{
     journal,
-    review::{Review, spread},
+    review::{REJECTED, Review, spread},
     split::{Split, parse, show_split},
 };
 use presentation::ui::*;
@@ -126,12 +126,12 @@ pub fn next_year() -> ModelRc<Rule> {
 }
 
 pub fn wire(window: &AppWindow, review: &Rc<Review>) {
-    wire_pairs(window);
+    wire_pairs(window, review);
     wire_months(window, review);
 }
 
 /// 表記ゆれと二重登録、除外済み
-fn wire_pairs(window: &AppWindow) {
+fn wire_pairs(window: &AppWindow, review: &Rc<Review>) {
     let data = window.global::<MistakeData>();
     let act = |typo: bool, keep: bool| {
         let weak = window.as_weak();
@@ -189,12 +189,12 @@ fn wire_pairs(window: &AppWindow) {
     let remove = act(false, false);
     data.on_remove_double(move |i, _| remove(i));
     data.on_keep_double(act(false, true));
-    let weak = window.as_weak();
+    let (weak, undone) = (window.as_weak(), review.clone());
     window.global::<ToastData>().on_undo(move || {
         let window = weak.unwrap();
         let data = window.global::<MistakeData>();
         window.global::<ToastData>().invoke_show("元に戻しました".into(), false);
-        if journal::undo(&window) {
+        if undone.undo() || journal::undo(&window) {
             return;
         }
         let list = window.global::<JournalData>().get_entries();
@@ -339,6 +339,7 @@ fn remember(window: &AppWindow) {
     let data = window.global::<MistakeData>();
     ENTERED.set(None);
     journal::DELETED.take();
+    REJECTED.take();
     let copy = |r: Rule| Rule { months: ModelRc::new(VecModel::from_iter(r.months.iter())), ..r };
     let rules = ModelRc::new(VecModel::from_iter(data.get_rules().iter().map(copy)));
     LAST.set(Some((data.get_typos(), data.get_doubles(), rules, data.get_kept())));

@@ -3,7 +3,7 @@ import { ScrollView } from "std-widgets.slint";
 import { AccountData, AccountSelect } from "accounts.slint";
 import { AmountEdit } from "amount.slint";
 import { Data } from "data.slint";
-import { Bar, Button, Center, Check, Dialog, DialogButtons, Divider, Field, Held, Kind, Label, Line, LineEdit, Mark, Rename, SaveButtons, Sub, Theme } from "parts.slint";
+import { Bar, Button, Center, Check, Divider, Field, Held, Kind, Label, Line, LineEdit, Mark, Rename, SaveButtons, Sub, Theme } from "parts.slint";
 import { SplitData, SplitEditor } from "split.slint";
 
 // 直しているカードの中身。科目と金額は SplitData に入る
@@ -53,6 +53,8 @@ export struct Card {
     copies: int, // 同じ領収書と思われるものの枚数。なければ0
     no-summary: bool, no-amount: bool, no-date: bool, // カードの上で入れる
     no-account: bool, // 科目が空いている
+    wrong: string, wrong-at: Blank, // 空欄に入れた文字が使えなかった理由と、その欄
+    reason: string, // 削除の、AIがそうした理由。束の表なら、全部同じときだけ
     gap: string, // 借方と貸方の差
     own: bool, // 個人のお金で払ったか受け取ったもので、確認が必要
     partner: string, // 取引先。摘要と同じなら空。束の表なら、全部同じときだけ
@@ -100,7 +102,6 @@ export global ReviewData {
     in-out property <int> picked;
     in-out property <bool> all-checked;
     in-out property <string> notice;
-    in-out property <bool> clearing; // 開いている依頼を丸ごと消してよいか、確かめている
     in-out property <int> seeking; // 仕訳の画面で開く、帳簿の仕訳の番号。なければ0
     callback reject-set(); // 開いている依頼を丸ごと却下する
     callback show(int);
@@ -235,6 +236,13 @@ component BlankAmount inherits AmountEdit {
     changed focused => { if !self.focused { Data.keep-typed(); } }
     typed(t) => { ReviewData.type-blank(root.card, root.blank, root.nth, t); }
     accepted(t) => { ReviewData.fill(root.card, root.blank, root.nth, t); }
+}
+
+// 空欄に入れた文字が使えなかった理由。その欄のすぐ下に出す
+component Wrong inherits Sub {
+    height: 18px; // 間の4pxと合わせて、layout.rs の height と合わせる
+    color: Theme.remove;
+    font-weight: 700;
 }
 
 // カードの借方か貸方。左右に並べる
@@ -442,6 +450,7 @@ component CardView inherits Rectangle {
     in property <bool> titled: true;
     callback opened();
     property <bool> many: count > 1;
+    property <bool> wrong: card.wrong != "";
     property <bool> editing: !many && card.id == ReviewData.editing;
     property <bool> ready: card.need == Need.none;
     property <bool> special: card.need == Need.twin || card.need == Need.copies || card.need == Need.alien || card.need == Need.fix;
@@ -528,6 +537,7 @@ component CardView inherits Rectangle {
                 if !root.many && !root.card.no-date: Words { tone: root.tone; changed: root.card.date != root.card.old.date; text: root.card.date; min-width: self.preferred-width; }
                 Rectangle { horizontal-stretch: 1; }
             }
+            if root.wrong && (root.card.wrong-at == Blank.date || root.card.wrong-at == Blank.summary): Wrong { text: root.card.wrong; }
             if root.card.partner != "" || (root.paired && root.card.old.partner != ""): HorizontalLayout {
                 height: 18px;
                 alignment: start;
@@ -542,6 +552,7 @@ component CardView inherits Rectangle {
                 if root.card.no-amount && !root.many: Center { horizontal-stretch: 1; BlankAmount { card: root.card.id; placeholder-text: "金額を入れる"; } }
                 for id in root.card.papers: Center { PaperButton { clicked => { ReviewData.open-paper(id); } } }
             }
+            if root.wrong && root.card.wrong-at == Blank.amount: Wrong { text: root.card.wrong; }
             if root.many: HorizontalLayout {
                 height: 28px;
                 alignment: start;
@@ -552,6 +563,11 @@ component CardView inherits Rectangle {
                 SideView { label: "借方"; card: root.card.id; side: root.card.debit; except: root.card.credit.accounts; own: root.card.own; tone: root.tone; chosen(nth, id) => { root.choose(false, nth, id); } }
                 Divider { }
                 SideView { label: "貸方"; card: root.card.id; side: root.card.credit; except: root.card.debit.accounts; credit: true; own: root.card.own; tone: root.tone; chosen(nth, id) => { root.choose(true, nth, id); } }
+            }
+            if root.wrong && (root.card.wrong-at == Blank.debit || root.card.wrong-at == Blank.credit): Wrong { text: root.card.wrong; }
+            if root.card.reason != "": VerticalLayout {
+                padding-top: 8px;
+                Text { text: root.card.reason; color: Theme.ink; font-size: 14px; wrap: word-wrap; min-width: 0px; preferred-width: 0px; }
             }
             Rectangle { vertical-stretch: 1; }
             if root.card.kind == 3 || root.special || root.card.own: HorizontalLayout {
@@ -694,10 +710,14 @@ component SessionTab inherits Rectangle {
     in property <Request> request;
     in property <bool> current;
     in property <bool> divided; // 右隣も開いていないタブなので、間に線を引く
+    in property <length> least; // これより狭くしない
+    in property <bool> even; // 名前の長さによらず、いちばん狭い幅にそろえる
     callback clicked();
     callback rename(string);
     callback close();
     property <bool> renaming;
+    min-width: even ? least : min(least, row.preferred-width);
+    preferred-width: even ? least : row.preferred-width;
     clip: true;
     accessible-role: tab;
     accessible-label: request.title;
@@ -727,7 +747,7 @@ component SessionTab inherits Rectangle {
         mouse-cursor: root.current ? text : pointer;
         clicked => { if root.current { root.renaming = true; } else { root.clicked(); } }
     }
-    HorizontalLayout {
+    row := HorizontalLayout {
         padding-left: 16px;
         padding-right: 10px;
         padding-top: root.current ? 3px : 0px;
@@ -750,7 +770,7 @@ component SessionTab inherits Rectangle {
                 }
             }
         }
-        // 丸ごと消す。開いているタブだけに出すが、選んでも幅が変わらないように場所は取っておく
+        // 丸ごと却下する。開いているタブだけに出すが、選んでも幅が変わらないように場所は取っておく
         Center {
             Rectangle {
                 width: 24px;
@@ -760,7 +780,7 @@ component SessionTab inherits Rectangle {
                 background: cross.has-hover ? Theme.remove-bg : transparent;
                 animate background { duration: 120ms; }
                 accessible-role: button;
-                accessible-label: "この依頼を丸ごと消す";
+                accessible-label: "このセッションの下書きを全部却下する";
                 accessible-action-default => { root.close(); }
                 Path { width: 10px; height: 10px; viewbox-width: 10; viewbox-height: 10; commands: "M 1 1 L 9 9 M 9 1 L 1 9"; stroke: cross.has-hover ? Theme.remove : Theme.sub; stroke-width: 1.5px; }
                 cross := TouchArea { enabled: root.current; mouse-cursor: pointer; clicked => { root.close(); } }
@@ -850,27 +870,76 @@ component Section inherits Rectangle {
     }
 }
 
-// 開いている依頼を丸ごと消すとき。元に戻せないので確かめる
-export component ClearDialog inherits Dialog {
-    property <Request> request: ReviewData.requests[ReviewData.request];
-    title: "「" + request.title + "」を消す";
-    text: "承認待ちの" + request.count + "件が全部消えます。元には戻せません。";
-    DialogButtons {
-        Button { text: "やめる"; clicked => { ReviewData.clearing = false; } }
-        Button { text: "消す"; primary: true; clicked => { ReviewData.clearing = false; ReviewData.reject-set(); } }
+// 入りきらないタブを送る矢印
+component TabArrow inherits Rectangle {
+    in property <bool> back;
+    callback clicked();
+    width: 30px;
+    background: Theme.side;
+    accessible-role: button;
+    accessible-label: back ? "前のタブ" : "次のタブ";
+    accessible-action-default => { root.clicked(); }
+    Rectangle { x: 1px; y: 9px; width: 28px; height: 36px; border-radius: 6px; background: area.has-hover ? Theme.line : transparent; }
+    Path { width: 22px; height: 22px; viewbox-width: 24; viewbox-height: 24; commands: root.back ? "M 14.5 6 L 8.5 12 L 14.5 18" : "M 9.5 6 L 15.5 12 L 9.5 18"; stroke: area.has-hover ? Theme.ink : Theme.sub; stroke-width: 1.8px; }
+    area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// 承認待ちセッションのタブ。入りきらなければ、幅をそろえて横に送る
+component SessionTabs inherits Rectangle {
+    property <length> least: 190px;
+    property <length> arrow: 30px;
+    property <length> all: ReviewData.requests.length * least;
+    property <bool> over: all > self.width;
+    property <length> end: max(0px, all - self.width);
+    property <length> at; // 左へ送った長さ
+    property <length> slide: min(at, end);
+    property <int> current: ReviewData.request;
+    property <length> space: self.width;
+    horizontal-stretch: 1;
+    min-width: 0px;
+    preferred-width: 0px;
+    clip: true;
+    // 開いているタブが、矢印に隠れずに全部見える所まで送る
+    function reveal() {
+        let left = current * least;
+        root.to(max(left + least + arrow - self.width, min(left - arrow, slide)));
     }
+    function to(x: length) { at = max(0px, min(end, x)); }
+    init => { self.reveal(); }
+    changed current => { self.reveal(); }
+    changed space => { self.reveal(); }
+    TouchArea {
+        scroll-event(e) => {
+            if !root.over { return reject; }
+            root.to(root.slide - e.delta-x - e.delta-y);
+            return accept;
+        }
+    }
+    HorizontalLayout {
+        x: -root.slide;
+        width: max(root.width, root.all);
+        alignment: start;
+        padding-top: 6px;
+        for r[i] in ReviewData.requests: SessionTab {
+            request: r;
+            current: i == ReviewData.request;
+            least: root.least;
+            even: root.over;
+            divided: i != ReviewData.request && i + 1 != ReviewData.request && i + 1 < ReviewData.requests.length;
+            clicked => { ReviewData.show(i); }
+            rename(t) => { ReviewData.rename(i, t); }
+            close => { ReviewData.reject-set(); }
+        }
+    }
+    if root.slide > 0px: TabArrow { x: 0; width: root.arrow; height: parent.height - 1px; y: 0; back: true; clicked => { root.to(root.slide - 2 * root.least); } }
+    if root.slide < root.end: TabArrow { x: parent.width - self.width; width: root.arrow; height: parent.height - 1px; y: 0; clicked => { root.to(root.slide + 2 * root.least); } }
 }
 
 export component ReviewPage inherits Rectangle {
     VerticalLayout {
         if ReviewData.requests.length > 0: Bar {
             side: 8px;
-            HorizontalLayout {
-                horizontal-stretch: 1;
-                alignment: start;
-                padding-top: 6px;
-                for r[i] in ReviewData.requests: SessionTab { request: r; current: i == ReviewData.request; clicked => { ReviewData.show(i); } rename(t) => { ReviewData.rename(i, t); } close => { ReviewData.clearing = true; } divided: i != ReviewData.request && i + 1 != ReviewData.request && i + 1 < ReviewData.requests.length; }
-            }
+            SessionTabs { }
         }
         if ReviewData.requests.length == 0: Center {
             vertical-stretch: 1;

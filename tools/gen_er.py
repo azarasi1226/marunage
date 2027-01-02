@@ -112,7 +112,7 @@ svg .lk{{fill:var(--link);font-size:12.5px;font-weight:700}}.key{{fill:var(--lin
 <div class="er" tabindex="0" role="region" aria-label="ER図"><svg viewBox="0 0 {width} {height}" role="img" aria-label="表の関係。内容は下の表の定義と同じ">{"".join(s)}</svg></div>
 <main>
 <p>枝分かれは「多」、短い棒は「1」。<code>draft_lines</code>、<code>closing_balances</code>から<code>accounts</code>への線は省略。</p>
-<p>鍵の付いた表は、変更も削除もできない。仕訳、年の締め、設定の履歴は、足したときから。下書きは、承認か却下をしたときから。家事按分と年末の在庫は、その年を締めている間。どれもデータベース側で止めている。</p>
+<p>鍵の付いた表は、変更も削除もできない。仕訳、年の締め、設定の履歴は、足したときから。下書きは、承認か却下をしたときから(却下は、承認待ちに戻すことだけできる)。家事按分と年末の在庫は、その年を締めている間。どれもデータベース側で止めている。</p>
 <p><code>crates/infrastructure/migrations/init.sql</code>から<code>python3 tools/gen_er.py</code>で生成。</p>
 {defs}
 </main></body></html>

@@ -14,7 +14,7 @@ import { OpeningData } from "opening.slint";
 import { Count, Divider, Held, RenameOutside, Renaming, Theme } from "parts.slint";
 import { PrintData, PrintDialog, PrintView } from "print.slint";
 import { RatioData } from "ratio.slint";
-import { ClearDialog, ReviewData, ReviewPage } from "review.slint";
+import { ReviewData, ReviewPage } from "review.slint";
 import { SettingsMenu, SettingsPage } from "settings.slint";
 import { SplitData } from "split.slint";
 import { Toast, ToastData } from "toast.slint";
@@ -339,7 +339,6 @@ export component AppWindow inherits Window {
         more: root.tip-ai ? "AIをつなぐと使えます" : "";
     }
     if YearData.also-open != "": ReopenDialog { }
-    if ReviewData.clearing: ClearDialog { }
     if ChatData.removing.id > 0: RemoveChatDialog { }
     if PrintData.printing: PrintDialog { }
     if PrintData.previewing: PrintView { }

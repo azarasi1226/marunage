@@ -138,6 +138,14 @@ fn differs(card: &Card) -> bool {
     (&card.name, &card.partner, &card.date, &card.amount) != (&old.name, &old.partner, &old.date, &old.amount)
 }
 
+/// 理由の文の高さ。`width` は、カードがいちばん狭いときの、文字を置ける幅。多めに見積もる
+fn reason_height(reason: &str, width: f32) -> f32 {
+    let wide: f32 = reason.chars().map(|c| if c.is_ascii() { 8.5 } else { 14.0 }).sum();
+    // 行の終わりには、次の文字が入らない分の空きができる
+    let lines = (wide / (width - 28.0)).ceil();
+    if reason.is_empty() { 0.0 } else { lines * 20.0 + 12.0 }
+}
+
 /// カードの高さ。束の中のカードは、科目を出さない
 fn height(card: &Card, many: bool, inside: bool) -> f32 {
     let lines = |s: &CardSide| {
@@ -164,7 +172,9 @@ fn height(card: &Card, many: bool, inside: bool) -> f32 {
     let band = if special { 36.0 } else { 0.0 };
     let buttons = if card.kind == 3 || special || card.own { 42.0 } else { 0.0 };
     let field = if card.no_date || card.no_summary { 8.0 } else { 0.0 };
-    days + partner + band + buttons + field + if inside { 92.0 } else { 136.0 + body }
+    let wrong = if card.wrong.is_empty() { 0.0 } else { 22.0 };
+    let reason = reason_height(&card.reason, if inside { 228.0 } else { 360.0 });
+    days + partner + band + buttons + field + wrong + reason + if inside { 92.0 } else { 136.0 + body }
 }
 
 /// 変更の、台の余白と、狭いときに縦に並べる2枚の間。ui/review.slint と合わせる
@@ -219,6 +229,8 @@ fn face([name, old_name]: [&str; 2], cards: &[Card], amounts: &[[i64; 2]]) -> Ca
             credit: side(first.old.credit),
         },
         twin: Found::default(),
+        wrong: "".into(),
+        reason: if cards.iter().all(|c| c.reason == first.reason) { first.reason.clone() } else { "".into() },
         papers: ModelRc::default(),
         checked: cards.iter().all(|c| c.checked),
         debit: side(first.debit),
@@ -453,6 +465,13 @@ mod tests {
         };
         assert_eq!(at(4), (vec![(0, 0.0, 2), (2, 0.0, 2), (0, 116.0, 2)], 216.0));
         assert_eq!(at(3), (vec![(0, 0.0, 2), (0, 116.0, 2), (0, 232.0, 2)], 332.0));
+    }
+
+    #[test]
+    fn 理由が長いほど高くする() {
+        assert_eq!(reason_height("", 360.0), 0.0);
+        assert_eq!(reason_height("同じ支払いが2件ある", 360.0), 32.0);
+        assert_eq!(reason_height(&"あ".repeat(100), 360.0), 112.0);
     }
 
     #[test]

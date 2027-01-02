@@ -1,5 +1,5 @@
 //! 仕訳と総勘定元帳の見本
-use super::{books::Books, split::*};
+use super::{books::Books, review::REJECTED, split::*};
 use presentation::ui::*;
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::{cell::RefCell, collections::BTreeSet, rc::Rc};
@@ -371,6 +371,7 @@ pub fn wire(window: &AppWindow, selected: i32) -> impl Fn(i32) + use<> {
         let e = list.remove(index as usize);
         tell(&weak.unwrap(), &e, "削除");
         DELETED.set(Some(e));
+        REJECTED.take();
     });
     turn
 }

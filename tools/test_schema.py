@@ -61,9 +61,13 @@ class Schema(unittest.TestCase):
         self.ng("書き換え", self.c.execute, "INSERT OR REPLACE INTO entries(no,created_at) VALUES (1,'x')")
         self.ng("続いて", self.c.execute, "INSERT OR REPLACE INTO entry_revisions(entry_no,rev,action,origin,recorded_by) VALUES (1,1,'delete','human','me')")
 
-    def test_rejected_is_final(self):
+    def test_rejected_can_only_go_back(self):
         self.draft(1, "create")
         self.c.execute("UPDATE drafts SET status='rejected', decided_at='x' WHERE id=1")
+        self.ng("決着", self.c.execute, "UPDATE drafts SET reason='x' WHERE id=1")
+        self.ng("決着", self.c.execute, "UPDATE drafts SET status='pending', decided_at=NULL, summary='x' WHERE id=1")
+        self.c.execute("UPDATE drafts SET status='pending', decided_at=NULL WHERE id=1")
+        self.put(1, 1, "create", draft=1)
         self.ng("決着", self.c.execute, "UPDATE drafts SET status='pending', decided_at=NULL WHERE id=1")
 
     def test_draft_approval(self):

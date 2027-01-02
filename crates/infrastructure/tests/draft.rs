@@ -178,6 +178,30 @@ fn drafts_are_rejected_when_their_entry_changes() {
 }
 
 #[test]
+fn a_rejection_can_be_undone() {
+    let mut d = Desk::new("undo-reject");
+    let no = d.ledger.register(2027, &d.entry("電気代", "5000", "5000")).unwrap();
+    let extra = d.entry("ガス代", "1", "1");
+    d.propose(vec![Proposal::Create(extra), Proposal::Delete { no, rev: rev(1) }]).unwrap();
+    let seen = d.drafts();
+    let ids: Vec<_> = seen.iter().map(|x| x.draft.id).collect();
+    d.ledger.reject(&ids).unwrap();
+    assert!(d.drafts().is_empty());
+    // 中身も並びも、却下する前のまま戻る
+    d.ledger.undo_reject(&ids).unwrap();
+    assert_eq!(d.drafts(), seen);
+    assert_eq!(d.ledger.undo_reject(&ids), Err(Error::Conflict));
+
+    // 元の仕訳が先に変わっていれば、いっしょに却下したものも戻さない
+    d.ledger.reject(&ids).unwrap();
+    d.ledger.revise(no, rev(1), 2027, &d.entry("電気代", "5100", "5100"), "").unwrap();
+    assert_eq!(d.ledger.undo_reject(&ids), Err(Error::Conflict));
+    assert!(d.drafts().is_empty());
+    d.ledger.undo_reject(&ids[..1]).unwrap();
+    assert_eq!(d.drafts(), seen[..1]);
+}
+
+#[test]
 fn refuses_bad_proposals() {
     let mut d = Desk::new("bad");
     let no = d.ledger.register(2027, &d.entry("電気代", "5000", "5000")).unwrap();

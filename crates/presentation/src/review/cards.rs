@@ -1,7 +1,7 @@
 //! 下書きから、カードと束を作る。
 use super::Desk;
 use super::layout::{Asking, bundle, card_side, count, split};
-use crate::ui::{Before, Card, CardLine, CardSide, Found, Group, Need, Place};
+use crate::ui::{Before, Blank, Card, CardLine, CardSide, Found, Group, Need, Place};
 use crate::{App, list, yen};
 use application::{Action, DraftBody, DraftView, EntryView, Error, LineView, Purse, Side};
 
@@ -168,6 +168,7 @@ fn card(app: &App, desk: &Desk, d: &DraftView, copies: &[&DraftView]) -> Card {
         Some((new, old)) => [new.summary().to_owned(), old.summary.clone()],
         None => [d.name(), d.old_name()],
     };
+    let (wrong_at, wrong) = desk.wrongs.get(&d.draft.id).cloned().unwrap_or((Blank::Date, String::new()));
     Card {
         id: d.draft.id as i32,
         kind: group(d),
@@ -181,6 +182,9 @@ fn card(app: &App, desk: &Desk, d: &DraftView, copies: &[&DraftView]) -> Card {
         no_date,
         no_summary,
         no_account: lacks_account(d),
+        wrong: wrong.into(),
+        wrong_at,
+        reason: if d.draft.action == Action::Delete { d.draft.reason.as_str().into() } else { "".into() },
         gap: match d.draft.problem() {
             Some(Error::Unbalanced { debit, credit }) => format!("差 {}円", yen((debit - credit).abs())).into(),
             _ => "".into(),
@@ -248,7 +252,8 @@ pub fn groups(app: &App, desk: &Desk) -> Vec<Group> {
         };
         let amounts: Vec<_> = r.iter().map(|d| [d.total(), before(d).map_or(0, |b| b.total())]).collect();
         let mut reasons: Vec<&str> = vec![];
-        for d in r.iter().filter(|d| d.paper.is_none()) {
+        // 領収書は出すほどの理由がなく、削除はカードに出す
+        for d in r.iter().filter(|d| d.paper.is_none() && d.draft.action != Action::Delete) {
             if !reasons.contains(&d.draft.reason.as_str()) {
                 reasons.push(d.draft.reason.as_str());
             }

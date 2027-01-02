@@ -264,7 +264,7 @@ CREATE INDEX idx_drafts_item ON drafts(source_item_id);
 -- 同じ明細からの追加は、却下したものを除いて1件だけ
 CREATE UNIQUE INDEX uq_drafts_item ON drafts(source_item_id) WHERE action = 'create' AND status <> 'rejected';
 
--- 承認か却下をした下書きは変えられない。却下だけは、中身をそのままにして、承認待ちに戻せる
+-- 承認か却下をした下書きは変えられない
 CREATE TRIGGER drafts_no_replace BEFORE INSERT ON drafts WHEN EXISTS (SELECT 1 FROM drafts WHERE id = NEW.id)
 BEGIN SELECT RAISE(ABORT, '下書きは上書きできません'); END;
 CREATE TRIGGER drafts_start BEFORE INSERT ON drafts WHEN NEW.status <> 'pending'
@@ -272,10 +272,7 @@ BEGIN SELECT RAISE(ABORT, '下書きは承認待ちから始めます'); END;
 CREATE TRIGGER drafts_approve BEFORE UPDATE ON drafts
 WHEN NEW.status = 'approved' AND NOT EXISTS (SELECT 1 FROM entry_revisions WHERE draft_id = NEW.id)
 BEGIN SELECT RAISE(ABORT, '仕訳がないので承認にできません'); END;
-CREATE TRIGGER drafts_frozen BEFORE UPDATE ON drafts
-WHEN OLD.status <> 'pending' AND NOT (OLD.status = 'rejected' AND NEW.status = 'pending'
-  AND (NEW.id, NEW.change_set_id, NEW.action, NEW.entry_no, NEW.base_rev, NEW.date, NEW.summary, NEW.partner, NEW.reason, NEW.source_item_id, NEW.settled, NEW.apart)
-   IS (OLD.id, OLD.change_set_id, OLD.action, OLD.entry_no, OLD.base_rev, OLD.date, OLD.summary, OLD.partner, OLD.reason, OLD.source_item_id, OLD.settled, OLD.apart))
+CREATE TRIGGER drafts_frozen BEFORE UPDATE ON drafts WHEN OLD.status <> 'pending'
 BEGIN SELECT RAISE(ABORT, '決着した下書きは変えられません'); END;
 CREATE TRIGGER drafts_no_delete BEFORE DELETE ON drafts WHEN OLD.status <> 'pending'
 BEGIN SELECT RAISE(ABORT, '決着した下書きは消せません'); END;

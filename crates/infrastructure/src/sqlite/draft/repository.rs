@@ -108,26 +108,6 @@ impl DraftRepository for SqliteLedger {
         }
         tx.commit().map_err(storage)
     }
-
-    fn undo_reject(&mut self, ids: &[i64]) -> Result<()> {
-        let tx = self.begin()?;
-        for id in ids {
-            // 同じ明細からの追加は、1件しか残せない
-            let sql = "UPDATE drafts SET status='pending', decided_at=NULL
-                        WHERE id=?1 AND status='rejected' AND NOT EXISTS (
-                          SELECT 1 FROM drafts o WHERE o.source_item_id = drafts.source_item_id
-                             AND o.action = 'create' AND drafts.action = 'create' AND o.status <> 'rejected')";
-            if tx.execute(sql, [id]).map_err(storage)? != 1 {
-                return Err(Error::Conflict);
-            }
-            let sql = format!("SELECT {YEAR} FROM drafts d JOIN change_sets s ON s.id = d.change_set_id WHERE d.id=?");
-            check_open(&tx, tx.query_row(&sql, [id], |r| r.get(0)).map_err(storage)?)?;
-            if let Some((no, rev)) = read_draft(&tx, *id)?.and_then(|d| d.target) {
-                check_target(&tx, no, rev)?;
-            }
-        }
-        tx.commit().map_err(storage)
-    }
 }
 
 /// 案の元になる仕訳が今もあり、見ていた版が最新か

@@ -16,7 +16,4 @@ pub trait DraftRepository {
     /// 仕訳にする。同じ仕訳への、ほかの承認待ちの下書きは却下する
     fn approve(&mut self, items: &[(&Draft, Revision)]) -> Result<Vec<Recorded>>;
     fn reject(&mut self, ids: &[i64]) -> Result<()>;
-    /// 却下したものを、承認待ちに戻す。元の仕訳が変わっていたり、同じ明細からほかの下書きができていたりすれば
-    /// [`crate::Error::Conflict`]、締めた年の分なら [`crate::Error::Closed`]
-    fn undo_reject(&mut self, ids: &[i64]) -> Result<()>;
 }

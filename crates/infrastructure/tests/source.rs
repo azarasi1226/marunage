@@ -171,9 +171,6 @@ fn a_rejected_file_can_be_sorted_again() {
     let ids: Vec<_> = d.ledger.pending().unwrap()[0].drafts.iter().map(|x| x.draft.id).collect();
     d.ledger.reject(&ids).unwrap();
     assert!(d.ledger.sources(2027).unwrap().is_empty());
-    d.ledger.undo_reject(&ids).unwrap();
-    assert_eq!(d.ledger.pending().unwrap()[0].drafts.len(), 4);
-    d.ledger.reject(&ids).unwrap();
     assert_eq!(d.read("a.csv", BANK, &ai("")), Ok(None));
     assert_eq!(d.first().id, id);
     // 前の下書きが行を指しているので、消さずに元の状態へ戻す
@@ -182,8 +179,6 @@ fn a_rejected_file_can_be_sorted_again() {
     d.read("a.csv", BANK, &ai("")).unwrap();
     d.sort(id, &ai(SORTED)).unwrap();
     assert_eq!(d.ledger.pending().unwrap()[0].drafts.len(), 4);
-    // 仕分け直したあとでは、前の下書きは戻せない
-    assert_eq!(d.ledger.undo_reject(&ids), Err(Error::Conflict));
 }
 
 #[test]

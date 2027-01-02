@@ -33,6 +33,7 @@ export global JournalData {
     // 入力中の仕訳
     in-out property <Entry> entry;
     in-out property <string> error;
+    in-out property <bool> marked; // 必須なのに空の欄に、赤い枠を付けるか
     callback open-entry(Entry);
     callback copy-entry();
     // 番号は一覧の行。-1 は新しい仕訳
@@ -76,7 +77,8 @@ component Accounts inherits VerticalLayout {
     }
 }
 
-// 開いた行。日付と摘要は元の行の場所で直し、下に借方と貸方が出る。新しい仕訳にも使う
+// 開いた行。日付と摘要は元の行の場所で直し、下に借方と貸方が出る。新しい仕訳にも使う。
+// 帳簿に入れるのは、ボタンを押したときだけ。打っている途中のEnterでは入れない
 component EntryForm inherits Rectangle {
     in property <bool> numbered;
     in property <bool> fresh;
@@ -100,16 +102,16 @@ component EntryForm inherits Rectangle {
                 padding-right: 16px;
                 spacing: 8px;
                 if root.numbered: Sub { text: root.fresh ? "" : JournalData.entry.no; width: 36px; }
-                Center { date := LineEdit { width: 64px; placeholder-text: "日付"; text <=> JournalData.entry.date; edited => { SplitData.dirty = true; } accepted => { root.save(); } } }
-                Center { horizontal-stretch: 2; preferred-width: 0px; summary := LineEdit { placeholder-text: "摘要"; text <=> JournalData.entry.summary; edited => { SplitData.dirty = true; } accepted => { root.save(); } } }
-                Center { horizontal-stretch: 1; preferred-width: 0px; LineEdit { placeholder-text: "取引先"; text <=> JournalData.entry.partner; edited => { SplitData.dirty = true; } accepted => { root.save(); } } }
+                Center { date := LineEdit { width: 64px; placeholder-text: "日付"; text <=> JournalData.entry.date; needed: JournalData.marked && self.text == ""; edited => { SplitData.dirty = true; } } }
+                Center { horizontal-stretch: 2; preferred-width: 0px; summary := LineEdit { placeholder-text: "摘要"; text <=> JournalData.entry.summary; needed: JournalData.marked && self.text == ""; edited => { SplitData.dirty = true; } } }
+                Center { horizontal-stretch: 1; preferred-width: 0px; LineEdit { placeholder-text: "取引先"; text <=> JournalData.entry.partner; edited => { SplitData.dirty = true; } } }
             }
         }
         VerticalLayout {
             padding: 16px;
             padding-top: 12px;
             spacing: 12px;
-            SplitEditor { accepted => { root.save(); } }
+            SplitEditor { marked: JournalData.marked; }
             // 直したことがあるときだけ、履歴を並べる
             if root.versions > 1: VerticalLayout {
                 spacing: 4px;
@@ -123,7 +125,8 @@ component EntryForm inherits Rectangle {
             HorizontalLayout {
                 spacing: 8px;
                 if !root.fresh: Button { text: "削除"; clicked => { root.delete(); } }
-                if !root.fresh: Button { text: "コピー"; clicked => { root.copy(); } }
+                // 直している間は、どちらの内容を写すのか分からないので出さない
+                if !root.fresh && !SplitData.dirty: Button { text: "コピー"; clicked => { root.copy(); } }
                 Sub {
                     text: JournalData.error != "" ? JournalData.error : root.fresh ? "" : (root.numbered ? "" : "No." + JournalData.entry.no + "  ") + (root.versions == 1 ? JournalData.entry.history[0].made : "");
                     color: JournalData.error != "" ? Theme.remove : Theme.sub;
@@ -252,7 +255,7 @@ export component JournalPage inherits VerticalLayout {
         if JournalData.save-entry(i) {
             JournalData.selected = -1;
             JournalData.adding = false;
-            // Enterだけで、続けて次の仕訳を入れられるようにする
+            // もう一度Enterを押すだけで、次の仕訳の欄を開けるようにする
             if JournalData.returning { MistakeData.month-entered(); root.go-back(); } else if i < 0 { adder.focus(); }
         }
     }

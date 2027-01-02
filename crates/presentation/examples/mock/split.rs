@@ -65,6 +65,13 @@ pub fn show_split(window: &AppWindow, split: &Split) {
     data.set_gap("".into());
 }
 
+/// 選んでいない科目か、空の金額があるか
+pub fn lacks_legs(window: &AppWindow) -> bool {
+    let data = window.global::<SplitData>();
+    let lacks = |legs: ModelRc<Leg>| legs.iter().any(|l| l.account < 0 || l.amount.is_empty());
+    lacks(data.get_debits()) || lacks(data.get_credits())
+}
+
 pub fn read_split(window: &AppWindow) -> Result<Split, &'static str> {
     let data = window.global::<SplitData>();
     let side = |legs: ModelRc<Leg>| -> Option<Vec<_>> {

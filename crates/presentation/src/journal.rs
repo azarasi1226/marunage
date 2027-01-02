@@ -191,6 +191,7 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
             }
             data.set_entry(e);
             data.set_error(error.into());
+            data.set_marked(false);
         });
     });
     let a = app.clone();
@@ -201,6 +202,7 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
             let copied = Entry { no: 0, rev: 0, date: "".into(), history: ModelRc::default(), ..data.get_entry() };
             data.set_entry(copied);
             data.set_error("".into());
+            data.set_marked(false);
             window.global::<SplitData>().set_amount_first(false);
             window.global::<SplitData>().set_dirty(true);
         });
@@ -211,9 +213,18 @@ pub fn wire(app: &Rc<App>, window: &AppWindow) {
         a.with(|window| {
             let data = window.global::<JournalData>();
             let e = data.get_entry();
-            let saved = save(&a, window, &e);
+            let input = EntryInput {
+                date: (&e.date).into(),
+                summary: (&e.summary).into(),
+                partner: (&e.partner).into(),
+                lines: split::lines(&a, window),
+            };
+            let saved = save(&a, &e, &input);
             done = saved.is_ok();
-            data.set_error(saved.as_ref().err().map(|e| e.to_string()).unwrap_or_default().into());
+            data.set_marked(!done);
+            // 空の欄は、言葉ではなく赤い枠で、まとめて知らせる
+            let problem = saved.as_ref().err().filter(|_| !lacks(&input));
+            data.set_error(problem.map(|e| e.to_string()).unwrap_or_default().into());
             if let Ok(text) = saved {
                 toast::show(&a, &text, None);
                 window.global::<SplitData>().set_dirty(false);
@@ -261,20 +272,21 @@ fn done(date: &str, summary: &str, amount: &str, what: &str) -> String {
     format!("{date}「{summary}」{amount}円を{what}しました")
 }
 
+/// 必須の欄に、空のものがあるか
+fn lacks(input: &EntryInput) -> bool {
+    input.date.is_empty()
+        || input.summary.is_empty()
+        || input.lines.iter().any(|l| l.account_id.is_none() || l.amount.is_empty())
+}
+
 /// 帳簿に入れて、知らせる言葉を返す
-fn save(app: &App, window: &AppWindow, e: &Entry) -> Result<String> {
-    let input = EntryInput {
-        date: (&e.date).into(),
-        summary: (&e.summary).into(),
-        partner: (&e.partner).into(),
-        lines: split::lines(app, window),
-    };
+fn save(app: &App, e: &Entry, input: &EntryInput) -> Result<String> {
     let (mut ledger, year) = (app.ledger.borrow_mut(), app.year.get());
     let (no, what, rejected) = if let Some((no, rev)) = target(e) {
-        let rejected = ledger.revise(no, rev, year, &input, "")?;
+        let rejected = ledger.revise(no, rev, year, input, "")?;
         (no, "変更", rejected)
     } else {
-        let no = ledger.register(year, &input)?;
+        let no = ledger.register(year, input)?;
         app.journal.borrow_mut().entered = Some(no);
         (no, "登録", 0)
     };

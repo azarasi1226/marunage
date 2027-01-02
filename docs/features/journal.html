@@ -41,7 +41,7 @@
 <ul>
 <li>摘要、取引先、科目、金額、日付、仕訳番号から探す。</li>
 <li>摘要、取引先、科目は、言葉の一部だけでも見つかる。</li>
-<li>全角と半角、大文字と小文字は区別しない。</li>
+<li>全角と半角、大文字と小文字は区別しない。「アオバガス」で「ｱｵﾊﾞｶﾞｽ」も見つかる。</li>
 </ul>
 <div class="scroll example"><table><thead><tr><th>入れる言葉</th><th>見つかるもの</th></tr></thead><tbody>
 <tr><td style="white-space:nowrap">旅費交通費 SUICA</td><td>「旅費交通費」と「SUICA」の両方を含むもの</td></tr>
@@ -74,10 +74,13 @@
 <img class="shot" src="images/journal-new.png" alt="「仕訳を入れる」を押したところ">
 <ul>
 <li>「仕訳を入れる」を押すと、全部空の欄が開く。日付と科目を推測で埋めない。</li>
-<li>Enterで登録する。もう一度Enterを押すと、次の仕訳の欄が開く。</li>
+<li>「登録」を押すと、帳簿に入る。打っている途中でEnterを押しても入らない。</li>
+<li>登録したあとにEnterを押すと、次の仕訳の欄が開く。</li>
 </ul>
 
 <h3>入れられる条件</h3>
+<img class="shot" src="images/journal-need.png" alt="日付だけを入れて「登録」を押し、空の欄に赤い枠が付いたところ">
+<p>必須の欄が空のまま「登録」か「保存」を押すと、空の欄の全部に赤い枠を付ける。入れると枠は消える。</p>
 <div class="scroll example"><table><thead><tr><th>欄</th><th>必須</th><th>条件</th></tr></thead><tbody>
 <tr><td>日付</td><td class="need">必須</td><td>選んでいる年の中だけ</td></tr>
 <tr><td>摘要</td><td class="need">必須</td><td></td></tr>
@@ -101,7 +104,7 @@
 
 <h3>コピーと削除</h3>
 <ul>
-<li>「コピー」は、同じ内容で新しい仕訳の欄を開く。日付だけは空にする。元の仕訳は変わらない。</li>
+<li>「コピー」は、同じ内容で新しい仕訳の欄を開く。日付だけは空にする。元の仕訳は変わらない。直している間は出さない。</li>
 <li>「削除」は、確認を出さずに消す。<a href="basics.html#toast">お知らせ</a>の「元に戻す」で戻せる。</li>
 </ul>
 <p>変更か削除をした仕訳に、承認待ちの下書きがあれば、その下書きは<a href="review.html#auto">自動で却下</a>する。</p>

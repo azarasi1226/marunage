@@ -12,6 +12,49 @@ fn half(c: char) -> char {
     }
 }
 
+/// 全角と半角をそろえる。英数字と記号は半角、カナは全角にする。探すときに使う
+pub fn same_width(s: &str) -> String {
+    full_kana(s.char_indices().map(|(i, c)| (i, half(c)))).into_iter().map(|(_, c)| c).collect()
+}
+
+/// 半角のカナを全角にする。「ｶﾞ」は「ガ」の1文字にまとめ、位置は「ｶ」のほうを残す
+fn full_kana(chars: impl IntoIterator<Item = (usize, char)>) -> Vec<(usize, char)> {
+    const FULL: &str = "。「」、・ヲァィゥェォャュョッーアイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワン゛゜";
+    let mut out: Vec<(usize, char)> = vec![];
+    for (i, c) in chars {
+        let marked = out.last_mut().and_then(|(_, last)| Some((voiced(*last, c)?, last)));
+        if let Some((new, last)) = marked {
+            *last = new;
+        } else {
+            let at = (c as usize).checked_sub(0xff61);
+            out.push((i, at.and_then(|n| FULL.chars().nth(n)).unwrap_or(c)));
+        }
+    }
+    out
+}
+
+/// 「カ」に「ﾞ」を付けた「ガ」。付かない組なら `None`
+fn voiced(c: char, mark: char) -> Option<char> {
+    let by = match (c, mark) {
+        ('ウ', 'ﾞ') => return Some('ヴ'),
+        ('カ' | 'キ' | 'ク' | 'ケ' | 'コ' | 'サ' | 'シ' | 'ス' | 'セ' | 'ソ', 'ﾞ') => 1,
+        ('タ' | 'チ' | 'ツ' | 'テ' | 'ト' | 'ハ' | 'ヒ' | 'フ' | 'ヘ' | 'ホ', 'ﾞ') => 1,
+        ('ハ' | 'ヒ' | 'フ' | 'ヘ' | 'ホ', 'ﾟ') => 2,
+        _ => return None,
+    };
+    char::from_u32(c as u32 + by)
+}
+
+/// `i` から始まる1文字。半角の「ｶﾞ」は、2つで1文字とみなす
+pub(crate) fn letter_at(s: &str, i: usize) -> &str {
+    let mut rest = s[i..].chars();
+    rest.next();
+    if rest.as_str().starts_with(['ﾞ', 'ﾟ']) {
+        rest.next();
+    }
+    &s[i..s.len() - rest.as_str().len()]
+}
+
 /// 「電気代 6月分」の「6月分」のような、日付の部分を除く
 pub fn without_dates(summary: &str) -> String {
     let text: String = undated(summary).into_iter().map(|(_, c)| c).collect();
@@ -24,7 +67,7 @@ pub fn name_of(summary: &str) -> String {
     if name.is_empty() { summary.into() } else { name }
 }
 
-/// 日付、数字、記号を除いて、小文字にそろえる。同じものかを見分けるために使う
+/// 日付、数字、記号を除いて、小文字と全角のカナにそろえる。同じものかを見分けるために使う
 pub(crate) fn plain(summary: &str) -> String {
     letters(summary).into_iter().map(|(_, c)| c).collect()
 }
@@ -48,10 +91,10 @@ pub(crate) fn cut(s: &str, max: usize) -> String {
     }
 }
 
-/// 日付、数字、記号を除いた文字と、元の文での位置。小文字にそろえる
+/// 日付、数字、記号を除いた文字と、元の文での位置。小文字と全角のカナにそろえる
 pub(crate) fn letters(summary: &str) -> Vec<(usize, char)> {
     let lower = |(i, c): (usize, char)| Some((i, c.to_lowercase().next()?));
-    undated(summary).into_iter().filter(|(_, c)| c.is_alphabetic()).filter_map(lower).collect()
+    full_kana(undated(summary)).into_iter().filter(|(_, c)| c.is_alphabetic()).filter_map(lower).collect()
 }
 
 /// 摘要の中の「6月」や「2027年6月」を、`by` か月ずらす。月が1つだけでなければ `None`
@@ -145,6 +188,16 @@ mod tests {
         assert_eq!(without_dates("第2ビル 家賃"), "第2ビル 家賃");
         assert_eq!(without_dates("1/2サイズ 2027/6"), "1/2サイズ 2027/6");
         assert_eq!(without_dates("6月分"), "");
+    }
+
+    #[test]
+    fn half_kana_is_the_same_as_full_kana() {
+        assert_eq!(same_width("ｱｵﾊﾞｶﾞｽ ﾌﾟﾘﾝﾀｰ･ｳﾞｨｰ ＡＢＣ １"), "アオバガス プリンター・ヴィー ABC 1");
+        assert_eq!(plain("ﾃﾞﾝｷﾀﾞｲ 6月分"), plain("デンキダイ 7月分"));
+        assert_eq!(same_width("ｱﾞ"), "ア゛");
+        // 見せる名前は、書いたとおりに残す
+        assert_eq!(without_dates("ｱｵﾊﾞｶﾞｽ 6月分"), "ｱｵﾊﾞｶﾞｽ");
+        assert_eq!((letter_at("ｵﾊﾞｶ", 0), letter_at("ｵﾊﾞｶ", 3), letter_at("ガス", 0)), ("ｵ", "ﾊﾞ", "ガ"));
     }
 
     #[test]

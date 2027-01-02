@@ -1,7 +1,7 @@
 use super::{Booked, Distinct};
 use crate::{
     RecurringKey,
-    text::{letters, plain, without_dates},
+    text::{letter_at, letters, plain, without_dates},
 };
 use std::collections::BTreeMap;
 
@@ -110,7 +110,7 @@ impl Typo {
         let (from, to) = (letters(summary), letters(&self.right));
         let chars = |l: &[(usize, char)]| l.iter().map(|(_, c)| *c).collect::<Vec<_>>();
         let (head, tail) = shared(&chars(&from), &chars(&to));
-        let end = |i: usize| i + summary[i..].chars().next().map_or(0, char::len_utf8);
+        let end = |i: usize| i + letter_at(summary, i).len();
         let wrong = &from[head..from.len() - tail];
         let (start, stop) = match (wrong, head) {
             ([first, .., last], _) => (first.0, end(last.0)),
@@ -118,10 +118,12 @@ impl Typo {
             ([], 0) => from.first().map_or((0, 0), |l| (l.0, l.0)),
             ([], _) => (end(from[head - 1].0), end(from[head - 1].0)),
         };
-        let right = to[head..to.len() - tail].iter().filter_map(|(i, _)| self.right[*i..].chars().next());
+        let right = to[head..to.len() - tail].iter().map(|(i, _)| letter_at(&self.right, *i));
         // 違うところに挟まっている空白や数字は、後ろに残す
-        let between = summary[start..stop].char_indices().filter(|(i, _)| !wrong.iter().any(|l| l.0 == start + i));
-        let middle: String = right.chain(between.map(|(_, c)| c)).collect();
+        let in_wrong = |at: usize| wrong.iter().any(|l| (l.0..end(l.0)).contains(&at));
+        let between = summary[start..stop].char_indices().filter(|(i, _)| !in_wrong(start + i));
+        let mut middle: String = right.collect();
+        middle.extend(between.map(|(_, c)| c));
         format!("{}{middle}{}", &summary[..start], &summary[stop..])
     }
 }
@@ -204,6 +206,8 @@ mod tests {
             ("ChatGPTT", "ChatGPT", "ChatGPTT 6月", "ChatGPT 6月"),
             ("インターネト料金", "インターネット料金", "インター ネト料金", "インター ネット料金"),
             ("Chat GTP", "Chat GPT", "ChatG 3TP", "ChatG 3PT"),
+            ("ｱｵﾊﾞｶｽ", "アオバガス", "ｱｵﾊﾞｶｽ 6月分", "ｱｵﾊﾞガｽ 6月分"),
+            ("ｱｵﾊﾟｶﾞｽ", "ｱｵﾊﾞｶﾞｽ", "ｱｵﾊﾟｶﾞｽ 6月分", "ｱｵﾊﾞｶﾞｽ 6月分"),
         ] {
             assert_eq!(typo(name, right).fix(from), to);
         }

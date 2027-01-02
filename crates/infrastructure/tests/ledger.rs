@@ -92,7 +92,7 @@ fn searches_entries() {
     for (date, summary, partner, amount) in [
         ("6/13", "電気代 6月分", "みどり電力", "5200"),
         ("7/3", "ガス代", "あおばガス", "15200"),
-        ("12/20", "SUICA", "", "3000"),
+        ("12/20", "SUICA", "ｱｵﾊﾞﾃﾞﾝｼ", "3000"),
     ] {
         let i = EntryInput { summary: summary.into(), partner: partner.into(), ..input(&l, date, amount, amount) };
         l.register(2027, &i).unwrap();
@@ -109,6 +109,8 @@ fn searches_entries() {
         ("6/13", &[1]),
         ("2027-07-03", &[2]),
         ("suica", &[3]),
+        ("アオバデンシ", &[3]),
+        ("ｱｵﾊﾞ ﾃﾞﾝｼ", &[3]),
         ("水道光熱費\u{3000}ガス", &[2]),
         // 「-」も、ただの文字として探す
         ("水道 -ガス", &[]),

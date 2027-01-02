@@ -293,6 +293,7 @@ pub fn wire(window: &AppWindow, selected: i32) -> impl Fn(i32) + use<> {
         }
         data.set_entry(e);
         data.set_error("".into());
+        data.set_marked(false);
         window.global::<SplitData>().set_dirty(false);
         window.global::<SplitData>().set_amount_first(false);
     });
@@ -314,6 +315,7 @@ pub fn wire(window: &AppWindow, selected: i32) -> impl Fn(i32) + use<> {
         let data = window.global::<JournalData>();
         data.set_entry(Entry { no: 0, date: "".into(), history: ModelRc::default(), ..data.get_entry() });
         data.set_error("".into());
+        data.set_marked(false);
         window.global::<SplitData>().set_dirty(true);
     });
 
@@ -333,7 +335,10 @@ pub fn wire(window: &AppWindow, selected: i32) -> impl Fn(i32) + use<> {
                 Ok(split)
             }
         });
-        data.set_error(split.as_ref().err().copied().unwrap_or_default().into());
+        // 空の欄は、言葉ではなく赤い枠で、まとめて知らせる
+        let lacks = e.date.is_empty() || e.summary.is_empty() || lacks_legs(&window);
+        data.set_marked(split.is_err() || lacks);
+        data.set_error(split.as_ref().err().filter(|_| !lacks).copied().unwrap_or_default().into());
         let Ok(split) = split else { return false };
         fill(&mut e, &window, &split);
         let detail = |e: &Entry| format!("{}  {}円", e.accounts, e.amount);

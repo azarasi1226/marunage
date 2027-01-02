@@ -1,5 +1,5 @@
 use crate::{AccountId, EntriesQueryService, EntryView, Result};
-use domain::text::half_width;
+use domain::text::same_width;
 use std::collections::BTreeSet;
 
 /// 空白で区切った言葉をすべて含むものを探す
@@ -41,7 +41,7 @@ pub fn find_entries(query: &dyn EntriesQueryService, year: u16, filter: &Filter)
 }
 
 fn plain(s: &str) -> String {
-    half_width(&s.replace('\u{3000}', " ")).to_lowercase()
+    same_width(s).to_lowercase()
 }
 
 fn has(e: &EntryView, word: &str) -> bool {
